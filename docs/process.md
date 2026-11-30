@@ -84,9 +84,9 @@ caps, the issue templates and the guards, each stated there once and read rather
 step restated here would be a second copy of it. The roles are invoked namespaced, the deploy
 among them.
 
-⚠️ **The configuration is committed and does not load from a clone alone.** It names blocks it
-supplies from an untracked file, for the reason `.gitignore` states beside that file, and reads
-them at load; the toolkit is installed per machine. So a clone carries the process in this
+⚠️ **The configuration is committed and does not load from a clone alone.** It names blocks and
+one path on the machine that it supplies from an untracked file, for the reason `.gitignore`
+states beside that file, and reads them at load; the toolkit is installed per machine. So a clone carries the process in this
 document and every rule the configuration states, and a session on a machine without the
 toolkit and that file holds none of them — which reads exactly like a session where the rules do
 not apply. A working tree carries no copy of that file; the toolkit reads it, and the person
@@ -133,6 +133,11 @@ available** — `scripts/board-next.sh` is what states that order here: the star
 demonstration-visible first. Finishing and reviewing fall back to the branch when given no
 argument, and a session that opens on work somebody already started reads where it stands with
 `/mjolnir:load` rather than inferring it.
+
+**The order of work is kept in the milestones**, one per workstream and taken in sequence, with
+the dependencies between issues as relations. `/mjolnir:close-out`, run after a batch lands,
+brings the backlog, those relations and the milestone back into agreement; the board is a view
+of the same issues.
 
 `/mjolnir:save` ends a working session: it brings the board current — including the cards a
 merge already finished — and commits the branch HEAD is on. It never opens or merges a pull
