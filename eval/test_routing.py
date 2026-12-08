@@ -7,8 +7,8 @@ the ones beside it.
 **A case may name no shape, and then this asserts the converse.** A subject that resolves to a
 question, or to nothing, or is missing where the shape needs one, settles the request in
 resolution, so nothing is bound, nothing is retrieved and nothing is spent — and an attempt
-reported for such a case means the build answered from a subject it guessed. Both directions are the same check: what
-answered is what the case says answered.
+reported for such a case means the build answered from a subject it guessed. Both directions are
+the same check: what answered is what the case says answered.
 
 Worth its own check because the failure is invisible in every other dimension. A request routed to
 the wrong shape retrieves well — the wrong shape's retrieval works perfectly — cites what it
