@@ -169,9 +169,9 @@ class FreeformShape(
          * the prompt and a reading on the exchange for something no answer could act on differently.
          * The port says nothing either way — see `IndexRepository.search` — so what holds is what
          * the store does today, and a floor added there would want this read again. **A corpus is
-         * not always larger than the read**: the pinned fixture the evaluation set runs against sits
-         * within this read's widening of it, so there is nothing left over to report there, and a
-         * sentence asserting a remainder would be false. It is why the prose below says what the
+         * not always larger than the read**: the pinned fixture the evaluation set runs against is
+         * about the size of this read's widening of it, so for many questions nothing is left over
+         * to report there, and a sentence asserting a remainder would be false. It is why the prose below says what the
          * corpus may hold rather than that it holds more.
          *
          * **It says what to write instead, because the prohibition alone is satisfied by hedging.**

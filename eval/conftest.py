@@ -74,6 +74,47 @@ def cases() -> list[dict]:
         return json.load(handle)["cases"]
 
 
+def message_languages() -> dict[str, str | None]:
+    """Each fixture message's language, by its native identifier."""
+    return {
+        message["native_id"]: scoring.language_of(message["body"])
+        for message in corpus.load()["messages"]
+    }
+
+
+def corpus_languages() -> tuple[str, ...]:
+    """Every language the fixture corpus holds material in, which the report names one by one."""
+    return tuple(sorted({lang for lang in message_languages().values() if lang is not None}))
+
+
+def material_language(case: dict, languages: dict[str, str | None]) -> str | None:
+    """
+    The language of the material [case] grades retrieval on, or None where it grades none.
+
+    **Read off the spans the case requires, not declared beside them**, so the attribution cannot
+    drift from the corpus: a span is `MESSAGE/<source>/<native id>#<chunk>`, and the message it
+    names carries the body. A case requiring spans in two languages, or a span the corpus does not
+    hold, is a fixture defect and stops the run before anything is spent — its score would land in
+    one language's line while measuring both.
+    """
+    if not case.get("scores_retrieval", True):
+        return None
+    found = set()
+    for span in case["retrieval"]["must_include"]:
+        native = span.split("/", 2)[2].rsplit("#", 1)[0]
+        if native not in languages:
+            raise ValueError(
+                f"{case['id']} requires {span}, which the fixture corpus does not hold"
+            )
+        found.add(languages[native])
+    if len(found) != 1 or None in found:
+        raise ValueError(
+            f"{case['id']} requires material in {sorted(map(str, found))}, so its retrieval score "
+            "cannot be reported under one language. Split it into a case per language."
+        )
+    return found.pop()
+
+
 @pytest.fixture(scope="session")
 def ready(configured):
     """
@@ -133,6 +174,11 @@ def graded(ready) -> dict[str, dict]:
     first. A test then asserts against a number somebody else can read in the summary, which is
     what makes two runs comparable.
     """
+    # Before the snapshot and before any case is asked, because both spend: a case that cannot be
+    # attributed to one language is a fixture defect, and finding it after the run was paid for
+    # would cost a run to learn nothing about retrieval.
+    languages = message_languages()
+    language = {case["id"]: material_language(case, languages) for case in cases()}
     corpus.ensure()
     graded: dict[str, dict] = {}
     for case in cases():
@@ -156,6 +202,7 @@ def graded(ready) -> dict[str, dict]:
                     citations=None if not case.get("scores_citations", True) else 0.0,
                     answer=None if not case.get("scores_answer", True) else 0.0,
                     notes=[f"could not be asked: {exc}"],
+                    language=language[case["id"]],
                 )
             )
             graded[case["id"]] = {
@@ -254,6 +301,9 @@ def graded(ready) -> dict[str, dict]:
                 + (f" ({ask.status_key(response)})" if ask.status_key(response) else "")
                 + f", not {case['answer']['outcome']}"
             )
+        wanted_language = case["answer"].get("language")
+        if wanted_language and scoring.language_of(prose) != wanted_language:
+            notes.append(f"written in {scoring.language_of(prose)}, not {wanted_language}")
         scoring.record(
             scoring.Scored(
                 case=case["id"],
@@ -261,6 +311,7 @@ def graded(ready) -> dict[str, dict]:
                 citations=citations,
                 answer=answer,
                 notes=notes,
+                language=language[case["id"]],
             )
         )
         graded[case["id"]] = {
@@ -285,7 +336,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     On failure as well, because a regression is read by comparing this run's numbers with the last
     one's — and a report that only appears on green is absent exactly when it is wanted.
     """
-    lines = scoring.report()
+    lines = scoring.report(languages=corpus_languages())
     terminalreporter.write_line("")
     for line in lines:
         terminalreporter.write_line(line)

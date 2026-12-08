@@ -2574,8 +2574,9 @@ one — that nothing in what was given says it, never that the records hold noth
 the scope to be named once, and says that an absence in retrieved material settles nothing.
 
 The premise is hedged rather than flat because a corpus is not always larger than the read: the
-pinned fixture the evaluation set runs against sits inside what the fallback's widening retrieves,
-so a sentence asserting that a remainder exists would be false there. **Where the scope sentence
+pinned fixture the evaluation set runs against is about the size of what the fallback's widening
+retrieves, so for many questions nothing is left over, and a sentence asserting that a remainder
+exists would be false there. **Where the scope sentence
 goes is not shared at all**, and that is the boundary the shared format is for: the shape reporting
 where things stand puts an absence in its opening and nowhere else, the one preparing for a call
 puts it at the head of the account, and the fallback puts it after the answer so a reply does not
@@ -3329,7 +3330,9 @@ and no connection on the answer path, and cannot pass by bypassing a stage.
 Each shipped request shape becomes fixed cases with known-good answers — see "Evaluation
 cases follow the request shapes" above for how they are organised. It reports three numbers,
 because folding them together lets a fluent answer hide a retrieval failure: whether the right
-material came back, whether every claim rests on it, and what the prose said.
+material came back, whether every claim rests on it, and what the prose said. The first is
+reported per language of the material, over fixtures in Russian and in English, so that a
+regression in one language cannot hide behind the other's score.
 
 **Two things make it possible to run at all**, and both are stated here because they are
 deployment shape rather than suite detail.
