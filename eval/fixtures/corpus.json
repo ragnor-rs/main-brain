@@ -4,26 +4,25 @@
     "knowable for material somebody wrote, and this repository carries no correspondence.",
     "Organisations are fictional and people appear as roles, so nothing here names anybody.",
     "",
-    "Bodies are Russian because the corpus this system reads is Russian, and retrieval over a",
-    "multilingual embedding model is exactly the thing that could regress without anyone noticing.",
-    "An English corpus would score a pipeline rather than this one. Figures and organisation names",
-    "are Latin and numeric on purpose: they are what the answer checks assert on, and a number",
-    "survives any rephrasing the model might reach for.",
+    "Bodies are Russian or English, for the reason `eval/README.md` gives. A message's language is",
+    "read off its body, so a conversation carries no field saying which it is. Figures and",
+    "organisation names are Latin and numeric in both languages on purpose: they are what the",
+    "answer checks assert on, and a number survives any rephrasing the model might reach for.",
     "",
     "Native identifiers carry a separator, as a Telegram identifier does. That is what a citation",
     "has to survive, so the fixtures exercise it rather than using tidy identifiers that cannot",
     "break anything. `days_ago` and `hours_ago` are resolved against the moment the snapshot was",
     "seeded, because what comes next has to be ahead of now to be retrievable at all.",
     "",
-    "**No person label shares a substring with a conversation label**, and that is load-bearing",
-    "rather than tidy. Name search is a substring match ranked by rarity, so a fixture where one",
-    "name reaches both a contact and a conversation would resolve to an ambiguity — and every case",
+    "**No person label shares a word with a conversation label**, and that is load-bearing rather",
+    "than tidy. A name agrees with a label at the start of a word, so a fixture where one name",
+    "reaches both a contact and a conversation would resolve to an ambiguity — and every case",
     "built on it would score the resolver's threshold instead of the thing it meant to measure.",
     "",
     "A message with no author is one of the archive's own. Direction is not recorded anywhere in",
     "this system, so this is what the corpus can say rather than a gap in the fixture.",
     "",
-    "**The shared conversations carry two bodies of work, and one of them keeps two threads.** That",
+    "**The Russian groups carry two bodies of work, and one of them keeps two threads.** That",
     "is what lets the set score sectioning: an answer spanning two of them has to separate them,",
     "and two labels built on one name have to end up under the heading they share rather than under",
     "one heading each. The two threads of the one body of work talk about the same consignments on",
@@ -42,7 +41,10 @@
     { "native_id": "u:4103", "display_name": "Инженер по качеству" },
     { "native_id": "u:4104", "display_name": "Склад и отгрузка" },
     { "native_id": "u:4105", "display_name": "Планирование рейсов" },
-    { "native_id": "u:4106", "display_name": "Производственный участок" }
+    { "native_id": "u:4106", "display_name": "Производственный участок" },
+    { "native_id": "u:4107", "display_name": "Procurement lead" },
+    { "native_id": "u:4108", "display_name": "Facilities manager" },
+    { "native_id": "u:4109", "display_name": "Property agent" }
   ],
   "conversations": [
     {
@@ -76,6 +78,17 @@
       "native_id": "-1001:2006",
       "kind": "GROUP",
       "name": "Fenwick Dairy — упаковка"
+    },
+    {
+      "native_id": "-1001:2007",
+      "kind": "DIRECT",
+      "name": "Brightwater Oils",
+      "person": "u:4107"
+    },
+    {
+      "native_id": "-1001:2008",
+      "kind": "GROUP",
+      "name": "Linden Park — warehouse lease"
     }
   ],
   "messages": [
@@ -224,6 +237,73 @@
       "author": "u:4106",
       "hours_ago": 18,
       "body": "Поддоны пришли, партию 6180 упаковали. Отгрузка в пятницу подтверждена."
+    },
+    {
+      "native_id": "-1001:2007:71",
+      "conversation": "-1001:2007",
+      "author": "u:4107",
+      "days_ago": 10,
+      "body": "Hello. We need 120 tonnes of refined sunflower oil next month. What is your best price per tonne?"
+    },
+    {
+      "native_id": "-1001:2007:72",
+      "conversation": "-1001:2007",
+      "days_ago": 10,
+      "body": "For 120 tonnes we can offer 1985 per tonne, delivered to your plant. Above 250 tonnes it drops to 1940."
+    },
+    {
+      "native_id": "-1001:2007:73",
+      "conversation": "-1001:2007",
+      "author": "u:4107",
+      "days_ago": 8,
+      "body": "1985 is above our budget. Could you meet us at 1950 if we sign for three months?"
+    },
+    {
+      "native_id": "-1001:2007:74",
+      "conversation": "-1001:2007",
+      "days_ago": 7,
+      "body": "Three months at 1950 per tonne works for us. I will send the supply agreement on Thursday."
+    },
+    {
+      "native_id": "-1001:2007:75",
+      "conversation": "-1001:2007",
+      "author": "u:4107",
+      "hours_ago": 40,
+      "body": "Agreement received. Our legal team will return comments by Monday, and payment at 45 days is fine."
+    },
+    {
+      "native_id": "-1001:2008:81",
+      "conversation": "-1001:2008",
+      "author": "u:4109",
+      "days_ago": 9,
+      "body": "The east unit is 1800 square metres. Rent is 2650 per month, with a deposit of two months."
+    },
+    {
+      "native_id": "-1001:2008:82",
+      "conversation": "-1001:2008",
+      "author": "u:4108",
+      "days_ago": 9,
+      "body": "We need loading docks for two trucks at once. Does the east unit have them?"
+    },
+    {
+      "native_id": "-1001:2008:83",
+      "conversation": "-1001:2008",
+      "days_ago": 6,
+      "body": "If the docks are there, we are ready to sign from the first of next month."
+    },
+    {
+      "native_id": "-1001:2008:84",
+      "conversation": "-1001:2008",
+      "author": "u:4109",
+      "days_ago": 5,
+      "body": "Both docks are in place and were inspected last week. The landlord agreed to hold 2650 for the first year."
+    },
+    {
+      "native_id": "-1001:2008:85",
+      "conversation": "-1001:2008",
+      "author": "u:4108",
+      "hours_ago": 22,
+      "body": "The lease draft looks fine. We will sign on Friday and pay the deposit the same day."
     }
   ]
 }
