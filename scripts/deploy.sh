@@ -19,7 +19,7 @@
 # `--eval` additionally runs the evaluation set, which is by far the larger part of a deploy's
 # model spend, nearly all of it the cases of the one shape that reads the open web; what a run
 # costs is stated in eval/README.md. It is opt-in rather than default because a deploy happens many times a day and
-# the budget is finite; ask for it when the change could move retrieval or answering. The
+# the budget is finite; ask for it when the change could move retrieval, answering or what recognition reads. The
 # end-to-end suite spends too, a call for each question it puts to the stack: the cases that
 # ask about a subject are what read the rendered message, and they run only where one is
 # configured, which is most of what bounds an ordinary deploy. The exception sets its floor —
@@ -479,7 +479,8 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     MB_E2E_TARGET=dev "$PYTHON" -m pytest eval/ -v -rs
   else
     say "Evaluation set skipped: it was not asked for. Nothing scored retrieval, grounding or
-    the answers in this run, so this deploy says nothing about whether they got worse. Pass
+    the answers in this run, and nothing counted the commitments recognition missed or
+    invented, so this deploy says nothing about whether any of them got worse. Pass
     --eval when the change could have moved them; eval/README.md states what a run spends."
   fi
 fi

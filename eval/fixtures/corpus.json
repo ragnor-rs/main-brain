@@ -33,7 +33,20 @@
     "thread for the same kind of work, so a question naming that kind has to come back as a question",
     "rather than be read as one body of work. Material in it would be retrievable by the cases that",
     "read by ranking, which name the spans they expect — so an empty thread is what lets a resolution",
-    "case be added without moving a score it has nothing to do with."
+    "case be added without moving a score it has nothing to do with.",
+    "",
+    "**Some conversations are here for what recognition makes of them, and no case asks about",
+    "them.** Some hold undertakings among turns that hold none, and some hold none at all. Which",
+    "turn is which is written in `recognition.json` and nowhere in this file: nothing the stack",
+    "reads says what a turn is expected to yield, and no name, label or identifier here is built",
+    "from the answer. The turns that hold none are not filler — work stated with nobody to do it,",
+    "a thing put off with nobody taking it on, a report that something was done, a question, a",
+    "figure — because those are what a reading keyed on definite work and firm dates gets wrong.",
+    "They are worded in their own terms and not in the examples recognition is instructed with,",
+    "which a reading could match without applying the rule. Their subjects are kept away from",
+    "everything a case asks about, so that a ranked read has no reason to prefer them to the",
+    "spans a case names — and that is a property of the wording nothing asserts, so a case added",
+    "on a new subject has to be read against these turns."
   ],
   "persons": [
     { "native_id": "u:4101", "display_name": "Закупки зерна" },
@@ -44,7 +57,13 @@
     { "native_id": "u:4106", "display_name": "Производственный участок" },
     { "native_id": "u:4107", "display_name": "Procurement lead" },
     { "native_id": "u:4108", "display_name": "Facilities manager" },
-    { "native_id": "u:4109", "display_name": "Property agent" }
+    { "native_id": "u:4109", "display_name": "Property agent" },
+    { "native_id": "u:4110", "display_name": "Прораб по отделке" },
+    { "native_id": "u:4111", "display_name": "Бухгалтер по расчётам" },
+    { "native_id": "u:4112", "display_name": "Администратор сети" },
+    { "native_id": "u:4113", "display_name": "Менеджер столовой" },
+    { "native_id": "u:4114", "display_name": "Страховой агент" },
+    { "native_id": "u:4115", "display_name": "Корпоративный юрист" }
   ],
   "conversations": [
     {
@@ -89,6 +108,28 @@
       "native_id": "-1001:2008",
       "kind": "GROUP",
       "name": "Linden Park — warehouse lease"
+    },
+    {
+      "native_id": "-1001:2009",
+      "kind": "DIRECT",
+      "name": "Calder Interiors",
+      "person": "u:4110"
+    },
+    {
+      "native_id": "-1001:2010",
+      "kind": "GROUP",
+      "name": "Voss Systems"
+    },
+    {
+      "native_id": "-1001:2011",
+      "kind": "DIRECT",
+      "name": "Maplestone Catering",
+      "person": "u:4113"
+    },
+    {
+      "native_id": "-1001:2012",
+      "kind": "GROUP",
+      "name": "Ashgrove Insurance"
     }
   ],
   "messages": [
@@ -304,6 +345,192 @@
       "author": "u:4108",
       "hours_ago": 22,
       "body": "The lease draft looks fine. We will sign on Friday and pay the deposit the same day."
+    },
+    {
+      "native_id": "-1001:2009:91",
+      "conversation": "-1001:2009",
+      "author": "u:4110",
+      "days_ago": 10,
+      "body": "Добрый день. Осмотрели переговорную: стены ровные, пол придётся менять целиком, площадь 42 метра."
+    },
+    {
+      "native_id": "-1001:2009:92",
+      "conversation": "-1001:2009",
+      "days_ago": 10,
+      "body": "Добрый день. Сколько времени займёт замена пола и можно ли работать по выходным?"
+    },
+    {
+      "native_id": "-1001:2009:93",
+      "conversation": "-1001:2009",
+      "author": "u:4110",
+      "days_ago": 9,
+      "body": "Замена пола — четыре дня, по выходным работать можно. Смету пришлю вам завтра до обеда."
+    },
+    {
+      "native_id": "-1001:2009:94",
+      "conversation": "-1001:2009",
+      "days_ago": 9,
+      "body": "Хорошо. Пропуска на вашу бригаду оформлю к понедельнику."
+    },
+    {
+      "native_id": "-1001:2009:95",
+      "conversation": "-1001:2009",
+      "author": "u:4110",
+      "days_ago": 7,
+      "body": "Смету отправил, итог 318 тысяч. Покрытие есть в наличии у продавца."
+    },
+    {
+      "native_id": "-1001:2009:96",
+      "conversation": "-1001:2009",
+      "days_ago": 6,
+      "body": "Смету получили, спасибо."
+    },
+    {
+      "native_id": "-1001:2009:97",
+      "conversation": "-1001:2009",
+      "author": "u:4110",
+      "days_ago": 5,
+      "body": "Постараюсь завезти образцы покрытия в четверг, но твёрдо не скажу."
+    },
+    {
+      "native_id": "-1001:2009:98",
+      "conversation": "-1001:2009",
+      "author": "u:4110",
+      "days_ago": 2,
+      "body": "В субботу в девять утра начнём демонтаж старого пола."
+    },
+    {
+      "native_id": "-1001:2010:101",
+      "conversation": "-1001:2010",
+      "author": "u:4111",
+      "days_ago": 8,
+      "body": "Перенос остатков из старой базы закончили вчера, расхождений в сверке нет."
+    },
+    {
+      "native_id": "-1001:2010:102",
+      "conversation": "-1001:2010",
+      "author": "u:4112",
+      "days_ago": 8,
+      "body": "Сервер под новую базу развёрнут, резервное копирование идёт каждую ночь."
+    },
+    {
+      "native_id": "-1001:2010:103",
+      "conversation": "-1001:2010",
+      "days_ago": 7,
+      "body": "Отлично. Осталась настройка прав доступа для отдела продаж."
+    },
+    {
+      "native_id": "-1001:2010:104",
+      "conversation": "-1001:2010",
+      "author": "u:4112",
+      "days_ago": 7,
+      "body": "Права доступа настрою до среды."
+    },
+    {
+      "native_id": "-1001:2010:105",
+      "conversation": "-1001:2010",
+      "author": "u:4111",
+      "days_ago": 6,
+      "body": "Обучение кассиров откладывается до конца квартала."
+    },
+    {
+      "native_id": "-1001:2010:106",
+      "conversation": "-1001:2010",
+      "days_ago": 5,
+      "body": "Список пользователей с ролями подготовьте, пожалуйста, к пятнице."
+    },
+    {
+      "native_id": "-1001:2010:107",
+      "conversation": "-1001:2010",
+      "author": "u:4111",
+      "days_ago": 4,
+      "body": "Список пользователей готов, в нём 27 человек."
+    },
+    {
+      "native_id": "-1001:2010:108",
+      "conversation": "-1001:2010",
+      "author": "u:4112",
+      "days_ago": 3,
+      "body": "Разработчик сказал, что обновление с исправлением печати выпустят на следующей неделе."
+    },
+    {
+      "native_id": "-1001:2010:109",
+      "conversation": "-1001:2010",
+      "days_ago": 2,
+      "body": "Акт приёмки подпишу в понедельник и отправлю вам скан."
+    },
+    {
+      "native_id": "-1001:2011:111",
+      "conversation": "-1001:2011",
+      "author": "u:4113",
+      "days_ago": 9,
+      "body": "Добрый день. В прошлом месяце обедов было 1260, это на 80 больше, чем месяцем раньше."
+    },
+    {
+      "native_id": "-1001:2011:112",
+      "conversation": "-1001:2011",
+      "days_ago": 9,
+      "body": "Добрый день. Почему выросла стоимость порции?"
+    },
+    {
+      "native_id": "-1001:2011:113",
+      "conversation": "-1001:2011",
+      "author": "u:4113",
+      "days_ago": 8,
+      "body": "Подорожали овощи и молочная продукция, порция теперь 290."
+    },
+    {
+      "native_id": "-1001:2011:114",
+      "conversation": "-1001:2011",
+      "author": "u:4113",
+      "days_ago": 5,
+      "body": "Весеннее меню должно быть согласовано до конца месяца."
+    },
+    {
+      "native_id": "-1001:2011:115",
+      "conversation": "-1001:2011",
+      "days_ago": 3,
+      "body": "Дегустацию новых блюд провели во вторник, пришло 14 человек."
+    },
+    {
+      "native_id": "-1001:2011:116",
+      "conversation": "-1001:2011",
+      "author": "u:4113",
+      "hours_ago": 28,
+      "body": "Жалоб за неделю не было, кофемашину на втором этаже заменили."
+    },
+    {
+      "native_id": "-1001:2012:121",
+      "conversation": "-1001:2012",
+      "author": "u:4114",
+      "days_ago": 6,
+      "body": "Полис на офисную технику действует до конца года, страховая сумма 2,4 миллиона."
+    },
+    {
+      "native_id": "-1001:2012:122",
+      "conversation": "-1001:2012",
+      "author": "u:4115",
+      "days_ago": 6,
+      "body": "В полисе нет пункта про ущерб от залива, я сверил оба приложения."
+    },
+    {
+      "native_id": "-1001:2012:123",
+      "conversation": "-1001:2012",
+      "days_ago": 5,
+      "body": "А франшиза в прошлом году была такой же?"
+    },
+    {
+      "native_id": "-1001:2012:124",
+      "conversation": "-1001:2012",
+      "author": "u:4115",
+      "days_ago": 3,
+      "body": "Расширение покрытия снято с повестки до нового страхового года."
+    },
+    {
+      "native_id": "-1001:2012:125",
+      "conversation": "-1001:2012",
+      "hours_ago": 22,
+      "body": "Встреча со страховой прошла в среду, новых условий не предложили."
     }
   ]
 }

@@ -283,7 +283,8 @@ stack it leaves.
   announced in a `==>` line rather than a skip line, so a run reporting fewer cases measured less
   than it looks. A stack that is down fails rather than skipping, and a wrong `MB_E2E_TARGET`
   exits the whole run non-zero. The evaluation set prints three scores and the case count behind
-  each; the numbers, not the colour, are what make one run comparable with the last.
+  each, and under them the commitments recognition missed and invented, each with what it was
+  counted over; the numbers, not the colour, are what make one run comparable with the last.
 - **Neither suite runs against production.** The end-to-end suite plants real messages into a
   real account, and the evaluation set seeds a fixture corpus of its own; `MB_E2E_TARGET` accepts
   only `dev`.
@@ -570,7 +571,9 @@ over, which is the whole of what makes it a gate. It reports three numbers rathe
 whether the right material came back, whether every claim rests on it, and what the prose said —
 because a single figure lets a fluent answer hide a retrieval failure. A dimension nothing graded
 says so instead of averaging to nothing, and a run that cannot score skips and names what is
-missing.
+missing. What recognition made of the corpus is counted beside those and never averaged with
+them — commitments missed and commitments invented, over fixture conversations of its own —
+because all three can hold over a commitment nobody stated.
 
 **It is pinned to a corpus snapshot, and scores its own.** Ingestion runs daily and the serving
 corpus mutates underneath it, so a suite scored against that measures the corpus rather than the

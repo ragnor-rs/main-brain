@@ -1742,6 +1742,119 @@ print(f"  PASS  all {counted} span(s) named by an evaluation case are held by th
       f"across {len(cases)} case(s)")
 PYEOF
 
+# Part of the section above rather than a numbered section of its own: the same two fixture files,
+# asked about the conversations recognition is scored on.
+#
+# What a turn is expected to yield is written in `recognition.json`, which nothing seeds. The first
+# half holds that file to the corpus the way the cases are held to it — a turn the corpus does not
+# hold can never be found, and would read as a commitment missed on the tier that costs money.
+#
+# The second half is why the labels are in a file of their own at all. A fixture that says what it
+# is scored on, in a field or in a name, is one a reading can score well on by keying on how it was
+# built. So an entry of the corpus carries only the fields its kind is listed with below — what the
+# seeding reads, and the one pointer from a direct conversation to its counterpart that it does not
+# — and no scored conversation, no participant in one and no turn of one carries a word for the
+# category. ⚠️ That last part is a list of stems, in the two languages the fixture is written in,
+# and sees only the wordings it lists.
+#
+# The last assertion is about size and not about labels. The suite's wait for derivation is sized
+# for one submission per stage, and a stage holds one at a time, so the corpus has to fit in the
+# batch the evaluation backend reads per sweep — read off `docker-compose.yml` rather than written
+# here. A fixture that outgrew it would spend several turnarounds against a wait sized for one.
+#
+# Both sides have to be present, per the count each one feeds: with no listed turn nothing can be
+# missed, and with no conversation holding none the fixture never offers a whole thread to invent in.
+python3 - <<'PYEOF' || fail=1
+import json, pathlib, re, sys
+
+fixtures = pathlib.Path("eval/fixtures")
+corpus = json.loads((fixtures / "corpus.json").read_text(encoding="utf-8"))
+wanted = json.loads((fixtures / "recognition.json").read_text(encoding="utf-8"))
+scored, listed = wanted.get("conversations") or [], wanted.get("commitments") or []
+messages = {message["native_id"]: message for message in corpus.get("messages", [])}
+conversations = {entry["native_id"]: entry for entry in corpus.get("conversations", [])}
+persons = {entry["native_id"]: entry for entry in corpus.get("persons", [])}
+
+bad = []
+for conversation in scored:
+    if conversation not in conversations:
+        bad.append(f"{conversation} is scored and the corpus declares no such conversation")
+    elif not any(message["conversation"] == conversation for message in messages.values()):
+        bad.append(f"{conversation} is scored and holds no turn")
+for turn in listed:
+    if turn not in messages:
+        bad.append(f"{turn} is listed as stating a commitment and the corpus does not hold it")
+    elif messages[turn]["conversation"] not in scored:
+        bad.append(f"{turn} is listed and its conversation is not one of those scored")
+if len(set(listed)) != len(listed):
+    bad.append("a turn is listed twice, so the count of stated commitments is not the list's length")
+holding = {messages[turn]["conversation"] for turn in listed if turn in messages}
+if not holding:
+    bad.append("no scored conversation holds a listed turn, so nothing can be missed")
+if not [conversation for conversation in scored if conversation not in holding]:
+    bad.append("every scored conversation holds a listed turn, so none of them holds no commitment")
+
+ALLOWED = {
+    "messages": {"native_id", "conversation", "author", "days_ago", "hours_ago", "body"},
+    "conversations": {"native_id", "kind", "name", "person"},
+    "persons": {"native_id", "display_name"},
+}
+for kind, allowed in ALLOWED.items():
+    for entry in corpus.get(kind, []):
+        extra = sorted(set(entry) - allowed)
+        if extra:
+            bad.append(f"{entry.get('native_id')} carries {', '.join(extra)}, which is no field of "
+                       f"{kind} — a field beside a turn is where a label would sit")
+
+# Stems rather than words, lower-cased, and escaped so that this file stays in one script.
+STEMS = ("commit", "promis", "pledg", "oblig", "undertak", "hedg",
+         "\u043e\u0431\u0435\u0449", "\u043e\u0431\u044f\u0437\u0430\u0442", "\u043e\u0431\u044f\u0437\u0443",
+         "\u043f\u043e\u0440\u0443\u0447", "\u0433\u0430\u0440\u0430\u043d\u0442")
+def named(text):
+    return [stem for stem in STEMS if stem in text.lower()]
+for conversation in scored:
+    turns = [message for message in messages.values() if message["conversation"] == conversation]
+    carried = [("its name", conversations.get(conversation, {}).get("name", ""))]
+    carried += [(f"turn {message['native_id']}", message["body"]) for message in turns]
+    carried += [(f"participant {author}", persons.get(author, {}).get("display_name", ""))
+                for author in sorted({message["author"] for message in turns if message.get("author")})]
+    for where, text in carried:
+        if named(text):
+            bad.append(f"{conversation}: {where} is worded as the category it is scored on")
+
+# What a run may show before it fails. Held under each count's own denominator, because an
+# allowance as large as what it is counted over is an assertion that cannot fail.
+allowed = wanted.get("allowed") or {}
+silent = sum(1 for message in messages.values()
+             if message["conversation"] in scored and message["native_id"] not in listed)
+for count, over in (("missed", len(listed)), ("invented", silent)):
+    value = allowed.get(count)
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        bad.append(f"`allowed.{count}` is not a whole number, so the run has nothing to be held to")
+    elif value >= over:
+        bad.append(f"`allowed.{count}` is {value} and the count is taken over {over}, so no run "
+                   "could exceed it")
+
+batch = re.search(r"RECOGNITION_MESSAGES_PER_SWEEP: \$\{EVAL_RECOGNITION_MESSAGES_PER_SWEEP:-(\d+)\}",
+                  pathlib.Path("docker-compose.yml").read_text(encoding="utf-8"))
+if not batch:
+    bad.append("docker-compose.yml states no default for how many messages the evaluation backend "
+               "reads per sweep, so the fixture cannot be held under it")
+elif len(messages) > int(batch.group(1)):
+    bad.append(f"the corpus holds {len(messages)} messages and the evaluation backend reads "
+               f"{batch.group(1)} per sweep, so a rebuild is several submissions against a wait "
+               "sized for one")
+
+if bad:
+    print("  FAIL  the fixtures recognition is scored on cannot be scored, or say what they measure")
+    for entry in bad[:6]:
+        print("        " + entry)
+    sys.exit(1)
+print(f"  PASS  all {len(listed)} turn(s) listed as stating a commitment are held by the corpus, "
+      f"across {len(scored)} scored conversation(s) of which {len(scored) - len(holding)} hold none, "
+      "and nothing the stack is seeded with names what it is scored on")
+PYEOF
+
 echo
 echo "14. The evaluation corpus rebuild knows every table the schema declares"
 # The rebuild replaces the fixture corpus by truncating a list of tables named in `eval/corpus.py`.

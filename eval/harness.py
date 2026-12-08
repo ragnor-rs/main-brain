@@ -197,6 +197,9 @@ def derivation_timeout_seconds() -> int:
 FIXTURES = os.path.join(_HERE, "fixtures")
 CORPUS_FILE = os.path.join(FIXTURES, "corpus.json")
 CASES_FILE = os.path.join(FIXTURES, "cases.json")
+# What recognition is expected to make of the corpus. Beside the corpus rather than in it, because
+# the corpus file is what gets seeded and nothing the stack reads may say what a turn should yield.
+RECOGNITION_FILE = os.path.join(FIXTURES, "recognition.json")
 
 
 def corpus_digest() -> str:

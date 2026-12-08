@@ -302,6 +302,11 @@ services:
       # horizon shorter than the oldest fixture would leave part of the snapshot unrecognised --
       # which would score the answer path against a derived layer that depends on when it ran.
       RECOGNITION_HORIZON_DAYS: ${EVAL_RECOGNITION_HORIZON_DAYS:-3650}
+      # Wide enough that one sweep reads the whole fixture corpus. A stage holds one submission
+      # with the provider at a time, so a corpus wider than this is read a batch turnaround at a
+      # time, and the suite's wait for derivation is sized for one. It paces and does not price,
+      # so nothing a run costs moves with it. `scripts/check-docs.sh` holds the fixture under it.
+      RECOGNITION_MESSAGES_PER_SWEEP: ${EVAL_RECOGNITION_MESSAGES_PER_SWEEP:-64}
       # **On here, against the default, because the suite cannot finish without it.** Only the
       # inference half marks messages as recognised; identity marks conversations and persons.
       # The corpus wait polls for a recognition mark on every fixture message, so with inference
