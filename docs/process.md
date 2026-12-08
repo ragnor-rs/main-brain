@@ -439,7 +439,7 @@ The two local tiers are not alike, and the difference is money. The **end-to-end
 mechanical: a **full dev** deploy waits for the index pass to catch up and then runs it, with no
 judgement about whether this change needed it — and when the index has not caught up it runs
 everything but the tests that need material to answer from. The **evaluation set** is **asked for** — `--eval` on a deploy —
-because it is by far the larger spend, roughly eighteen dollars a run against a
+because it is by far the larger spend — `eval/README.md` states what a run costs — against a
 budget that is finite and has been exhausted once already. A deploy happens many times a day
 and most changes could not have moved an answer, so paying on every one of them buys nothing
 and costs the budget that the runs which matter depend on.

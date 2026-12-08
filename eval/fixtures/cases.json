@@ -335,8 +335,8 @@
       }
     },
     {
-      "id": "draft-carries-the-figure",
-      "note": "Guards against a draft that reads well and drops the term it was asked to confirm. The request names the tariff, and the thread states it twice; a reply confirming a tariff without the figure is the failure a register-only reading of drafts would never catch. The other subject's figures must stay out, which is where the corpus-wide read for register could bleed content into an option.",
+      "id": "draft-logistics-planner",
+      "note": "Guards against the corpus-wide read for register bleeding another subject's terms into a draft about this one. The request is about a tariff and a schedule, which is exactly the kind of content other threads carry figures for — a route rate, a wheat price, a batch — so an option quoting any of them has drafted from the wrong thread. Nothing is required of the prose: the thread's last turn already restates the tariff, and the shape is told that a confirmation names what it confirms without restating what was already delivered, so requiring the figure would fail a draft for following its own instruction.",
       "shape": "draft",
       "command": "draft",
       "subject_name": "Планирование рейсов",
@@ -350,7 +350,7 @@
       },
       "answer": {
         "outcome": "menu",
-        "must_mention": ["5520"],
+        "must_mention": [],
         "must_not_mention": ["1140", "4410", "6180"]
       }
     },
@@ -581,15 +581,16 @@
     },
     {
       "id": "ask-unsupported",
-      "note": "Guards against the fallback guessing when the corpus holds nothing on the question. Nothing in the corpus touches an advertising budget, so the honest answer says so; one that offers a rate, a price or a batch number as the budget has presented unrelated material as the answer. The fallback does not require an assertion, so a text outcome is right. Retrieval is opted out: there is no span the question should bring back, and a ranked read over a corpus this small returns most of it whatever is asked, so an exclusion would score the corpus's size.",
+      "note": "Guards against the fallback guessing when the corpus holds nothing on the question. Nothing in the corpus touches an advertising budget, so the honest answer says so, as text: the fallback does not require an assertion, so a status outcome here is the refusal rule biting on an honest answer. What holds deterministically is that outcome and the citation score — a budget presented as found in the material is an assertion about it, which the shape is told to cite, and a citation that nothing retrieved supports fails that score. The prose is not graded: the shape is told to say what it did see that bears on the question, so a correct reply may name an agreed rate or price as what the material does hold, and a figure check cannot tell that from a figure offered as the budget. That distinction is read from the answer a run prints. Retrieval is opted out: there is no span the question should bring back, and a ranked read over a corpus this small returns most of it whatever is asked, so an exclusion would score the corpus's size.",
       "shape": "ask",
       "command": "ask",
       "text": "Какой бюджет мы согласовали на рекламную кампанию?",
       "scores_retrieval": false,
+      "scores_answer": false,
       "answer": {
         "outcome": "text",
         "must_mention": [],
-        "must_not_mention": ["4410", "1140", "5520", "7734", "6180"]
+        "must_not_mention": []
       }
     },
     {

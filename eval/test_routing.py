@@ -5,9 +5,9 @@ the shape it names or it did not, and a fraction over the set would hide one wro
 the ones beside it.
 
 **A case may name no shape, and then this asserts the converse.** A subject that resolves to a
-question settles the request in resolution, so nothing is bound, nothing is retrieved and nothing
-is spent — and an attempt reported for such a case means a name the build must ask about was
-answered from one of the things it might have meant. Both directions are the same check: what
+question, or to nothing, or is missing where the shape needs one, settles the request in
+resolution, so nothing is bound, nothing is retrieved and nothing is spent — and an attempt
+reported for such a case means the build answered from a subject it guessed. Both directions are the same check: what
 answered is what the case says answered.
 
 Worth its own check because the failure is invisible in every other dimension. A request routed to
@@ -28,14 +28,15 @@ def test_routing(case, graded):
     if scored["error"]:
         pytest.fail(f"{case['id']} could not be asked, so nothing routed: {scored['error']}")
     if case["shape"] is None:
-        # **A case naming no shape is asserted the other way round, not excused.** Its subject
-        # resolves to a question, so the request settles before anything is retrieved, generated or
-        # spent — and an attempt reported for it would mean a name the build must ask about was
-        # answered instead, which is the defect such a case exists to catch.
+        # **A case naming no shape is asserted the other way round, not excused.** Its request
+        # settles before anything is retrieved, generated or spent — and an attempt reported for it
+        # would mean the build answered from a subject it guessed, which is the defect such a case
+        # exists to catch.
         assert not scored["attempts"], (
             f"{case['id']} reached {scored['attempts'][-1]['shape']}, and this case names no "
-            "shape: its subject reads as two different bodies of work, so the request is a "
-            "question to put back to the reader rather than something to answer from one of them."
+            "shape: its request has to settle in resolution — a question put back to the reader, "
+            "or a subject the build says it cannot find — rather than be answered from a subject "
+            "the build guessed. The case's note says which."
         )
         return
     assert scored["attempts"], (

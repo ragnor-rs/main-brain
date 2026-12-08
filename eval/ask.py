@@ -123,7 +123,7 @@ def _post(body: dict) -> dict:
         raise AskError(
             f"No reply from /answer within {READ_TIMEOUT_SECONDS}s: {exc}. The shape that reads "
             f"the open web runs a tool loop at the highest effort this build asks for, and a "
-            f"resumed turn is charged again — so this is the one case that can legitimately take "
+            f"resumed turn is charged again — so its cases are the ones that can legitimately take "
             f"minutes. Check `docker compose --profile eval logs {harness.BACKEND_SERVICE}` for "
             f"whether the model was still answering."
         ) from exc

@@ -35,8 +35,8 @@ it did not, so a fraction would hide one wrong answer behind the ones beside it.
 check because the failure passes every other dimension: a request routed to the wrong shape
 retrieves well — the wrong shape's retrieval works perfectly — cites what it retrieved, and
 composes fluent prose answering a question nobody asked. A case whose `shape` is null names no
-shape and is asserted the other way round: its subject resolves to a question, so what the check
-holds is that nothing answered at all.
+shape and is asserted the other way round: its subject resolves to a question, to nothing, or is
+missing where the shape needs one, so what the check holds is that nothing answered at all.
 
 ## Why it cannot run in CI
 
@@ -47,15 +47,15 @@ there against a mocked embedding model would measure the mock.
 
 So it runs where the end-to-end suite runs — a dev deploy, and the reviewing pass before it waits
 on CI — but **it is asked for rather than automatic**: `./scripts/deploy.sh --env dev --eval`. It is
-the tier that spends the model budget, and a deploy happens many times a day. Ask for it when the
+by far the largest spend of the model budget, and a deploy happens many times a day. Ask for it when the
 change could have moved an answer; a deploy that skipped it says so, in those words, so a run that
 measured nothing cannot read as a pass.
 
 **What one run costs: about eighteen dollars**, against a budget that is finite. The set holds
-thirty-two cases, at least five per shape. Each case is one request, and each request that reaches
+at least five cases per shape. Each case is one request, and each request that reaches
 a shape makes one generation call, with at most one retry; scoring is local and calls nothing. A
 case that settles in resolution, or on an empty read, calls no model at all. Nearly all of the
-figure is the five `research` cases: that shape runs at the highest effort, searches the open web
+figure is the `research` cases: that shape runs at the highest effort, searches the open web
 inside its call, and is charged again for every turn the search resumes — about three and a half
 dollars each, where a case of any other shape is a few cents. The figure is an estimate built from
 that per-case cost, not a run measured at this size.
