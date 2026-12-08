@@ -91,6 +91,15 @@ after the pass has marked its records, so a count of findings would differ betwe
 rebuilt the snapshot and one that reused it. Which turns carry a commitment does not move when two
 findings merge.
 
+**A run fails past an allowance, not past nought.** Recognition is a model's reading, and two
+sweeps over the same fixture turns disagreed about the borderline ones in both directions — a
+passive obligation read as a commitment once, a second-hand undertaking missed once. An assertion
+per turn goes red on that variance and says nothing about whether recognition got worse. So
+each count is held to the worst it has been seen at, kept as `allowed` beside the labels, and a
+run past it has misread more than any sweep so far. Every misread turn is printed either way. The
+allowance is a measurement: it comes down when recognition is made steadier and never goes up to
+turn a red run green, and `scripts/check-docs.sh` holds it under what each count is taken over.
+
 It asks no question, so it adds nothing to what a run costs beyond its share of the recognition
 sweep a rebuild already pays for.
 

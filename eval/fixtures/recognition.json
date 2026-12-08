@@ -20,9 +20,17 @@
     "recognised commitment does rest on, over the unlisted turns. Both are counted by turn and",
     "not by finding, so merging two findings into one moves neither.",
     "",
+    "`allowed` is how many of each a run may show before it fails. Recognition is a model's",
+    "reading, and two sweeps over these same turns have disagreed about the borderline ones, so",
+    "a run is held to the worst each count has been seen at and not to nought. Every misread",
+    "turn is printed whether or not the run fails. The figures are measurements, so they move",
+    "only on a run that showed otherwise — down when recognition is made steadier, and never up",
+    "to turn a red run green.",
+    "",
     "What this does not hold is said in `eval/README.md`: whether the hedge marker is right, who",
     "is obliged, when it is due, and whether the restated claim says more than the turn did."
   ],
+  "allowed": { "missed": 2, "invented": 1 },
   "conversations": [
     "-1001:2009",
     "-1001:2010",

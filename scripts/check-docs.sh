@@ -1822,6 +1822,19 @@ for conversation in scored:
         if named(text):
             bad.append(f"{conversation}: {where} is worded as the category it is scored on")
 
+# What a run may show before it fails. Held under each count's own denominator, because an
+# allowance as large as what it is counted over is an assertion that cannot fail.
+allowed = wanted.get("allowed") or {}
+silent = sum(1 for message in messages.values()
+             if message["conversation"] in scored and message["native_id"] not in listed)
+for count, over in (("missed", len(listed)), ("invented", silent)):
+    value = allowed.get(count)
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        bad.append(f"`allowed.{count}` is not a whole number, so the run has nothing to be held to")
+    elif value >= over:
+        bad.append(f"`allowed.{count}` is {value} and the count is taken over {over}, so no run "
+                   "could exceed it")
+
 batch = re.search(r"RECOGNITION_MESSAGES_PER_SWEEP: \$\{EVAL_RECOGNITION_MESSAGES_PER_SWEEP:-(\d+)\}",
                   pathlib.Path("docker-compose.yml").read_text(encoding="utf-8"))
 if not batch:

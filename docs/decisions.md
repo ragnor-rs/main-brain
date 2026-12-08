@@ -154,8 +154,10 @@ serves.** Retrieval, grounding and the answers themselves are scored against a p
 corpus, so a regression in any of the three is caught. Beside them, and never averaged with them,
 the evaluation set counts the commitments recognition missed and the ones it invented, over
 fixture conversations where what each turn states is known — so a reading that starts missing
-undertakings, or starts reporting work nobody took on, shows as a count that moved. What that does
-not give is a rate: the fixtures are a few dozen turns written to be decidable, and real
+undertakings, or starts reporting work nobody took on, shows as a count that moved. What it has
+shown already is that the reading is not stable: two sweeps over the same turns disagreed about
+the borderline ones, in both directions, so a run is held to an allowance rather than to nought.
+What that does not give is a rate: the fixtures are a few dozen turns written to be decidable, and real
 correspondence is longer, vaguer and leans on context no fixture carries. Nor does it reach past
 whether a commitment exists — whether the hedge marker is right, who is obliged, when it is due,
 and whether the restated claim says more than the message did are each unmeasured, and events and

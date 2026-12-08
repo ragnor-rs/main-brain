@@ -14,31 +14,33 @@ The fixtures hold both sides: conversations where undertakings sit among turns t
 and conversations that state none at all. Which turn is which is in `fixtures/recognition.json`
 and nowhere the stack reads.
 
-**Each assertion is one model reading of one turn, and the counts are what two runs compare.** A
-red names the turn, so it can be read against the instruction recognition was given; the printed
-counts are what say whether a reading got worse between two runs.
+**Each count is held to an allowance and not to nought, because a reading is not the same twice.**
+Two sweeps over these turns disagreed about the borderline ones, in both directions, so an
+assertion per turn goes red on variance and says nothing about whether recognition got worse.
+The allowance is the worst each count has been seen at, kept beside the labels; a run past it has
+misread more than any sweep so far, which is the regression. Every misread turn is in the run's
+summary whether or not the run fails, since which turns they were is what a reader acts on.
 """
 
 import pytest
 
-import recognition
-
 
 @pytest.mark.recognition
-@pytest.mark.parametrize("turn", recognition.expected()["commitments"])
-def test_stated_commitment_is_recognised(turn, recognised):
-    assert turn not in recognised.missed, (
-        f"{turn} states a commitment and no recognised commitment rests on it. Every answer that "
-        "should report this obligation is now composed without it, and none of the three scores "
-        "can see that: there is nothing wrong with what was retrieved, cited or written."
+def test_stated_commitments_missed_within_allowance(recognised):
+    assert len(recognised.missed) <= recognised.allowed_missed, (
+        f"{len(recognised.missed)} of {recognised.stated} turn(s) that state a commitment have "
+        f"none resting on them, past the {recognised.allowed_missed} allowed: "
+        + ", ".join(recognised.missed)
+        + ". Every answer that should report one of these obligations is composed without it, "
+        "and none of the three scores can see that."
     )
 
 
 @pytest.mark.recognition
-def test_nothing_is_recognised_that_nobody_stated(recognised):
-    assert not recognised.invented, (
+def test_commitments_invented_within_allowance(recognised):
+    assert len(recognised.invented) <= recognised.allowed_invented, (
         f"A commitment was read out of {len(recognised.invented)} of {recognised.silent} turn(s) "
-        "that state none: "
+        f"that state none, past the {recognised.allowed_invented} allowed: "
         + "; ".join(recognised.invented)
         + ". Each reaches an answer as something somebody owes, fully cited."
     )

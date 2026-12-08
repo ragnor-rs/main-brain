@@ -193,6 +193,9 @@ class Recognised:
     # claims read out of it, and how many turns state none.
     invented: list[str]
     silent: int
+    # How many of each the fixture allows before a run fails, as measured across sweeps.
+    allowed_missed: int = 0
+    allowed_invented: int = 0
 
 
 _RECOGNISED: list[Recognised] = []
@@ -204,14 +207,18 @@ def record_recognition(recognised: Recognised) -> None:
 
 
 def recognition_score(
-    found: list[tuple[str, str]], stated: list[str], silent: list[str]
+    found: list[tuple[str, str]],
+    stated: list[str],
+    silent: list[str],
+    allowed: dict[str, int] | None = None,
 ) -> Recognised:
     """
     Which stated commitments were missed, and where one was read out of a turn that states none.
 
     [found] is every turn a recognised commitment rests on in the scored conversations, with that
     commitment's claim; [stated] is the turns the fixture says state one, and [silent] is every
-    other turn of those conversations.
+    other turn of those conversations. [allowed] is how many of each count a run may show, which
+    this carries to the report and judges nothing by.
 
     **Two counts over two different denominators, and never one figure.** A reading that reports
     nothing misses everything and invents nothing; one that reports every turn misses nothing and
@@ -237,7 +244,15 @@ def recognition_score(
         claims.setdefault(turn, []).append(claim)
     missed = [turn for turn in stated if turn not in claims]
     invented = [f"{turn}: {' / '.join(claims[turn])}" for turn in silent if turn in claims]
-    return Recognised(missed=missed, stated=len(stated), invented=invented, silent=len(silent))
+    allowed = allowed or {}
+    return Recognised(
+        missed=missed,
+        stated=len(stated),
+        invented=invented,
+        silent=len(silent),
+        allowed_missed=allowed.get("missed", 0),
+        allowed_invented=allowed.get("invented", 0),
+    )
 
 
 def _recognition_lines(out: list[str]) -> None:
@@ -258,8 +273,14 @@ def _recognition_lines(out: list[str]) -> None:
         return
     read = _RECOGNISED[-1]
     out.append("recognition: commitments, read from the derived layer, apart from the above")
-    out.append(f"  missed    {len(read.missed)} of {read.stated} turn(s) that state one")
-    out.append(f"  invented  {len(read.invented)} of {read.silent} turn(s) that state none")
+    out.append(
+        f"  missed    {len(read.missed)} of {read.stated} turn(s) that state one"
+        f"  (allowed {read.allowed_missed})"
+    )
+    out.append(
+        f"  invented  {len(read.invented)} of {read.silent} turn(s) that state none"
+        f"  (allowed {read.allowed_invented})"
+    )
     for turn in read.missed:
         out.append(f"  - missed: {turn}")
     for line in read.invented:
