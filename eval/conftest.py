@@ -28,6 +28,7 @@ import pytest
 import ask
 import corpus
 import harness
+import recognition
 import scoring
 import stack
 
@@ -37,6 +38,7 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "citations: scores whether every claim rests on it")
     config.addinivalue_line("markers", "answers: scores what the prose says")
     config.addinivalue_line("markers", "routing: asserts which shape answered")
+    config.addinivalue_line("markers", "recognition: counts commitments invented and missed")
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -278,9 +280,32 @@ def graded(ready) -> dict[str, dict]:
     return graded
 
 
+@pytest.fixture(scope="session")
+def recognised(ready) -> scoring.Recognised:
+    """
+    What recognition made of the conversations scored on it, read once.
+
+    **It asks nothing, so it depends on nothing a case does.** The fixtures are part of the pinned
+    corpus, and `corpus.ensure` returns only once every message carries a recognition mark — which
+    the pass writes after the finding, so a marked corpus is one whose commitments are all in the
+    store. A run that selects only these checks therefore spends the rebuild where one is due and
+    not a single answer.
+
+    Recorded for the report here rather than in a test, for the reason the cases are: the summary
+    has to carry both counts whichever assertion failed first.
+    """
+    corpus.ensure()
+    wanted = recognition.expected()
+    read = scoring.recognition_score(
+        recognition.found(wanted["conversations"]), wanted["commitments"]
+    )
+    scoring.record_recognition(read)
+    return read
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     """
-    The run's three scores, printed whether it passed or failed.
+    The run's three scores and what recognition made of its fixtures, printed pass or fail.
 
     On failure as well, because a regression is read by comparing this run's numbers with the last
     one's — and a report that only appears on green is absent exactly when it is wanted.

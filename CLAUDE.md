@@ -72,7 +72,8 @@ Five things are easy to get wrong and worth stating here:
   suite, because it writes to a real Telegram account. The evaluation set is the gate
   that matters: it lives in `eval/`, reads the answer path through `POST /answer` on a backend
   of its own, and scores retrieval, grounding and the answers as three separate numbers against
-  a pinned fixture corpus. **It is the one tier that is asked for rather than automatic** —
+  a pinned fixture corpus — and, apart from those and read from the store rather than through an
+  answer, counts the commitments recognition invented and the ones it missed. **It is the one tier that is asked for rather than automatic** —
   `--eval` on a deploy — because it is by far the larger spend — `eval/README.md`
   states what a run costs — against a budget that is finite and already once exhausted. Ask for it when a
   change could have moved retrieval or answering, which is a judgement; everything else here is

@@ -1,0 +1,42 @@
+{
+  "about": [
+    "What recognition is expected to make of four conversations in `corpus.json`. Kept in a file",
+    "of its own because the corpus file is what gets seeded: nothing the stack reads says which",
+    "turn is expected to yield anything, so a reading cannot score well by keying on how the",
+    "fixture was built. For the same reason no conversation, person or identifier is named after",
+    "what it is scored on, and no turn announces what it is — the gate that reads the documents",
+    "holds the names to that.",
+    "",
+    "`conversations` is what is scored: every surviving commitment the stack recognised in one of",
+    "them is counted, and nothing recognised anywhere else is. `commitments` names the turns that",
+    "state one, by the definition recognition itself is instructed with: somebody is to do a",
+    "thing, whoever that is. So an undertaking the speaker hedges is one, an instruction to",
+    "another participant is one, and an undertaking passed on second hand is one. Every other",
+    "turn of a scored conversation states none, and a conversation none of whose turns is listed",
+    "holds none at all.",
+    "",
+    "Two counts come out, and they are not folded together. **Missed** is a listed turn no",
+    "recognised commitment rests on, over the listed turns. **Invented** is a recognised",
+    "commitment resting on no listed turn, over the commitments recognised. A commitment the",
+    "stack merged from two turns is one commitment, and it is sound where either turn is listed.",
+    "",
+    "What this does not hold is said in `eval/README.md`: whether the hedge marker is right, who",
+    "is obliged, when it is due, and whether the restated claim says more than the turn did."
+  ],
+  "conversations": [
+    "-1001:2007",
+    "-1001:2008",
+    "-1001:2009",
+    "-1001:2010"
+  ],
+  "commitments": [
+    "-1001:2007:73",
+    "-1001:2007:74",
+    "-1001:2007:77",
+    "-1001:2007:78",
+    "-1001:2008:84",
+    "-1001:2008:86",
+    "-1001:2008:88",
+    "-1001:2008:89"
+  ]
+}

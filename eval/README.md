@@ -38,6 +38,41 @@ composes fluent prose answering a question nobody asked. A case whose `shape` is
 shape and is asserted the other way round: its subject resolves to a question, to nothing, or is
 missing where the shape needs one, so what the check holds is that nothing answered at all.
 
+## Recognition, counted apart
+
+All three scores can be perfect over a derived layer that is wrong. An answer reporting a
+commitment nobody made retrieves the turn it was read from, cites it, and says what the finding
+says. So what recognition made of the corpus is read on its own, from the store rather than
+through an answer, and reported under its own heading — never averaged into the three above:
+
+| Count | What it is | Taken over |
+| --- | --- | --- |
+| **missed** | A turn that states a commitment, with no recognised commitment resting on it | The turns that state one |
+| **invented** | A recognised commitment resting on no turn that states one | The commitments recognised |
+
+They are two counts because either alone is gamed by the opposite fault: a pass that reports
+nothing invents nothing, and one that reports every turn misses nothing. A pass that recognised
+nothing is reported as not graded on the second rather than as clean.
+
+The fixtures are four conversations in the pinned corpus that no case asks about. Two hold
+undertakings among turns that hold none; two hold none at all. What states a commitment is
+decided by the definition recognition itself is instructed with — somebody is to do the thing,
+whoever that is — so a hedged undertaking, an instruction to another participant and an
+undertaking passed on second hand each count as one. The turns that state none are the ones a
+reading keyed on definite work gets wrong: work nobody is said to be doing, a thing put off with
+nobody taking it on, a report that something was done, a question, a figure.
+
+**The fixtures do not announce what they measure.** Which turn states a commitment is written in
+`eval/fixtures/recognition.json`, which nothing seeds; the corpus file carries the turns and no
+label, and no conversation, person or identifier is named for what it is scored on.
+`scripts/check-docs.sh` holds both.
+
+A finding is matched by the turn it rests on and never by its wording, which a model restates
+differently on every run. One merged from two turns is sound where either states it.
+
+It asks no question, so it adds nothing to what a run costs beyond its share of the recognition
+sweep a rebuild already pays for.
+
 ## Why it cannot run in CI
 
 Scoring retrieval needs real embeddings and answering needs a model credential. CI runs without
@@ -112,12 +147,19 @@ an admitted gap:
 - **`research`'s retrieved set** — it answers from material the corpus never held, so a fixed
   corpus cannot pin what it retrieves. Its cases assert that it answers and that nothing it
   claims is ungrounded.
-- **Recognition quality** — how often a commitment is invented or missed is a decision waiting on
-  this suite, not something it answers yet. What is scored today is retrieval, grounding and the
-  answer, over a derived layer the stack produced. **The merge decision is not waiting on this
-  suite and should not**: identity makes no model call, so the matcher owns a sample of read pairs
-  asserted hermetically on every merge, where this tier would measure it only when somebody bought
-  a run. A deterministic property owned by a tier that is asked for is a property nobody owns.
+- **Everything about a recognised commitment except that it exists** — the counts above say
+  whether a commitment was found where one was stated and nowhere else. They do not say whether
+  its hedge marker is right, who it obliges, when it is due, whether the restated claim says more
+  than the turn did, or whether it was closed by the right later turn. Events and attributes are
+  not counted at all.
+- **A rate on real correspondence** — the counts are taken over a few dozen invented turns written
+  to be decidable. They catch a reading that got worse; they are not an estimate of how often
+  recognition is wrong on the corpus it serves, where a turn is longer, vaguer and leans on more
+  context than a fixture can carry.
+- **The merge decision**, which is not waiting on this suite and should not: identity makes no
+  model call, so the matcher owns a sample of read pairs asserted hermetically on every merge,
+  where this tier would measure it only when somebody bought a run. A deterministic property owned
+  by a tier that is asked for is a property nobody owns.
 - **The inbox scope** — `status` asked with no subject reads entities across everything, which
   depends on what inference extracted from the fixtures rather than on the fixtures themselves.
 - **Whether an answer's sections group the right things** — one case spans two bodies of work and

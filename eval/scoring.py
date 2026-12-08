@@ -8,6 +8,11 @@ answer hide a retrieval regression, which is the failure this exists to catch.
 Each score is a fraction between 0 and 1 so that the three are read on the same scale, and each is
 reported with the denominator it was taken over — a mean over four cases and a mean over forty are
 not the same evidence, and a number alone does not say which it is.
+
+**What recognition made of the corpus is a fourth reading, and it is not a fourth of those.** The
+three are taken over the cases and read the answer path. How often a commitment is invented or
+missed is read from the derived layer itself, over fixtures of its own, and is reported under its
+own heading as two counts — see `recognition_score`.
 """
 
 from dataclasses import dataclass, field
@@ -153,15 +158,104 @@ def answer_score(
     return score, notes
 
 
+@dataclass
+class Recognised:
+    """What recognition made of the conversations scored on it, as two counts and their evidence."""
+
+    # The listed turns no recognised commitment rests on, and how many turns were listed.
+    missed: list[str]
+    stated: int
+    # The recognised commitments resting on no listed turn, each as a line to print, and how many
+    # commitments were recognised at all.
+    invented: list[str]
+    recognised: int
+
+
+_RECOGNISED: list[Recognised] = []
+
+
+def record_recognition(recognised: Recognised) -> None:
+    """Keep [recognised] for the run's report."""
+    _RECOGNISED.append(recognised)
+
+
+def recognition_score(found: list[tuple[str, list[str]]], stated: list[str]) -> Recognised:
+    """
+    Which stated commitments were missed, and which recognised ones nothing stated.
+
+    [found] is every surviving commitment recognised in the scored conversations, as its claim and
+    the turns it rests on; [stated] is the turns the fixture says state one.
+
+    **Two counts over two different denominators, and never one figure.** A reading that reports
+    nothing misses everything and invents nothing; one that reports every turn misses nothing and
+    invents most of what it reports. Any single number built from the two rewards one of those.
+
+    **Compared by the turn a commitment rests on, never by its wording.** The claim is restated by
+    a model and differs run to run, so matching on it would score the rewrite. What is stable is
+    which turn the finding was read out of, and that is also what a reader is taken to.
+
+    **A commitment resting on several turns is sound where any of them is listed.** The stack
+    merges an obligation stated and then restated into one finding carrying both turns, and the
+    restating turn need not be one the fixture lists — the finding is still one somebody stated.
+    The converse is why a listed turn counts as found under any finding that rests on it, however
+    many there are: two obligations read out of one turn are two findings and neither is invented.
+    """
+    listed = set(stated)
+    rested_on = {turn for _, turns in found for turn in turns}
+    missed = [turn for turn in stated if turn not in rested_on]
+    invented = [
+        f"{', '.join(turns)}: {claim}" for claim, turns in found if not listed.intersection(turns)
+    ]
+    return Recognised(missed=missed, stated=len(stated), invented=invented, recognised=len(found))
+
+
+def _recognition_lines(out: list[str]) -> None:
+    """
+    What recognition made of its fixtures, under a heading of its own.
+
+    **Apart from the three scores above it, and not a fourth mean beside them.** Those are taken
+    over the cases and read the answer path; this reads the derived layer the answers were composed
+    from. Averaged in, a fluent, well-cited answer over a commitment nobody stated would lift the
+    figure that is supposed to catch it.
+
+    Counts rather than fractions, each with what it was counted over, because the two denominators
+    are different things — turns that state a commitment, and commitments recognised — and a pair
+    of decimals side by side reads as if they were not.
+    """
+    if not _RECOGNISED:
+        out.append("recognition: not read in this run.")
+        return
+    read = _RECOGNISED[-1]
+    out.append("recognition: commitments, read from the derived layer, apart from the above")
+    out.append(f"  missed    {len(read.missed)} of {read.stated} stated")
+    if read.recognised:
+        out.append(f"  invented  {len(read.invented)} of {read.recognised} recognised")
+    else:
+        # Not nought of nought. A pass that recognised nothing has invented nothing, and saying so
+        # as a clean count would read as precision where there was only silence.
+        out.append("  invented  not graded: nothing was recognised, so there was nothing to invent")
+    for turn in read.missed:
+        out.append(f"  - missed: {turn}")
+    for line in read.invented:
+        out.append(f"  - invented, resting on {line}")
+
+
 def report(lines: list[str] | None = None) -> list[str]:
     """
-    The run's three scores, as lines to print.
+    The run's three scores and what recognition made of its fixtures, as lines to print.
 
     **Every dimension states how many cases it was taken over**, and a dimension nothing graded
     says so rather than reporting 1.0 for an empty mean. A suite that measured nothing must not
     read like one that measured everything.
     """
     out = lines if lines is not None else []
+    _case_lines(out)
+    _recognition_lines(out)
+    return out
+
+
+def _case_lines(out: list[str]) -> list[str]:
+    """The three scores taken over the cases."""
     scored = recorded()
     if not scored:
         out.append("evaluation set: nothing was scored in this run.")

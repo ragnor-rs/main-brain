@@ -3312,6 +3312,7 @@ no Anthropic, no secrets in CI.
 | **Ingest** | JUnit against recorded source fixtures; no live client in CI. Re-delivering a batch must upsert rather than duplicate, and a re-read must leave content time untouched where nothing changed |
 | **Derived layer** | Recognition and indexing over corpus fixtures, not source fixtures. Re-running a pass must not fork an entity, renumber one, or duplicate a statement; merges are asserted to be reversible links; a record that did not change is not re-inferred, and a finding is only ever written from a record the pass marks |
 | **Retrieval quality** | `eval/`, an **evaluation set** over the shipped request shapes — fixed inputs, known-good answers, three scores reported separately, against a pinned fixture corpus in a store of its own. See below |
+| **Recognition quality** | The same suite, read from the derived layer rather than through an answer: commitments missed and commitments invented, counted apart from the three scores, over fixture conversations where what each turn states is known. See below |
 | **End-to-end** | `e2e/`, a Python suite driving a real Telegram user account against a running dev stack. See below |
 | **Manual** | Live Telegram rendering — buttons, file upload, long answers — is verified by hand, not automated |
 
@@ -3330,6 +3331,15 @@ Each shipped request shape becomes fixed cases with known-good answers — see "
 cases follow the request shapes" above for how they are organised. It reports three numbers,
 because folding them together lets a fluent answer hide a retrieval failure: whether the right
 material came back, whether every claim rests on it, and what the prose said.
+
+**What recognition made of the corpus is counted apart from all three**, because each of them
+holds over a commitment nobody stated: the turn it was read from is retrieved, cited and
+reported faithfully. So the suite also reads the derived layer itself — from its own store, the
+one connection it already holds, and not through an answer — and counts two things over fixture
+conversations where what each turn states is known: commitments missed, over the turns that state
+one, and commitments invented, over the commitments recognised. Two counts and never one figure,
+since a pass that reports nothing invents nothing. What a turn is expected to yield is kept in a
+file the stack is never seeded with, so a reading cannot score well on how the fixture was built.
 
 **Two things make it possible to run at all**, and both are stated here because they are
 deployment shape rather than suite detail.
