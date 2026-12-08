@@ -78,7 +78,7 @@ A local-first assistant over the company's own data, addressed through a Telegra
 
    The mobile app is a second interface beside the bot, not a replacement for it, on
    Android, iOS and the web. It is reached only over a private network and served from
-   the office host, so its answers never cross third-party infrastructure. This is
+   the host the stack runs on, so its answers never cross third-party infrastructure. This is
    version 0.2 as well.
 
    Contacts are the spine of
@@ -371,7 +371,7 @@ shape #2 reads documents at all. #4 reads the open web, #5's debrief reads audio
 | Constraint | Detail |
 |---|---|
 | **Runs on hardware the company controls** | A dedicated machine on the company's own premises rather than a rented server. The constraint binds wherever company material is held, so it binds the deployment rather than this build: version 0.1 runs on the developer's own machine, which the topology in [`architecture.md`](architecture.md) records, against the separate corpus "Demo data" below describes. Telegram is assumed to treat a user session logging in from a datacentre IP as suspicious. The Bot API carries no such assumption |
-| **Data does not leave** | Nothing that holds company data runs off company hardware. Anything reachable from the public internet is refused: the mobile app and the MCP server are reached only over a private network, from a device somebody enrolled, and the app's web build is served from the office host. A rented server is refused because a datacentre IP is assumed to look suspicious — this constraint is why neither is revisited |
+| **Data does not leave** | Nothing that holds company data runs off company hardware. Anything reachable from the public internet is refused: the mobile app and the MCP server are reached only over a private network, from a device somebody enrolled, and the app's web build is served from the host the stack runs on. A rented server is refused because a datacentre IP is assumed to look suspicious — this constraint is why neither refusal is revisited |
 | **Survives power loss** | The premises lose power and connectivity; the machine must restore itself unattended |
 | **Multilingual** | Georgian, Russian and English. What binds is retrieval, and that follows from the corpus, which is observable rather than agreed: Georgian and Russian material, against a knowledge base that is partly English when it arrives |
 | **The assistant answers in Russian** | Russian is the default and the floor: every message a rendering interface can emit resolves in it, and a further language may be partial and falls back. This is the team's reading language, which is a separate question from the corpus — see Localisation in [`architecture.md`](architecture.md) |
@@ -404,8 +404,10 @@ repository carries no handles.
 
 ## Not in this build
 
-**Deferred.** Version 0.2 — no source; the MCP server and the mobile app as
-interfaces. Version 1.0 — LinkedIn, email and call recordings via
+**Next.** Version 0.2 — no source; the MCP server and the mobile app as
+interfaces, over the corpus this build already holds.
+
+**Deferred.** Version 1.0 — LinkedIn, email and call recordings via
 Plaud, and the HubSpot interface. Version 2.0 — Google Drive, Excel and ClickUp, and
 no interface. Version 3.0 — WhatsApp, outbound messaging, and the update track of
 website, SMM and agents. The record kinds and the entity model stay source-agnostic so

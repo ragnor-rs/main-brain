@@ -189,7 +189,7 @@ absent "WhatsApp is not undecided or unresolved" 'WhatsApp is (undecided|unresol
 absent "nothing is deferred without a version" \
        'deferred within this version|designed for, no adapter built'
 absent "no document still calls a later version the current build" \
-       'Version 1.0 is the current build'
+       'Version (0\.[2-9]|[1-9][0-9]*\.[0-9]+) is the current build'
 # `Done` is decided by what a change is for, never by whether it ships code — the scaffold
 # ships Gradle modules, images and a Compose file and was finished on merge. The absolute
 # form has been written twice now and is the easier sentence to reach for, so it is

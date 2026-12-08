@@ -1,7 +1,8 @@
 # Architecture
 
 The shape of the system and the technology it is built from. Scope is version 0.1
-(see [`../README.md`](../README.md)); the requirements it serves are in
+(see [`../README.md`](../README.md)), and what version 0.2 adds is marked where it
+appears; the requirements it serves are in
 [`requirements.md`](requirements.md).
 
 The build is scaffolded — modules, images, Compose, CI and the gates — and no feature
@@ -52,8 +53,8 @@ statement of them.
    it is what keeps the rule binding everywhere else.
 6. **One codebase.** Ingestion is not a separate service with its own language and
    its own copy of the domain. It shares the codebase, the entities and the ports
-   with everything else, so there is no schema contract to keep in step across
-   runtimes.
+   with everything else, so capture and the rest have no schema contract to keep in
+   step across runtimes.
 7. **Deterministic where possible.** The model is used for judgement, not for work
    that code can do exactly.
 8. **Nothing is deleted.** A source dropping something is an observation about the
@@ -250,9 +251,10 @@ on the machine itself, out of band.
 
 ### What version 0.2 adds at the edge
 
-Version 0.2 adds no source and changes nothing drawn above. It adds two ways in, both
-arriving at the backend and both reached only over a private network, from a device somebody
-enrolled — nothing on the host is reachable from the public internet.
+The five containers above are the deployed stack, and version 0.2 adds no source to it. It
+adds two ways in, and with them the first listeners the serving stack has off the host: they
+bind the private network's interface and no other, so a device somebody enrolled reaches
+them and nothing on the host is reachable from the public internet.
 
 ```
 ┌───────────────── private network — enrolled devices only ─────────────────┐
@@ -261,19 +263,20 @@ enrolled — nothing on the host is reachable from the public internet.
 │  │ model client │─────  HTTP  ─────▶│ mcp (Go)     │─ (shared ─┐          │
 │  └──────────────┘                   └──────────────┘  secret)  │          │
 │                                                                ▼          │
-│  ┌──────────────┐                            ┌──────────────────────┐     │
-│  │ mobile app   │───────────  HTTP  ────────▶│ backend              │     │
+│  ┌──────────────┐  HTTP (a person's          ┌──────────────────────┐     │
+│  │ mobile app   │────  own sign-in)  ───────▶│ backend              │     │
 │  └──────────────┘                            └──────────────────────┘     │
 │                                                                           │
 │  mcp ───▶ backend only   (no store, no model, no source)                  │
+│  the shared secret stays on hops inside the host; the app holds none      │
 │                                                                           │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Arrives with 0.2 | Responsibility |
 |---|---|
-| **mcp** | The MCP server: a Go process of its own, serving a model client. It turns a tool call into a read against the backend and the response into a tool result, and holds nothing else — it calls the backend and never the store, shares no domain code, and mirrors the `:contract` wire types. It reads and never writes, and it renders nothing: outcomes and their message keys go to the client, which composes the prose. |
-| **mobile app** | A second interface beside the bot, on Android, iOS and the web. Like the bot it reaches the backend and nothing else. Its web build is served from the office host, so an answer never crosses third-party infrastructure on its way to a reader. |
+| **mcp** | The MCP server: a Go process of its own, and a sixth container once it is built. It turns a tool call from a model client into a read against the backend and the response into a tool result, and holds nothing else — it calls the backend and never the store, shares no domain code, and mirrors the `:contract` wire types. It reads and never writes, and it renders nothing: outcomes and their message keys go to the client, which composes the prose. |
+| **mobile app** | A second interface beside the bot, on Android, iOS and the web. Like the bot it reaches the backend and nothing else; unlike the bot it runs on a device off the host, so it holds no shared secret and a person signs in. Its web build is served from the host the stack runs on and from nowhere public, so an answer never crosses third-party infrastructure on its way to a reader. |
 
 Both stand where the bot stands — presentations over the backend, speaking `:contract`
 wire types and no domain type — so neither can answer differently from the bot by
@@ -2719,7 +2722,7 @@ imply a currency it lacks.
 | Backend / bot language | Kotlin 2.2.x, JVM 21, multi-module Gradle (Kotlin DSL), Shadow fat jars | Coroutines for I/O-bound fan-out; one toolchain for both services |
 | Backend HTTP | Ktor server (Netty); Ktor client (OkHttp) for outbound | |
 | Model | Anthropic Java SDK (`com.anthropic:anthropic-java`); **`claude-opus-5`** answers a question, **`claude-sonnet-5`** does the bulk work | Adaptive thinking, 1M context, tool use on both. Which pass asks which, and why there are two, is under "Model configuration" below |
-| MCP server | Go, a module and a process of its own, on the protocol's official Go SDK | The server sits at the edge and holds no logic of the domain's: a tool call becomes a backend read, so there is no domain code for it to share and nothing a second runtime has to keep in step but the wire types — which it mirrors from `:contract`, held there by fixtures its own tests decode. One toolchain stays true of the backend and the bot, which is what that row claims; and Principle 6 is about ingestion, which does share the domain |
+| MCP server | Go, a module and a process of its own, on the protocol's official Go SDK | The server sits at the edge and holds no logic of the domain's: a tool call becomes a backend read, so there is no domain code for it to share and nothing a second runtime has to keep in step but the wire types — which it mirrors from `:contract`, held there by fixtures its own tests decode |
 | Chat frontend | `dev.inmo:tgbotapi`, long polling | Bot API is sufficient for replies in the assistant chat and for receiving commands. Kotlin-first and coroutine-shaped, so the adapter satisfies a `suspend` port with no bridge between the two, and served from Maven Central — which is what keeps the number of repositories this build trusts outside Central at one. The cost is that it requires a newer Ktor client than the rest of the build pins, so the frontend aligns its own and no other module moves |
 | Ingestion | Kotlin, same modules as the backend; `tdlight-java` over TDLib for the Telegram user session | One codebase means one domain model and one set of ports. TDLib owns session persistence, gap detection and the incremental position, so none of those is ours to reimplement. The costs are a native library on the image, a second state store inside the container, an LGPL-3 wrapper, and artifacts served from the maintainer's own Maven repository rather than Maven Central |
 | Professional-network access | A requested archive, read on arrival; no automation against the account | There is no self-serve API for connections or messages — the official routes are partner-gated and approval is discretionary — and the remaining route, driving a browser, carries an account risk the source's own size makes unacceptable. So this is Principle 5's named exception rather than an adapter. The cost is freshness, recorded in [`decisions.md`](decisions.md) |

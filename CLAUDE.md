@@ -98,11 +98,12 @@ writes in.
    version 0.1, and it is the whole of the current build — one source, one
    interface, every stage between them. Telegram carries the great majority of the value.
    LinkedIn, Email and call recordings via Plaud arrive with version 1.0; Google Drive, Excel
-   and ClickUp with 2.0; WhatsApp with 3.0. The MCP server and a mobile app are 0.2's
-   interfaces, which adds no source, and HubSpot is 1.0's; none of them is a source. Every source enters through an adapter and nothing
+   and ClickUp with 2.0; WhatsApp with 3.0. Version 0.2 adds no source: the MCP server
+   and a mobile app are its interfaces. HubSpot is 1.0's interface; none of the three
+   is a source. Every source enters through an adapter and nothing
    is imported by hand, with one named exception: LinkedIn is read from a periodic
    manual export, because automating against an account that size risks a ban worth
-   more than the freshness. Later versions are deferred entire: keep them cheap to
+   more than the freshness. Versions from 1.0 on are deferred entire: keep them cheap to
    add, do not build for them.
 3. **Documents are English and carry no corpus text.** No fragment of the material the
    system reads appears in `docs/`, code comments or commit messages — not as an
