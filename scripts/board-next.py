@@ -14,7 +14,6 @@ import sys
 WAITING = {"deferred", "needs info"}
 
 
-
 def version(title):
     """A milestone title as a sort key: its version number compared part by part as integers.
 

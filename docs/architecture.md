@@ -233,7 +233,7 @@ losing it is delayed freshness rather than a system that cannot reply.
 **Two Telegram roles, two entry points.** Ingestion signs in as a *user* over
 MTProto and reads history; the frontend is a *bot* over the Bot API and converses.
 Different protocol, different credential, different rate budget, and — for the
-outbound role — a different version. The diagram draws them as separate entry
+outbound role — a different milestone, 3.0. The diagram draws them as separate entry
 points for that reason.
 
 Two rules keep them apart, and they are not the same rule.
@@ -2458,7 +2458,7 @@ holds and a reduced name is one no conversation has.
 rather than overlooked.** Someone writing in both is then placed under one body of work instead of
 under their own name — the opposite of the direction erred in elsewhere, and the price of settling
 the count by a rule instead of asking what a label means. Asking is the narrowing pass's, which
-belongs to a later version; a corpus whose labels begin with a kind of work rather than whose it
+belongs to a later milestone; a corpus whose labels begin with a kind of work rather than whose it
 is would need it before any of the three reads is worth trusting. The price is highest at the third:
 a count misplaces a heading, where a scope decides which threads an answer is composed from.
 

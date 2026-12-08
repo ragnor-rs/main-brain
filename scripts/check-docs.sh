@@ -232,8 +232,8 @@ for b in bad:
 sys.exit(1 if bad else 0)
 PYEOF
 
-# Which deploy finishes a card follows the card's version — dev for version 0.1, which
-# runs on the developer's machine and nowhere else, production for 0.2 and every later one — and the
+# Which deploy finishes a card follows the card's version — dev for versions 0.1 and 0.2,
+# which run on the developer's machine, production for 1.0 and every later one — and the
 # sweep selects on the milestone, so an issue without one is finished by neither target.
 #
 # Two assertions, and both are the quoting kind. That is a deliberate retreat rather than a
@@ -276,17 +276,17 @@ SCANNED = (["README.md", "CLAUDE.md"] + sorted(glob.glob("docs/*.md"))
 # Quoting, and labelled as such: the sentence that carries the claim, matched over flattened
 # text so the hard wrapping does not decide the outcome. A reword means updating the pattern.
 STATES = [
-    ("docs/process.md", "a stack-wide dev deploy is what finishes a version 0.1 card",
-     r'stack-wide dev deploy is what puts a version 0\.1 change where it does its job'),
+    ("docs/process.md", "a stack-wide dev deploy is what finishes a 0.1 or 0.2 card",
+     r'stack-wide dev deploy is what puts a 0\.1 or 0\.2 change where it does its job'),
     ("docs/process.md", "a sweep takes the cards of the version its environment serves",
      r'sweeps the `Merged` cards of the version that environment serves'),
     ("docs/process.md", "every issue carries a version",
      r'\*\*Every issue carries one\*\*'),
     ("scripts/deploy.sh", "which target finishes which version",
-     r'dev # finishes version 0\.1, which runs on this machine and nowhere else'),
+     r'dev # finishes versions 0\.1 and 0\.2, which run on this machine'),
     # No `#` in this one: it is inside the closing `say`, not the header comment block.
-    ("scripts/deploy.sh", "a stack-wide dev deploy finishes the version 0.1 cards",
-     r'stack-wide dev deploy from a clean origin/main is what finishes its Merged cards'),
+    ("scripts/deploy.sh", "a stack-wide dev deploy finishes the 0.1 and 0.2 cards",
+     r'stack-wide dev deploy from a clean origin/main is what finishes their Merged cards'),
 ]
 
 # Re-paste guard: phrases that were live in a scanned file. Not a reword guard, by design.

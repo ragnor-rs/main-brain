@@ -20,7 +20,7 @@ goes stale the moment work starts.
 | Board | [Main Brain](https://github.com/users/ragnor-rs/projects/2) — Kanban: `Todo → In Progress → Merged → Done` |
 | Labels | Component: `ingest`, `backend`, `bot`, `embeddings`, `postgres`, `infra`, `docs` — one per container, plus the two that are not containers. Process: `needs info`, `deferred`, `priority:top` |
 | Types | `Task`, `Bug`, `Feature` |
-| Version | A GitHub **milestone** titled by its number alone — `0.1`, `0.2`, `1.0`, `2.0`, `3.0` — so the title states the order with no second rule; the increments are the scope table's in [`decisions.md`](decisions.md). A version is not a label — **exactly one applies**, and the platform enforces the ceiling. **Every issue carries one**, work that serves the build included: a CI workflow, the module graph or this document carries the version whose process it serves — the one in flight for work on the current build, and a later one for that version's own machinery, as the remote deploy path is. The field answers two questions: which increment an issue belongs to, and — for a card that waits on a deploy — which deploy finishes it, since the sweep selects on it and a card without one is finished by no deploy at all. Because process work is counted beside increment work, the progress bar says how much of a version's own backlog is left rather than how close the increment is to being shown |
+| Version | A GitHub **milestone** titled by its number alone — `0.1`, `0.2`, `1.0`, `2.0`, `3.0` — so the title states the order with no second rule. A version is not a label — **exactly one applies**, and the platform enforces the ceiling. **Every issue carries one**, work that serves the build included: a CI workflow, the module graph or this document carries the version whose process it serves — the one in flight for work on the current build, and a later one for that version's own machinery, as the remote deploy path is. The field answers two questions: which increment an issue belongs to, and — for a card that waits on a deploy — which deploy finishes it, since the sweep selects on it and a card without one is finished by no deploy at all. Because process work is counted beside increment work, the progress bar says how much of a version's own backlog is left rather than how close the increment is to being shown |
 
 **`Done` means nothing further is required for the change to be doing its job.**
 
@@ -32,10 +32,10 @@ script — is doing its job the moment it is on `main`, because that is where CI
 issue loop read it from. Its card belongs in `Done`, and the bookkeeping pass is what puts it
 there.
 
-**Which environment that is follows the version.** Version 0.1 runs on the dev
-stack and nowhere else — one personal archive on the developer's machine — so a
-stack-wide dev deploy is what puts a version 0.1 change where it does its job, and
-its card is `Done` once that deploy succeeds. Every later version runs on the office
+**Which environment that is follows the version.** Versions 0.1 and 0.2 run on the
+dev stack — one personal archive on the developer's machine — so a stack-wide dev
+deploy is what puts a 0.1 or 0.2 change where it does its job, and its card is
+`Done` once that deploy succeeds. Every later version runs on the office
 machine, so its cards wait for production.
 
 File paths are a decent first approximation of that and a bad rule on their own. A
@@ -236,7 +236,7 @@ section's clean-tree requirement among them, and the primary-checkout one above 
 by how often it runs.
 
 A successful stack-wide deploy then sweeps the `Merged` cards of the version that
-environment serves — dev finishes version 0.1, production finishes 0.2 and every version after it — and
+environment serves — dev finishes versions 0.1 and 0.2, production finishes 1.0 and every version after it — and
 nothing else finishes a card that waits on a deploy. The sweep requires HEAD to have
 been `origin/main` with a clean tree, because neither environment ships a commit: dev
 builds the images from the working tree, and the remote path rsyncs it. From a feature
@@ -555,7 +555,7 @@ can — the containers are healthy, the backend answers, ingestion is still conn
 message to the bot gets a reply — but it runs neither suite, because both plant real
 messages into a real Telegram account and production ingests into the live corpus. So a
 production deploy that sets `Done` confirms the stack is alive, not that it is correct.
-A full dev deploy runs the end-to-end suite, so for version 0.1 the deploy that finishes
+A full dev deploy runs the end-to-end suite, so for versions 0.1 and 0.2 the deploy that finishes
 a card usually exercises it too — but not always, and not by itself: the evaluation set is
 asked for rather than automatic, the Telegram cases skip when no account is configured, the
 cases that ask about a subject skip when none is configured, and

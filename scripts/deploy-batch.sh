@@ -8,10 +8,10 @@
 # Two things decide it, and a card has to pass both:
 #   - The deploy was stack-wide. A deploy of one service rebuilds that service and nothing else,
 #     so it cannot make a merged change elsewhere live, and it finishes nothing.
-#   - The card's version is one the target serves. Version 0.1 runs on the dev stack and nowhere
-#     else, so dev finishes it; 0.2 and every later version run on production, the office host
-#     the private route reaches. A card carrying no version is finished by neither, and is
-#     reported as left behind.
+#   - The card's version is one the target serves. Versions 0.1 and 0.2 run on the dev stack, so
+#     dev finishes them; 1.0 and every later version run on production, the office machine the
+#     remote path reaches. A card carrying no version is finished by neither, and is reported as
+#     left behind.
 #
 # Exits nonzero when a card's version cannot be read, because a batch that could not be
 # assembled is not a batch that carried nothing.
@@ -26,8 +26,8 @@ services=${2:-}
 [[ $services == all ]] || exit 0
 
 case "$target" in
-  dev) serves() { [[ $1 == "0.1" ]]; } ;;
-  production) serves() { [[ -n $1 && $1 != "0.1" ]]; } ;;
+  dev) serves() { [[ $1 == "0.1" || $1 == "0.2" ]]; } ;;
+  production) serves() { [[ -n $1 && $1 != "0.1" && $1 != "0.2" ]]; } ;;
   *) fail "no version is mapped to the target $target." ;;
 esac
 
