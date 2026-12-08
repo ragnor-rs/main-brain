@@ -8,11 +8,12 @@
 # Two things decide it, and a card has to pass both:
 #   - The deploy was stack-wide. A deploy of one service rebuilds that service and nothing else,
 #     so it cannot make a merged change elsewhere live, and it finishes nothing.
-#   - The card's workstream is the one the target serves. Workstream 0 runs on the dev stack and
-#     nowhere else, so dev finishes those; the later workstreams run on production. A card carrying
-#     no workstream is finished by neither, and is reported as left behind.
+#   - The card's version is one the target serves. Version 0.1 runs on the dev stack and nowhere
+#     else, so dev finishes it; 0.2 and every later version run on production, the office host
+#     the private route reaches. A card carrying no version is finished by neither, and is
+#     reported as left behind.
 #
-# Exits nonzero when a card's workstream cannot be read, because a batch that could not be
+# Exits nonzero when a card's version cannot be read, because a batch that could not be
 # assembled is not a batch that carried nothing.
 set -uo pipefail
 
@@ -25,16 +26,16 @@ services=${2:-}
 [[ $services == all ]] || exit 0
 
 case "$target" in
-  dev) serves() { [[ $1 == "Workstream 0" ]]; } ;;
-  production) serves() { [[ -n $1 && $1 != "Workstream 0" ]]; } ;;
-  *) fail "no workstream is mapped to the target $target." ;;
+  dev) serves() { [[ $1 == "0.1" ]]; } ;;
+  production) serves() { [[ -n $1 && $1 != "0.1" ]]; } ;;
+  *) fail "no version is mapped to the target $target." ;;
 esac
 
 while IFS= read -r card; do
   card=${card#"#"}
   [[ -n $card ]] || continue
   milestone=$(gh issue view "$card" --json milestone --jq '.milestone.title // ""' 2>/dev/null) \
-    || fail "could not read the workstream of card $card."
+    || fail "could not read the version of card $card."
   if serves "$milestone"; then
     printf '%s\n' "$card"
   fi

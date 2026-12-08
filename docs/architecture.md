@@ -1,6 +1,6 @@
 # Architecture
 
-The shape of the system and the technology it is built from. Scope is workstream 0
+The shape of the system and the technology it is built from. Scope is version 0.1
 (see [`../README.md`](../README.md)); the requirements it serves are in
 [`requirements.md`](requirements.md).
 
@@ -39,7 +39,7 @@ statement of them.
    the model, embeddings, the database — sits behind an interface owned by the domain
    with the implementation in an outer layer. Telegram implements a source port and
    is separately an interface: two contracts, not one component in two moods. Its
-   third position, outbound to counterparties, belongs to workstream III.
+   third position, outbound to counterparties, belongs to version 3.0.
 4. **Source-agnostic core.** Every source yields the same four record kinds:
    conversations, the messages inside them, persons and documents. Adding a source
    must not change the store, the retrieval path or the chat, and a source that
@@ -177,7 +177,7 @@ come up credential-free, which is how the store and ingestion are exercised.
 ## Topology
 
 Five containers under Docker Compose, on one machine. The office machine is what the
-system targets; workstream 0 runs and is demonstrated on the developer's own, a deferral
+system targets; version 0.1 runs and is demonstrated on the developer's own, a deferral
 recorded in [`decisions.md`](decisions.md). Nothing in the topology differs between them.
 
 ```
@@ -217,7 +217,7 @@ recorded in [`decisions.md`](decisions.md). Nothing in the topology differs betw
 |---|---|
 | **ingest** | One adapter per source, each yielding records and nothing else. Telegram's adapter speaks MTProto as a *user*, not a bot. Every adapter owns its own backfill plan, its incremental position and its rate-limit posture. Holds every source credential and no model credential. |
 | **backend** | Everything heavy: retrieval, the answer pipelines, the model client, persistence, and the derived-layer passes — indexing, recognition and admission — as advisory-locked scheduled jobs. No Telegram types cross into it, and no source credential either. |
-| **bot** | The chat frontend. Normalises Telegram updates into commands and messages, calls the backend, renders returned outcomes. Enforces the allowlist at the edge, and answers there what reaches no backend: the command list, and a command it does not offer. Renders **multi-variant answers as selectable alternatives** — two or three drafts or packages are a first-class outcome shape, not one long message — and **never sends anything onward**: what the drafting command produces is a reply the person sends themselves, and every other command answers to the reader alone. Outbound messaging to counterparties is workstream III. |
+| **bot** | The chat frontend. Normalises Telegram updates into commands and messages, calls the backend, renders returned outcomes. Enforces the allowlist at the edge, and answers there what reaches no backend: the command list, and a command it does not offer. Renders **multi-variant answers as selectable alternatives** — two or three drafts or packages are a first-class outcome shape, not one long message — and **never sends anything onward**: what the drafting command produces is a reply the person sends themselves, and every other command answers to the reader alone. Outbound messaging to counterparties is version 3.0. |
 | **embeddings** | A sidecar wrapping the embedding model, called from the derived layer to embed corpus spans and from the answer path to embed a query. Anthropic has no embeddings endpoint, which is why this is a separate process rather than another call to the model provider. |
 | **postgres** | `pgvector`. Both the relational store and the vector store; reached only by the backend and the ingest worker. |
 
@@ -233,7 +233,7 @@ losing it is delayed freshness rather than a system that cannot reply.
 **Two Telegram roles, two entry points.** Ingestion signs in as a *user* over
 MTProto and reads history; the frontend is a *bot* over the Bot API and converses.
 Different protocol, different credential, different rate budget, and — for the
-outbound role — a different workstream. The diagram draws them as separate entry
+outbound role — a different version. The diagram draws them as separate entry
 points for that reason.
 
 Two rules keep them apart, and they are not the same rule.
@@ -628,8 +628,8 @@ skipped, a field never captured — which is what the explicit re-read is for.
 
 Content the assistant produced, which later returns through a source, is never
 counted as independent corroboration. The cases that make this bite — fields written
-out to the CRM interface, messages sent in workstream III landing back in an
-account's own history — belong to deferred workstreams, so how the marking works is
+out to the CRM interface, messages sent in version 3.0 landing back in an
+account's own history — belong to deferred versions, so how the marking works is
 not designed here.
 
 ### Egress
@@ -1473,8 +1473,8 @@ and registers the same way; what makes it different is that it has no fixtures, 
 an empty corpus does not refuse it — a general question is what it exists to catch.
 
 **Four shapes are built here, and `offer` is not one of them.** Offer and price reads the
-knowledge base, the knowledge base is corporate Drive, and Drive arrives with workstream II,
-so that shape belongs to that workstream. The registry is open, so it arrives as a package
+knowledge base, the knowledge base is corporate Drive, and Drive arrives with version 2.0,
+so that shape belongs to that version. The registry is open, so it arrives as a package
 rather than as a change to the runner.
 
 **What a command accepts is declared on the wire, so a text describing the commands can be
@@ -2458,7 +2458,7 @@ holds and a reduced name is one no conversation has.
 rather than overlooked.** Someone writing in both is then placed under one body of work instead of
 under their own name — the opposite of the direction erred in elsewhere, and the price of settling
 the count by a rule instead of asking what a label means. Asking is the narrowing pass's, which
-belongs to a later workstream; a corpus whose labels begin with a kind of work rather than whose it
+belongs to a later version; a corpus whose labels begin with a kind of work rather than whose it
 is would need it before any of the three reads is worth trusting. The price is highest at the third:
 a count misplaces a heading, where a scope decides which threads an answer is composed from.
 
@@ -2691,7 +2691,7 @@ imply a currency it lacks.
 | Chat frontend | `dev.inmo:tgbotapi`, long polling | Bot API is sufficient for replies in the assistant chat and for receiving commands. Kotlin-first and coroutine-shaped, so the adapter satisfies a `suspend` port with no bridge between the two, and served from Maven Central — which is what keeps the number of repositories this build trusts outside Central at one. The cost is that it requires a newer Ktor client than the rest of the build pins, so the frontend aligns its own and no other module moves |
 | Ingestion | Kotlin, same modules as the backend; `tdlight-java` over TDLib for the Telegram user session | One codebase means one domain model and one set of ports. TDLib owns session persistence, gap detection and the incremental position, so none of those is ours to reimplement. The costs are a native library on the image, a second state store inside the container, an LGPL-3 wrapper, and artifacts served from the maintainer's own Maven repository rather than Maven Central |
 | Professional-network access | A requested archive, read on arrival; no automation against the account | There is no self-serve API for connections or messages — the official routes are partner-gated and approval is discretionary — and the remaining route, driving a browser, carries an account risk the source's own size makes unacceptable. So this is Principle 5's named exception rather than an adapter. The cost is freshness, recorded in [`decisions.md`](decisions.md) |
-| Embeddings | Python sidecar: FastAPI over `intfloat/multilingual-e5-base` (768-dim dense), served by a general sentence-encoder library. Each side of a comparison is embedded behind the word the family is trained with, and the result is normalised; both are named in the version the derived layer re-indexes on, because either would change every stored vector while the model's name stayed put. The weights are fetched into a mounted cache rather than baked into the image, so the image's size is a property of the code and a redeploy does not re-download them | The corpus is Georgian and Russian, against a knowledge base that is partly English when it arrives with workstream II, and this model's backbone spans a hundred languages, Georgian among them. Dense only, because whatever runs here answers twice: once per span while indexing, and once per question on the answer path with a person waiting. A hybrid model of twice the size yields term weights from the same pass as the dense vector, and measured on a processor with no accelerator it spent about a second on one short message and six seconds on a single question, degrading as batches grew — so the lexical half is left unfilled rather than bought at that price, and several open models share this one's width, which makes trying another of them a re-index rather than a migration. Running locally keeps every span on hardware the organisation controls, where the answer path sends a third party only the spans one answer needs. Georgian retrieval is unmeasured — published multilingual benchmarks barely cover it — so no benchmark decides this |
+| Embeddings | Python sidecar: FastAPI over `intfloat/multilingual-e5-base` (768-dim dense), served by a general sentence-encoder library. Each side of a comparison is embedded behind the word the family is trained with, and the result is normalised; both are named in the version the derived layer re-indexes on, because either would change every stored vector while the model's name stayed put. The weights are fetched into a mounted cache rather than baked into the image, so the image's size is a property of the code and a redeploy does not re-download them | The corpus is Georgian and Russian, against a knowledge base that is partly English when it arrives with version 2.0, and this model's backbone spans a hundred languages, Georgian among them. Dense only, because whatever runs here answers twice: once per span while indexing, and once per question on the answer path with a person waiting. A hybrid model of twice the size yields term weights from the same pass as the dense vector, and measured on a processor with no accelerator it spent about a second on one short message and six seconds on a single question, degrading as batches grew — so the lexical half is left unfilled rather than bought at that price, and several open models share this one's width, which makes trying another of them a re-index rather than a migration. Running locally keeps every span on hardware the organisation controls, where the answer path sends a third party only the spans one answer needs. Georgian retrieval is unmeasured — published multilingual benchmarks barely cover it — so no benchmark decides this |
 | Store | Postgres + `pgvector`; HikariCP, Flyway migrations, plain JDBC | No ORM. Raw SQL for `<=>` cosine search |
 | Config | `fromEnv()` factories, fail-fast on missing required values, assembled in a composition root | No DI framework |
 | Static analysis | detekt + detekt-formatting (Kotlin); ruff (Python) | |
@@ -2699,7 +2699,7 @@ imply a currency it lacks.
 | Tests | JUnit 5, MockK, `kotlinx-coroutines-test`, Testcontainers; pytest | |
 | End-to-end | Python: Telethon + pytest | A real Telegram user account is the only thing that can act as the human side of a conversation, and its client libraries are Python |
 | CI | GitHub Actions, secret-free | |
-| Runtime | Docker Compose on one machine | The office machine is the target; workstream 0 runs on the developer's own |
+| Runtime | Docker Compose on one machine | The office machine is the target; version 0.1 runs on the developer's own |
 
 Dependency versions live in `gradle/libs.versions.toml` — one place, referenced by
 every module **and by the build logic itself**: `build-logic` reads the same catalogue, so
@@ -2925,7 +2925,7 @@ main-brain/
 ├── scripts/
 │   ├── check-docs.sh                # assertions over the documents; the `docs` CI job
 │   ├── deploy.sh                    # dev · prod; only dev is implemented
-│   ├── deploy-batch.sh              # which merged cards a deploy finishes, by workstream
+│   ├── deploy-batch.sh              # which merged cards a deploy finishes, by version
 │   ├── board-next.sh                # the board items to offer next, most promising first
 │   ├── board-next.py                # the ordering itself
 │   ├── e2e-declare.sh               # how many cases the end-to-end tree holds
@@ -3034,8 +3034,8 @@ main-brain/
 │       ├── source/                  # one reader per source; each an adapter but the
 │       │   │                        #   last, which reads an archive on arrival
 │       │   ├── telegram/            # TDLib user session; owns its position and backoff
-│       │   ├── drive/               # workstream II — change feed; documents only
-│       │   └── linkedin/            # workstream I — reads a requested archive
+│       │   ├── drive/               # version 2.0 — change feed; documents only
+│       │   └── linkedin/            # version 1.0 — reads a requested archive
 │       ├── BatchWriter.kt           # one batch onto the record ports; headers first
 │       └── Scheduler.kt             # drains each stream at the pace it sets
 │
@@ -3161,7 +3161,7 @@ through rather than a second statement of the design.
 |---|---|---|
 | `SourceStream` (ingest) | port | The only way source material enters the system. What arrives through an interface is not a source, so no interface appears among its implementations |
 | `SourceReread` (ingest) | port | The only way a re-read is requested, and the host is its only caller. A catch-up is the adapter's own and does not come through here |
-| `MessagingPort` (bot) | port | The only surface for replies in the assistant chat. Handlers never import Telegram types outside `adapter/`. Messaging counterparties is workstream III and has no seam here yet |
+| `MessagingPort` (bot) | port | The only surface for replies in the assistant chat. Handlers never import Telegram types outside `adapter/`. Messaging counterparties is version 3.0 and has no seam here yet |
 | `BackendClient` (bot) | port | The only way the frontend reaches anything. The bot has no database, no model, no retrieval, and no call to the ingest worker |
 | `ModelProvider` | port | Every LLM call goes through it. Swapping or benchmarking a second provider is a new implementation, not a refactor |
 | `EmbeddingProvider` | port | A hosted model rather than a local one is one more implementation in `:data`, and no caller moves either way. What the port does not make free is the *model*: the index is declared at one model's dense width, so changing it is a migration and a re-index rather than an environment variable. The answer path and the derived layer both go through it |
@@ -3172,9 +3172,9 @@ through rather than a second statement of the design.
 
 **Every interface that renders prose for a person is localised.** Not the bot because
 it happens to be first — every such interface, because an interface is the only place
-display text exists at all. The bot is workstream 0's; HubSpot is I's and outbound
-messaging is III's, and the rule is written once here so none arrives with its strings
-in its source. The MCP server in II is the exception that shows what the rule is for:
+display text exists at all. The bot is version 0.1's; HubSpot is 1.0's and outbound
+messaging is 3.0's, and the rule is written once here so none arrives with its strings
+in its source. The MCP server in 2.0 is the exception that shows what the rule is for:
 it hands outcomes and their message keys to a model client, which composes the prose
 itself, so it renders nothing and owns no catalogue.
 
@@ -3396,7 +3396,7 @@ it.
 - **The model API key belongs to recognition and to the answer path.** Capture needs
   no model access, so the ingest container — the one holding live session credentials
   — never sees the key, and neither does the bot.
-- Neither later interface — HubSpot in workstream I, the MCP server in II — has a
+- Neither later interface — HubSpot in version 1.0, the MCP server in 2.0 — has a
   credential in this build.
 
 ## Operational constraints
@@ -3411,8 +3411,8 @@ it.
   source, only to the store.
   Replies in the assistant chat go through the Bot API, which is a separate budget.
   Messaging counterparties cannot use the Bot API at all — a bot cannot open a
-  conversation with someone who never started it — so workstream III would have to
-  spend the tight user-session budget. That is a cost III has to price, not one this
+  conversation with someone who never started it — so version 3.0 would have to
+  spend the tight user-session budget. That is a cost 3.0 has to price, not one this
   build avoids.
 - **Restart resumes and catches up; a re-read is asked for explicitly.** The adapter
   holds its own position, so a restart continues where it was, and closes whatever gap
@@ -3440,7 +3440,7 @@ it.
   history is slow and rate-limited, so a nightly `pg_dump` belongs in the first
   deployment rather than a later hardening pass. **Where it goes is unresolved.** The
   corporate Drive is not available to it: the Drive adapter
-  arrives with workstream II, and the system will read that Drive as a source rather
+  arrives with version 2.0, and the system will read that Drive as a source rather
   than write to it — sending the whole store off the machine is what "data does not
   leave" forbids in any case. An attached volume
   survives disk loss but not the machine.

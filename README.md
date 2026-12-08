@@ -57,7 +57,7 @@ Telegram (user account)                      a person, in a Telegram chat
 
 | | |
 |---|---|
-| Phase | Prototype — Workstream 0 is built and running on the dev stack |
+| Phase | Prototype — Version 0.1 is built and running on the dev stack |
 | Demo data | The author's own Telegram archive |
 | Model access | A Claude API credential, reached programmatically |
 
@@ -112,23 +112,23 @@ else: the embeddings sidecar holds its own model and embeds on the host's own CP
 ## Scope
 
 Three areas of work: the assistant, the CRM, and the update track. The assistant is delivered
-across 0, I and II below; each workstream is an increment of capability rather than a layer
+across 0.1, 1.0 and 2.0 below; each version is an increment of capability rather than a layer
 of one system.
 
-| Workstream | Sources ingested | Interface | State |
+| Version | Sources ingested | Interface | State |
 |---|---|---|---|
-| **0** | Telegram | The Telegram bot | **Completed** |
-| **I** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact | **In progress** |
-| **II** | Google Drive, Excel, ClickUp | An MCP server over the corpus and its entities | Later |
-| **III** | WhatsApp | Outbound messaging, over Telegram | Later |
+| **0.1** | Telegram | The Telegram bot | **Completed** |
+| **1.0** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact | **In progress** |
+| **2.0** | Google Drive, Excel, ClickUp | An MCP server over the corpus and its entities | Later |
+| **3.0** | WhatsApp | Outbound messaging, over Telegram | Later |
 
-Workstream 0 is one source, one interface and every stage between them — the thinnest
+Version 0.1 is one source, one interface and every stage between them — the thinnest
 slice that works end to end. Telegram carries the great majority of the value, which is
-why one source proves the whole path. Workstream I widens what the assistant reads and puts what
-it builds where the team already works, in the CRM's contact records. II brings the
+why one source proves the whole path. Version 1.0 widens what the assistant reads and puts what
+it builds where the team already works, in the CRM's contact records. Version 2.0 brings the
 document path — the knowledge base and the text extraction it needs — and another way to
 reach what the system holds, an MCP server that opens both the corpus and the entities
-recognised from it to a model client. III also delivers the update track of website, SMM
+recognised from it to a model client. Version 3.0 also delivers the update track of website, SMM
 and agents, which is neither a source nor an interface. Every source arrives
 through an adapter and nothing is imported by hand, with one named exception —
 LinkedIn, read from a requested archive because automating against an account that

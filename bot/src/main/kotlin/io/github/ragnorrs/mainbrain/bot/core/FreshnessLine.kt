@@ -90,7 +90,7 @@ internal class FreshnessLine(
     /**
      * A source, in the name a reader knows it by.
      *
-     * Found by name rather than matched branch by branch, so a source a later workstream adds
+     * Found by name rather than matched branch by branch, so a source a later version adds
      * needs a key and a bundle entry and nothing here. The wire carries the service's own constant
      * for a source and the contract types it as a string, which is what makes an unknown one
      * reachable: it falls back to that constant — escaped, because at that point it is a value

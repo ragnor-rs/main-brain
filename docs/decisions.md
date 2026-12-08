@@ -15,23 +15,23 @@ asserts that those agree.
 Three areas of work: the assistant, the CRM, and the update track. The numbering below takes
 the assistant apart, because a first increment carrying three source shapes proves none of
 them until all three work. The numbers are an order of delivery rather than a map of the
-areas: the assistant is delivered across 0, I and II, and the CRM's interface arrives in I,
-ahead of the material it consolidates. Each workstream is an increment of capability rather
+areas: the assistant is delivered across 0.1, 1.0 and 2.0, and the CRM's interface arrives in 1.0,
+ahead of the material it consolidates. Each version is an increment of capability rather
 than a layer of one system.
 
-| Workstream | Sources ingested | Interface delivered |
+| Version | Sources ingested | Interface delivered |
 |---|---|---|
-| **0** | Telegram | The Telegram bot |
-| **I** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact |
-| **II** | Google Drive, Excel, ClickUp | An MCP server over the corpus and its entities |
-| **III** | WhatsApp | Outbound messaging, over Telegram |
+| **0.1** | Telegram | The Telegram bot |
+| **1.0** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact |
+| **2.0** | Google Drive, Excel, ClickUp | An MCP server over the corpus and its entities |
+| **3.0** | WhatsApp | Outbound messaging, over Telegram |
 
-**Workstream 0 is the current build**: one source, one interface, and every stage
+**Version 0.1 is the current build**: one source, one interface, and every stage
 between them. It is the thinnest slice that works end to end, and what a demonstration
 shows. Telegram carries the great majority of the value, so one source is enough to prove
 the whole path.
 
-**Workstream I widens what the assistant reads, and puts what it builds where
+**Version 1.0 widens what the assistant reads, and puts what it builds where
 the team already works.** Its sources need no record kind the build does not have: the
 professional network contributes persons and the attributes on them, email and call
 transcripts are conversations. What they add is reach — the largest contact store in the
@@ -40,7 +40,7 @@ is the CRM rather than a second chat; what is wanted from the CRM is in
 [`requirements.md`](requirements.md), and which of the two later interfaces comes first is
 decided below.
 
-**Workstream II brings the material that is not conversation, and the surface that
+**Version 2.0 brings the material that is not conversation, and the surface that
 suits it.** Documents are the one record kind nothing else reaches — the knowledge base
 on corporate Drive and the spreadsheets beside it — and they are the heaviest item in
 the plan: an adapter, a text-extraction component, and a chunked index where the unit
@@ -50,49 +50,49 @@ belongs with them and reaches both layers — the corpus and the entities recogn
 it: over conversations alone it would duplicate what the bot already does, while over
 documents, transcripts, a contact graph and the entities read out of all of them it
 answers the aggregate questions a chat surface is worst at. It is read-only; writing
-to anyone is workstream III.
+to anyone is version 3.0.
 
-**Workstream III also delivers the update track** — website, SMM and agents, including a
+**Version 3.0 also delivers the update track** — website, SMM and agents, including a
 legal agent. That is a third kind of deliverable: it is neither material the assistant
 reads nor a way to reach what it holds, so it appears in neither column of the table above
 rather than in one that cannot describe it.
 
-**Each source is ingested by exactly one workstream**, and no second workstream
+**Each source is ingested by exactly one version**, and no second version
 ingests it as well. That is a rule about ownership, not about frequency. A source
 with an adapter is read continuously, refreshed about daily. A source
-belonging to a later workstream is not read at all. One source is neither: the
+belonging to a later version is not read at all. One source is neither: the
 professional network is read from an archive a person requests, so it refreshes when
 that archive is produced — the exception recorded against it below.
 
 **What the CRM receives is the contact table the assistant maintains**, never raw channel
 traffic. Contact data sits in several systems today, and an inventory of where it sits is
-not a second ingestion path: each of those systems is read by the workstream that owns it,
+not a second ingestion path: each of those systems is read by the version that owns it,
 or not at all.
 
 **Telegram occupies three positions and they are not interchangeable**: a source in
-0, the assistant's chat interface in 0, and the outbound channel to counterparties
-in III.
+0.1, the assistant's chat interface in 0.1, and the outbound channel to counterparties
+in 3.0.
 
 ## Platform
 
 **CRM — HubSpot**, on its startup plan. ClickUp is not
 a system of record in this design; it is material the CRM consolidates, and the scope table
-above assigns it to workstream II. Telegram is the integration gap HubSpot cannot close by
+above assigns it to version 2.0. Telegram is the integration gap HubSpot cannot close by
 itself, and a third-party bridge is one possibility. **That bridge is not built.** Telegram
-is ingested by workstream 0 alone.
+is ingested by version 0.1 alone.
 
-**HubSpot is workstream I's interface**, as the Telegram bot is workstream 0's.
+**HubSpot is version 1.0's interface**, as the Telegram bot is version 0.1's.
 
 HubSpot carries data both ways, as the bot does. That does not make either a source:
 an interface is where a person works, a source is where material comes from. The bot
-writes only into its own chat — sending to anyone else is workstream III.
+writes only into its own chat — sending to anyone else is version 3.0.
 
 The assistant builds and continually maintains a contact table, and that
 table is what appears in HubSpot; contacts already there become entities the same way
 a conversation does. What the team adds — deal state, owner, agreed rates — is not
 derivable from message history, and comes back on the next pass. HubSpot is read like
 every other connection: an initial backfill, then incremental passes on a cadence.
-Where a person corrects a record the system wrote, which wins is a workstream I
+Where a person corrects a record the system wrote, which wins is a version 1.0
 question and is not settled here.
 
 **Model access — an API credential of the project's own.** Programmatic access is what the
@@ -101,29 +101,29 @@ rather than the design, which is recorded under "Open questions" below.
 
 ## Scope decisions
 
-Which workstream owns which source, how each source is read, which interface arrives when,
+Which version owns which source, how each source is read, which interface arrives when,
 and what else a later increment carries.
 
 | | Decision |
 |---|---|
 | **Every source enters through an adapter, with one named exception** | No source is imported by hand, and the Telegram Desktop export is ruled out on other grounds. The exception is the professional network, below: there the account risk outweighs what automating the refresh buys, and it is the only source read from a file a person produces. Naming it as an exception keeps the rule enforceable everywhere else; widening it quietly would not |
-| **LinkedIn** | A first-class source, read from a **periodic manual export** — the named exception to the adapter rule. It holds the largest contact count in the company and carries the profile attributes the harder network queries depend on, and it is neither routed through HubSpot nor reduced to a HubSpot field. Automating it is refused rather than unavailable: the official routes are partner-gated, and driving a browser against an account of that size risks a ban that costs more than the automation saves. The trade is freshness — the contact graph is as current as the last export, roughly monthly, where every other source refreshes itself. It is read first within workstream I, because the contact network is the company's principal asset and a file parse is the cheapest reader in the plan. What that buys cheaply it pays for elsewhere: the largest contact store in the company arriving at once is the hardest test reconciliation gets, and it is the first source to carry an address — a signal the matcher weighs on judgement no sample has read, because nothing here produces one. So extending the matcher's own sample with pairs from it is part of that increment rather than an item in the risk register |
-| **Google Drive** | A workstream II source, with Excel beside it. It is the heaviest single item in the plan and really three: an adapter, a text-extraction component for formats nobody has chosen, and a chunked index where the unit indexed today is a message. Documents are also the only record kind no earlier increment produces, so grouping the spreadsheets with them buys one extraction path rather than two. The knowledge base lives on Drive, so request shape #2 is answered in II — where the agreed rates it also needs have already come back from the CRM. Drive contributes documents and no other record kind, and it is the only path to document text — attachments inside conversations are captured as metadata |
-| **WhatsApp** | A workstream III source. It arrives in the increment that also opens the outbound channel, so the platform's inbound and outbound roles land together |
-| **Email** | A workstream I source. It is the same shape as Telegram — conversations, mostly — so it adds a second instance of a shape already covered rather than a new one. Until it arrives, request shape #1 reaches one channel of the two it is stated for, and inbox triage reads the message history rather than an inbox |
-| **The assistant is more than one increment** | Workstream 0 is one source and one interface; what widens the assistant past that is split across I and II rather than landing at once. The split exists because a first increment that carries three source shapes proves none of them until all three work, and a demonstration needs one path working rather than three half-built |
-| **Call recordings are a workstream I source, read through Plaud** | That tool's interface returns transcripts with speakers already separated — so ingesting recordings needs no speech model, only an adapter over an interface that already exists. Request shape #5 therefore ships as preparation-only until workstream I, when its debrief half becomes answerable |
-| **HubSpot Contact is workstream I's interface** | What is wanted from it is under "Platform" above and in [`requirements.md`](requirements.md); what is decided here is when it arrives. It comes ahead of the MCP server because what it carries outward is the contact table the assistant already maintains, and because it is the heavier of the two — the only later interface carrying data both ways — which is why its increment takes the sources needing no new record kind. It also lands the question of whose value wins when a person corrects a record the system wrote in the increment straight after this build, which "Platform" above leaves unsettled |
-| **An MCP server is workstream II's interface** | Read-only, over the corpus and the entities recognised from it. Over conversations alone it would duplicate the bot; over documents, transcripts, a contact graph and the entities read from all of them it answers the questions scoped to nobody in particular, which a chat surface renders worst — so it arrives with the documents rather than ahead of them. It writes nothing — reaching a counterparty is III |
-| **Outbound messaging belongs to workstream III** | Drafting stays in 0: the assistant produces drafts and sends nothing. Reaching a counterparty is III, alongside the other agents that act |
+| **LinkedIn** | A first-class source, read from a **periodic manual export** — the named exception to the adapter rule. It holds the largest contact count in the company and carries the profile attributes the harder network queries depend on, and it is neither routed through HubSpot nor reduced to a HubSpot field. Automating it is refused rather than unavailable: the official routes are partner-gated, and driving a browser against an account of that size risks a ban that costs more than the automation saves. The trade is freshness — the contact graph is as current as the last export, roughly monthly, where every other source refreshes itself. It is read first within version 1.0, because the contact network is the company's principal asset and a file parse is the cheapest reader in the plan. What that buys cheaply it pays for elsewhere: the largest contact store in the company arriving at once is the hardest test reconciliation gets, and it is the first source to carry an address — a signal the matcher weighs on judgement no sample has read, because nothing here produces one. So extending the matcher's own sample with pairs from it is part of that increment rather than an item in the risk register |
+| **Google Drive** | A version 2.0 source, with Excel beside it. It is the heaviest single item in the plan and really three: an adapter, a text-extraction component for formats nobody has chosen, and a chunked index where the unit indexed today is a message. Documents are also the only record kind no earlier increment produces, so grouping the spreadsheets with them buys one extraction path rather than two. The knowledge base lives on Drive, so request shape #2 is answered in 2.0 — where the agreed rates it also needs have already come back from the CRM. Drive contributes documents and no other record kind, and it is the only path to document text — attachments inside conversations are captured as metadata |
+| **WhatsApp** | A version 3.0 source. It arrives in the increment that also opens the outbound channel, so the platform's inbound and outbound roles land together |
+| **Email** | A version 1.0 source. It is the same shape as Telegram — conversations, mostly — so it adds a second instance of a shape already covered rather than a new one. Until it arrives, request shape #1 reaches one channel of the two it is stated for, and inbox triage reads the message history rather than an inbox |
+| **The assistant is more than one increment** | Version 0.1 is one source and one interface; what widens the assistant past that is split across 1.0 and 2.0 rather than landing at once. The split exists because a first increment that carries three source shapes proves none of them until all three work, and a demonstration needs one path working rather than three half-built |
+| **Call recordings are a version 1.0 source, read through Plaud** | That tool's interface returns transcripts with speakers already separated — so ingesting recordings needs no speech model, only an adapter over an interface that already exists. Request shape #5 therefore ships as preparation-only until version 1.0, when its debrief half becomes answerable |
+| **HubSpot Contact is version 1.0's interface** | What is wanted from it is under "Platform" above and in [`requirements.md`](requirements.md); what is decided here is when it arrives. It comes ahead of the MCP server because what it carries outward is the contact table the assistant already maintains, and because it is the heavier of the two — the only later interface carrying data both ways — which is why its increment takes the sources needing no new record kind. It also lands the question of whose value wins when a person corrects a record the system wrote in the increment straight after this build, which "Platform" above leaves unsettled |
+| **An MCP server is version 2.0's interface** | Read-only, over the corpus and the entities recognised from it. Over conversations alone it would duplicate the bot; over documents, transcripts, a contact graph and the entities read from all of them it answers the questions scoped to nobody in particular, which a chat surface renders worst — so it arrives with the documents rather than ahead of them. It writes nothing — reaching a counterparty is 3.0 |
+| **Outbound messaging belongs to version 3.0** | Drafting stays in 0.1: the assistant produces drafts and sends nothing. Reaching a counterparty is 3.0, alongside the other agents that act |
 | **Narrowing which named conversations are clients is a pass a deployment asks for** | A client's identity is the name its conversation carries, which admits every shared conversation somebody named — a two-person exchange is excluded, because what it displays is the counterparty rather than a name anybody chose, and that is the source's taxonomy rather than a reading of what a name means. Deciding which of the rest stands for a body of work does need the model, so it is a pass of its own rather than part of identity, with a pass identifier of its own: a mark is one row per pass and record, so sharing identity's identifier over conversations would have the two overwrite each other's and both re-derive the table for ever. What it buys depends on the source, which is why it is asked for rather than assumed — it pays on a taxonomy that mixes bodies of work with thematic tracks, and where every named conversation is already a body of work it rejects nothing. An unjudged conversation counts as a client, so nothing downstream waits for it and a deployment that leaves it off reads the corpus exactly as the rest of the build does. It is neither a source nor an interface, so it appears in neither column of the scope table |
-| **The remote deploy path is workstream I** | A demonstration runs on the developer's machine, so no capability workstream 0 delivers needs a remote host reachable. The deferral costs the increment nothing, and the board nothing yet: workstream 0 runs on the dev stack, which is where its cards are finished, and the cards that wait on a remote host belong to the workstreams the remote path arrives with, as [`process.md`](process.md) records. It is neither a source nor an interface, so it appears in neither column of the scope table |
+| **The remote deploy path is version 1.0** | A demonstration runs on the developer's machine, so no capability version 0.1 delivers needs a remote host reachable. The deferral costs the increment nothing, and the board nothing yet: version 0.1 runs on the dev stack, which is where its cards are finished, and the cards that wait on a remote host belong to the versions the remote path arrives with, as [`process.md`](process.md) records. It is neither a source nor an interface, so it appears in neither column of the scope table |
 
 ## Open questions
 
 | Question | State |
 |---|---|
-| **Whether the chat surface offers correction in this build** | What wins is settled: a confirmation outranks re-recognition and is never overwritten. Whether the bot exposes the operation at all in this workstream, rather than corrections arriving with HubSpot, is not. The MCP server does not answer it either way: it reads only, and writes nothing |
+| **Whether the chat surface offers correction in this build** | What wins is settled: a confirmation outranks re-recognition and is never overwritten. Whether the bot exposes the operation at all in this version, rather than corrections arriving with HubSpot, is not. The MCP server does not answer it either way: it reads only, and writes nothing |
 | **Whether material dropped at the source stays retrievable** | Nothing is deleted, so it remains indexed. Drafting should not quote a withdrawn message while a question about history should still find it, which makes this a per-request retrieval decision and it has not been made |
 | **What an address and an avatar are worth, and how often each shape occurs** | Settled for the signals this build carries: the denominator is measured from corpus frequency, the threshold is one decisive signal's worth of evidence, and the weights answer to the matcher's own sample of read pairs — a handle and a name agreeing reach the bar exactly, a handle alone does not, and a hermetic gate asserts it on every merge. Open is the rest. An address and an avatar hash are weighed on judgement no sample has read, because no source here produces either, so those two numbers stay unexercised until one does. And a sample of shapes cannot say how often each occurs, which needs a corpus holding duplicates rather than a different gate |
 | **What refusing an answer that asserts nothing costs** | A shape whose answer is its cited findings refuses a reply carrying none, which is settled and is stated in [`architecture.md`](architecture.md) along with why the refusal is the direction to err in. What is unmeasured is the price: how often a reply that honestly had little to say is refused rather than hedged, against how often the refusal catches an unsupported statement about the corpus. Both are judgements about answers, so the evaluation set is the only thing that can weigh them, and the fixture case asking for an answer the material does not support is where it shows |

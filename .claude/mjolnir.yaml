@@ -84,7 +84,7 @@ work_item:
   estimate:
     carrier: none
     absent_reason: >-
-      The board holds no estimate field. What this project tracks is readiness and the workstream
+      The board holds no estimate field. What this project tracks is readiness and the version
       an item belongs to, and a solo build's velocity figure would be ceremony.
     revisit_when: >-
       A second person takes items from this board, or somebody outside the build begins asking
@@ -116,21 +116,21 @@ work_item:
     # the tier it would have suggested rather than writing one.
     writer: orderer
   grouping:
-    # § 4.8. This project plans in workstreams, and the host carries them as its own milestones —
+    # § 4.8. This project plans in versions, and the host carries them as its own milestones —
     # a scope statement rather than a time box, which is why the kind is stated and not inferred.
     carrier: native_milestone
     kind: milestone
-    # ⛔ `stated` and not `discoverable`: all four workstreams are open at once and the host marks
+    # ⛔ `stated` and not `discoverable`: every unfinished version is open at once and the host marks
     # none of them current, so the grouping arrives on the invocation of the role that needs it.
     # Guessing would put an item into whichever one was picked, which is the one field whose
     # wrong value is invisible on the item itself.
     current: stated
-    # A workstream carries a bar of its own beyond its items — the slice has to work end to end,
+    # A version carries a bar of its own beyond its items — the slice has to work end to end,
     # and this one's is read by the evaluation set.
     has_own_acceptance: true
-    # Unfinished work carries into the next workstream rather than closing with this one.
+    # Unfinished work carries into the next version rather than closing with this one.
     closes_items: false
-    # Deciding a workstream is finished is whoever ordered the work, and no role mapped here
+    # Deciding a version is finished is whoever ordered the work, and no role mapped here
     # performs it.
     closed_by: orderer
 
@@ -142,7 +142,7 @@ statuses:
   - { name: "In Progress", role: in_flight,   writer: procedure }
   - { name: "Merged",      role: code_landed, writer: procedure }
   # ⛔ `Done` means nothing further is required for the change to be doing its job, which for a
-  # change serving users is a deploy to the environment its workstream runs on, and for one
+  # change serving users is a deploy to the environment its version runs on, and for one
   # serving the build is the integration branch itself. Both moves are the procedure's, and which
   # of the two applies is a judgement about what a deploy would change rather than a path test.
   - { name: "Done",        role: terminal,    writer: procedure }
@@ -161,7 +161,7 @@ readiness:
   # The two process labels that mean an item is not takeable. Neither is a defect in the item, so
   # both stop rather than flag.
   - { check: label_absent, label: "deferred", on_fail: stop_quietly,
-      stop: "The item is deferred: its workstream is not the one in flight." }
+      stop: "The item is deferred: its version is not the one in flight." }
   - { check: label_absent, label: "needs info", on_fail: stop_quietly,
       stop: "The item is waiting on an answer somebody has to give before it can be worked." }
   - { check: claim_free,
@@ -332,7 +332,7 @@ context:
 
 ordering:
   record:
-    # The work is planned in the milestones, one per workstream and taken in sequence, with the
+    # The work is planned in the milestones, one per version and taken in sequence, with the
     # dependencies between issues as relations. The record is that grouping, so the closing-out
     # role reads and writes it through the port. The board is a view of the same issues, and the
     # command below reads which one to take next from it.
@@ -654,7 +654,7 @@ deploy:
     background:
       log: "build/deploy-dev.log"
     advances: terminal
-    # Stack-wide only, and only the cards of the workstream this target serves.
+    # Stack-wide only, and only the cards of the version this target serves.
     batch: "./scripts/deploy-batch.sh {deploy:target} {choose:services}"
     # ⛔ A suite run with the tests that need material deselected, because the index had not caught
     # up, measured the stack less than it looks: those are the only cases that establish it answers.

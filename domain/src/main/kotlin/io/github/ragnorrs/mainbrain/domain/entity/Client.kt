@@ -49,7 +49,7 @@ data class Client(
  * No merging here, and no links. Two conversations naming one body of work would be two clients,
  * and joining them is the same scored, reversible problem contacts have — but a named conversation
  * is created by a human who can see the existing ones, so duplicates are rare in a way duplicate
- * accounts are not. Whichever workstream finds them has the contact machinery to copy.
+ * accounts are not. Whichever version finds them has the contact machinery to copy.
  *
  * It is also why one body of work spread over several conversations is several clients: a client is
  * keyed by the conversation it was read from, and nothing here states that two of them are one

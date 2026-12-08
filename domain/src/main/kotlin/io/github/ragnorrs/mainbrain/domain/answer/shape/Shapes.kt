@@ -29,8 +29,8 @@ import java.time.ZoneId
  * signatures leaking into every process that answers a request.
  *
  * **`offer` is not here.** Offer and price reads the knowledge base, the knowledge base is corporate
- * Drive, and Drive arrives with a later workstream — so the shape, its retrieval and its priced
- * rendering belong to that workstream. The registry is open, so it arrives as a package and a line
+ * Drive, and Drive arrives with a later version — so the shape, its retrieval and its priced
+ * rendering belong to that version. The registry is open, so it arrives as a package and a line
  * rather than as a change to anything.
  *
  * @param grouping which body of work a piece of retrieved material belongs to. Passed to every

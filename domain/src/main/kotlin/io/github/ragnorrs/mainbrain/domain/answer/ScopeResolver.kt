@@ -367,7 +367,7 @@ interface SubjectSearch {
      * no entity, so naming it matched the strands and nothing said they were one piece of work.
      *
      * **What an implementation may read it by is a rule over the labels and never a judgement about
-     * what they mean**, which is a derived pass's and belongs to a later workstream. So a reader
+     * what they mean**, which is a derived pass's and belongs to a later version. So a reader
      * cannot take *reported* for *these are one piece of work*: the rule is as good as the labels
      * are, and an implementation states where it fails. What a reader may rely on is the other
      * direction — that it is never reported for a single client, which is a body of work already

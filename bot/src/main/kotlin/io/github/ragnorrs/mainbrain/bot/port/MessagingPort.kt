@@ -41,7 +41,7 @@ internal data class Reply(val body: String, val footer: String? = null) {
  *
  * Replies in the assistant's own conversation, and nothing else: there is no counterparty on the
  * other end of this and no method here that could reach one. Messaging a counterparty is
- * workstream III, and the absence of a seam for it is deliberate rather than pending — every
+ * version 3.0, and the absence of a seam for it is deliberate rather than pending — every
  * answer this build produces is a draft the person acts on.
  *
  * Implemented in `adapter/`, which is the only package that knows what a chat is. The core sends
