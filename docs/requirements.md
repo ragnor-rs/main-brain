@@ -62,25 +62,31 @@ A local-first assistant over the company's own data, addressed through a Telegra
    needs splitting, which is the document — see "Data model".
 4. **Interface — the Telegram bot.** A chat over the Bot API, and a different system
    from the Telegram source in item 1: one reads history as a user, the other
-   converses as a bot. A web interface is refused: the reading happens in Telegram. It
-   is the only interface
-   this build delivers; HubSpot is version 1.0's and the MCP server version 2.0's —
-   see item 5.
-5. **The later interfaces — HubSpot, then an MCP server.** Contacts are the spine of
-   the model, and HubSpot's contact records are what everything else there hangs off;
-   it is where the team needs somewhere to work. Unlike the server below it carries data
-   both ways: entities the assistant reconciles appear in it, and the deal state, owner
-   and agreed rates the team maintains there come back. The local store holds
-   authority. This is version 1.0.
-
-   The MCP server opens all three access paths of item 3 to a model client — the
+   converses as a bot. The reading happens in Telegram, and the bot keeps that role
+   whatever joins it. It is the only interface
+   this build delivers; the MCP server and the mobile app are version 0.2's and
+   HubSpot is version 1.0's — see item 5.
+5. **The later interfaces — an MCP server and a mobile app, then HubSpot.** The MCP
+   server opens all three access paths of item 3 to a model client — the
    corpus, the entities recognised from it, and the index — so the same material is
    reachable from the other systems a model client is already connected to rather than
    only from the bot's chat. What it adds is not a path the bot lacks — the bot reads all three —
    but a surface that suits a different answer: a question scoped to nobody in
    particular returns a table to filter and re-ask against, which a chat renders
-   badly. It reads and never writes, and it is version 2.0's — arriving with the
-   documents those aggregate questions read rather than ahead of them.
+   badly. That holds on conversations alone, so it is version 0.2's and waits for no
+   later source. It reads and never writes.
+
+   The mobile app is a second interface beside the bot, not a replacement for it, on
+   Android, iOS and the web. It is reached only over a private network and served from
+   the office host, so its answers never cross third-party infrastructure. This is
+   version 0.2 as well.
+
+   Contacts are the spine of
+   the model, and HubSpot's contact records are what everything else there hangs off;
+   it is where the team needs somewhere to work. Unlike the server above it carries data
+   both ways: entities the assistant reconciles appear in it, and the deal state, owner
+   and agreed rates the team maintains there come back. The local store holds
+   authority. This is version 1.0.
 
 One position stands against the design and is worth stating: no heavy bespoke
 backend — a chat as the interface and the minimum connective code to join things up. The
@@ -365,7 +371,7 @@ shape #2 reads documents at all. #4 reads the open web, #5's debrief reads audio
 | Constraint | Detail |
 |---|---|
 | **Runs on hardware the company controls** | A dedicated machine on the company's own premises rather than a rented server. The constraint binds wherever company material is held, so it binds the deployment rather than this build: version 0.1 runs on the developer's own machine, which the topology in [`architecture.md`](architecture.md) records, against the separate corpus "Demo data" below describes. Telegram is assumed to treat a user session logging in from a datacentre IP as suspicious. The Bot API carries no such assumption |
-| **Data does not leave** | Nothing that holds company data runs off company hardware. A web interface is refused because the reading happens in Telegram, and a rented server because a datacentre IP is assumed to look suspicious — this constraint is why neither is revisited |
+| **Data does not leave** | Nothing that holds company data runs off company hardware. Anything reachable from the public internet is refused: the mobile app and the MCP server are reached only over a private network, from a device somebody enrolled, and the app's web build is served from the office host. A rented server is refused because a datacentre IP is assumed to look suspicious — this constraint is why neither is revisited |
 | **Survives power loss** | The premises lose power and connectivity; the machine must restore itself unattended |
 | **Multilingual** | Georgian, Russian and English. What binds is retrieval, and that follows from the corpus, which is observable rather than agreed: Georgian and Russian material, against a knowledge base that is partly English when it arrives |
 | **The assistant answers in Russian** | Russian is the default and the floor: every message a rendering interface can emit resolves in it, and a further language may be partial and falls back. This is the team's reading language, which is a separate question from the corpus — see Localisation in [`architecture.md`](architecture.md) |
@@ -398,8 +404,9 @@ repository carries no handles.
 
 ## Not in this build
 
-**Deferred.** Version 1.0 — LinkedIn, email and call recordings via
+**Deferred.** Version 0.2 — no source; the MCP server and the mobile app as
+interfaces. Version 1.0 — LinkedIn, email and call recordings via
 Plaud, and the HubSpot interface. Version 2.0 — Google Drive, Excel and ClickUp, and
-the MCP server. Version 3.0 — WhatsApp, outbound messaging, and the update track of
+no interface. Version 3.0 — WhatsApp, outbound messaging, and the update track of
 website, SMM and agents. The record kinds and the entity model stay source-agnostic so
 each remains cheap to add, but nothing is built for them now.

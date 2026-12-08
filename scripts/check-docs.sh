@@ -65,8 +65,9 @@ python3 - <<'PYEOF' || fail=1
 import re, sys, pathlib
 
 TABLES = {"README.md": None, "docs/decisions.md": None}
-# The versions the scope tables carry a row for. Version 0.2 adds no source, so it has none.
-ROWS = ("0.1", "1.0", "2.0", "3.0")
+# The versions the scope tables carry a row for. Version 0.2 adds no source and 2.0 no
+# interface; each still has its row, stating that, so the cell is compared like any other.
+ROWS = ("0.1", "0.2", "1.0", "2.0", "3.0")
 bad = []
 
 
