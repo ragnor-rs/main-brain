@@ -9,6 +9,10 @@ Each score is a fraction between 0 and 1 so that the three are read on the same 
 reported with the denominator it was taken over — a mean over four cases and a mean over forty are
 not the same evidence, and a number alone does not say which it is.
 
+**Retrieval is reported per language of the material, never as one mean over both.** The corpus
+holds Russian and English conversations, and a pooled figure would let a regression in one language
+hide behind the other's score — the larger language most of all.
+
 **What recognition made of the corpus is a fourth reading, and it is not a fourth of those.** The
 three are taken over the cases and read the answer path. How often a commitment is invented or
 missed is read from the derived layer itself, over fixtures of its own, and is reported under its
@@ -27,6 +31,26 @@ class Scored:
     citations: float | None
     answer: float | None
     notes: list[str] = field(default_factory=list)
+    # The language of the material the case's retrieval is graded on, or None where retrieval is
+    # not graded. Read off the corpus by `language_of`, never declared by the case.
+    language: str | None = None
+
+
+def language_of(text: str) -> str | None:
+    """
+    `ru` where Cyrillic letters outnumber Latin ones in [text], `en` where they do not, and None
+    for text holding no letter of either script.
+
+    **A count of scripts, not a language detector**, and that is enough for what it is asked: the
+    fixtures are invented in one of two languages each, and an answer is in one of the same two.
+    Figures and organisation names are Latin in both, so a Russian answer naming an English
+    organisation still has far more Cyrillic letters than Latin ones.
+    """
+    cyrillic = sum(1 for ch in text if "\u0400" <= ch <= "\u04ff")
+    latin = sum(1 for ch in text if ch.isascii() and ch.isalpha())
+    if not cyrillic and not latin:
+        return None
+    return "ru" if cyrillic > latin else "en"
 
 
 _RUN: list[Scored] = []
@@ -242,31 +266,40 @@ def _recognition_lines(out: list[str]) -> None:
         out.append(f"  - invented, read out of {line}")
 
 
-def report(lines: list[str] | None = None) -> list[str]:
+def report(lines: list[str] | None = None, languages: tuple[str, ...] = ()) -> list[str]:
     """
     The run's three scores and what recognition made of its fixtures, as lines to print.
 
     **Every dimension states how many cases it was taken over**, and a dimension nothing graded
     says so rather than reporting 1.0 for an empty mean. A suite that measured nothing must not
     read like one that measured everything.
+
+    Retrieval is one line per language, each over its own cases. [languages] are the ones the
+    corpus holds, so a language no case graded in this run says so rather than dropping out of the
+    report.
     """
     out = lines if lines is not None else []
-    _case_lines(out)
+    _case_lines(out, languages)
     _recognition_lines(out)
     return out
 
 
-def _case_lines(out: list[str]) -> list[str]:
-    """The three scores taken over the cases."""
+def _case_lines(out: list[str], languages: tuple[str, ...]) -> list[str]:
+    """The three scores taken over the cases, retrieval once per language."""
     scored = recorded()
     if not scored:
         out.append("evaluation set: nothing was scored in this run.")
         return out
     out.append(f"evaluation set: {len(scored)} case(s)")
+    present = {item.language for item in scored if item.language is not None}
+    per_language = [
+        (f"retrieval {language}", _retrieval_in(language))
+        for language in sorted(set(languages) | present)
+    ]
     for label, pick in (
-        ("retrieval", lambda item: item.retrieval),
-        ("citations", lambda item: item.citations),
-        ("answers  ", lambda item: item.answer),
+        *per_language,
+        ("citations   ", lambda item: item.citations),
+        ("answers     ", lambda item: item.answer),
     ):
         values = [value for value in (pick(item) for item in scored) if value is not None]
         if not values:
@@ -277,3 +310,8 @@ def _case_lines(out: list[str]) -> list[str]:
         for note in item.notes:
             out.append(f"  - {item.case}: {note}")
     return out
+
+
+def _retrieval_in(language: str):
+    """A case's retrieval score where its material is in [language], and None otherwise."""
+    return lambda item: item.retrieval if item.language == language else None

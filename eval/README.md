@@ -20,7 +20,7 @@ reports three:
 
 | Score | What it is | How it is judged |
 | --- | --- | --- |
-| **retrieval** | Did the material a case names come back, and did material from another subject stay out | Set comparison against the trace |
+| **retrieval** | Did the material a case names come back, and did material from another subject stay out | Set comparison against the trace, reported per language |
 | **citations** | Did every claim rest on something retrieved | Subset test, across every attempt |
 | **answers** | Does the prose report what the corpus supports | Figures and organisation names, never wording |
 
@@ -29,6 +29,22 @@ and a mean over forty are not the same evidence. A dimension nothing graded says
 reporting 1.0 for an empty mean. A case opts a dimension out by name —
 `scores_retrieval`, `scores_citations`, `scores_answer` — and says why in its own note, so a run
 reports what it did not measure instead of a smaller denominator reading as success.
+
+**Retrieval is one figure per language of the material, never one mean over both.** The corpus
+holds Russian and English conversations, and a pooled figure would let a regression in English hide
+behind a strong Russian score or the reverse. A case is counted under the language of the spans it
+requires — or, requiring none, of the spans it excludes — read off the fixture bodies rather than
+declared. A case naming spans in both languages is refused before the run spends anything, because
+its score would land in one line while measuring both.
+
+**The language of the reply is asserted where a case states it**, in `answer.language`. An answer
+is written in the language of the question, and a question that carries none — a command and a
+name, which is how the bot most often asks — is answered in Russian, because that is what the reader
+reads; either way English material does not make the answer English. Cases over English material
+cover both arms: questions written in Russian, and a bare command naming an English subject. A
+draft is the exception: it is a message sent into the thread, so a draft into an English thread is
+written in English. The check counts scripts, not words, and figures and organisation names are
+Latin in both languages, so a Russian answer naming an English organisation still reads as Russian.
 
 **Routing is asserted rather than scored.** A request either bound to the shape its case names or
 it did not, so a fraction would hide one wrong answer behind the ones beside it. It gets its own
@@ -113,8 +129,11 @@ unreachable from outside the Compose network.
 
 The corpus is **invented**, and it has to be: known-good answers are only knowable for material
 somebody wrote, and this repository carries no correspondence. Organisations are fictional and
-people appear as roles. Bodies are Russian because the corpus this system reads is Russian, and
-retrieval over a multilingual embedding model is exactly what could regress unnoticed.
+people appear as roles. Most bodies are Russian because the corpus this system reads is mostly
+Russian, and retrieval over a multilingual embedding model is exactly what could regress unnoticed.
+Two conversations are English, one direct and one a group, because material arrives in more than
+one language, and a Russian question over English material is retrieval that only the vector half
+can do.
 
 **It is pinned.** The serving corpus mutates daily as ingestion runs, so a suite scored against it
 would measure the corpus rather than the code. `eval/fixtures/corpus.json` is the snapshot; it is

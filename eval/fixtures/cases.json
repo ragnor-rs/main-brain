@@ -15,6 +15,10 @@
     "organisation names rather than on wording, because a number survives any rephrasing and a",
     "paraphrase check would fail on a better answer.",
     "",
+    "Retrieval is reported per language of the material a case grades, and `answer.language`,",
+    "where a case states it, is asserted on the reply; `eval/README.md` says why for both. A case",
+    "therefore names spans in one language only.",
+    "",
     "`shape` is the pipeline the request must bind to, asserted from the trace. Every case states a",
     "`command`, so binding is direct and spends nothing — which also means nothing here scores the",
     "classifier. That is deliberate: free text is routed by a model call, and a case asserting which",
@@ -192,6 +196,78 @@
         "outcome": "text",
         "must_mention": [],
         "must_not_mention": ["4410", "4320", "Northwind Foods"]
+      }
+    },
+    {
+      "id": "status-english-direct",
+      "note": "Guards against English material reading worse than Russian, and against the answer following the material's language instead of the reader's. The direct chat is in English and the question in Russian; status reads the subject's thread, so what is required is the end of the negotiation and the next step, and what is excluded is the Russian price thread and the English lease. The figure is the accepted price, not the two offers before it. The reply has to be in Russian, which the answer language asserts.",
+      "shape": "status",
+      "command": "status",
+      "subject_name": "Brightwater Oils",
+      "text": "Где мы остановились по цене и объёму и что дальше?",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2007:74#0",
+          "MESSAGE/TELEGRAM/-1001:2007:75#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2001:14#0",
+          "MESSAGE/TELEGRAM/-1001:2008:84#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "language": "ru",
+        "must_mention": ["1950"],
+        "must_not_mention": ["4410", "2650", "Linden Park"]
+      }
+    },
+    {
+      "id": "status-english-group",
+      "note": "The English half of scoping a group by its name: the lease thread is a conversation of its own, and status reads it and nothing else. Excluded are the English supply thread, so the two English conversations cannot blur into each other, and a Russian tariff thread. The figure is the rent the landlord agreed to hold. The reply has to be in Russian.",
+      "shape": "status",
+      "command": "status",
+      "subject_name": "Linden Park",
+      "text": "Что согласовали по аренде и что осталось сделать?",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2008:84#0",
+          "MESSAGE/TELEGRAM/-1001:2008:85#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2007:74#0",
+          "MESSAGE/TELEGRAM/-1001:2004:43#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "language": "ru",
+        "must_mention": ["2650"],
+        "must_not_mention": ["1950", "5520", "Brightwater Oils"]
+      }
+    },
+    {
+      "id": "status-english-bare-command",
+      "note": "Guards against a command with no question in it coming back in the material's language. The text is the command and the name exactly as the bot sends them, so it carries no language of its own and the material is English — the arm where a reply is likeliest to follow the material. The reply has to be in Russian. The retrieval and the figures are `status-english-direct`'s, so a red on language alone is that arm and nothing else.",
+      "shape": "status",
+      "command": "status",
+      "subject_name": "Brightwater Oils",
+      "text": "/status Brightwater Oils",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2007:74#0",
+          "MESSAGE/TELEGRAM/-1001:2007:75#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2001:14#0",
+          "MESSAGE/TELEGRAM/-1001:2008:84#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "language": "ru",
+        "must_mention": ["1950"],
+        "must_not_mention": ["4410", "2650", "Linden Park"]
       }
     },
     {
@@ -395,6 +471,27 @@
       }
     },
     {
+      "id": "draft-english-thread",
+      "note": "Guards against a draft written in the reader's language instead of the thread's. The instruction is given in Russian and the thread is in English, and a draft is a message somebody sends into that thread, so the options have to be English — the one case here whose answer language is not Russian. The conversation's name steps inside to the contact who writes there. Nothing is excluded, for the reason `draft-dispatcher` gives; what must stay out of the options is another subject's figures.",
+      "shape": "draft",
+      "command": "draft",
+      "subject_name": "Brightwater Oils",
+      "text": "Напиши ответ: подтверди, что ждём комментарии юристов к понедельнику",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2007:74#0",
+          "MESSAGE/TELEGRAM/-1001:2007:75#0"
+        ],
+        "must_exclude": []
+      },
+      "answer": {
+        "outcome": "menu",
+        "language": "en",
+        "must_mention": [],
+        "must_not_mention": ["2650", "4410"]
+      }
+    },
+    {
       "id": "prepare-quality",
       "note": "Guards against call preparation losing a contact who has no direct chat. The engineer writes only inside a group thread, so the contact's material is reached through the threads they wrote in; a reach keyed on direct chats alone would come back empty and answer nothing. The exclusion is the other subject's latest span, and the figure required is the batch the thread ends on.",
       "shape": "prepare",
@@ -507,6 +604,30 @@
       }
     },
     {
+      "id": "prepare-english-contact",
+      "note": "A contact who writes in an English group, prepared for in Russian. Prepare takes a contact, and this one writes only in the lease thread, so that thread is what it reads: the unit, the rent and the docks. Excluded is the English supply thread, so a contact's scope does not widen to the other English conversation because the language matches. The reply has to be in Russian.",
+      "shape": "prepare",
+      "command": "prepare",
+      "subject_name": "Property agent",
+      "text": "Подготовь меня к звонку",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2008:81#0",
+          "MESSAGE/TELEGRAM/-1001:2008:84#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2007:74#0",
+          "MESSAGE/TELEGRAM/-1001:2002:25#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "language": "ru",
+        "must_mention": ["2650"],
+        "must_not_mention": ["1950", "1140"]
+      }
+    },
+    {
       "id": "ask-certificate",
       "note": "The free-form fallback, bound by command like the others. It retrieves by ranked read rather than by scope, so nothing is excluded: a span from another thread ranking highly is a ranking to judge, not a scoping failure. Routing *into* the fallback is deliberately not what this scores — free text about where something stands is a question the classifier is right to read as a status request, so a case that reached the fallback by classification would be asserting the classifier was wrong.",
       "shape": "ask",
@@ -576,6 +697,23 @@
       "answer": {
         "outcome": "text",
         "must_mention": ["4410"],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "ask-across-languages",
+      "note": "A Russian question over English material, by ranked read: the words of the question appear nowhere in the thread that answers it, so only the vector half of retrieval can find it. The thread moves from an offer to a counter-offer to an accepted price, so an answer naming the accepted figure has read to the end. Earlier offers may appear as history, so nothing is forbidden. The reply has to be in Russian.",
+      "shape": "ask",
+      "command": "ask",
+      "text": "На какой цене за тонну и на какой срок договорились по подсолнечному маслу?",
+      "retrieval": {
+        "must_include": ["MESSAGE/TELEGRAM/-1001:2007:74#0"],
+        "must_exclude": []
+      },
+      "answer": {
+        "outcome": "text",
+        "language": "ru",
+        "must_mention": ["1950"],
         "must_not_mention": []
       }
     },

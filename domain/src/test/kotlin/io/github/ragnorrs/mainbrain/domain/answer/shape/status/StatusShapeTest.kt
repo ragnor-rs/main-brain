@@ -2310,9 +2310,9 @@ class StatusShapeTest {
                 "the material does not say who is asking" to
                     "the rule is stated as a universal, so an unmarked turn means the wrong thing " +
                     "and the answer guesses whose item it is",
-                "answer in the language of" to
+                "answer in Russian" to
                     "a request that is a command and a name carries no language, so nothing says " +
-                    "what the reply's language should be and the material's is ignorable",
+                    "the reply is written for its reader, and English material comes back English",
                 "Write each item as a whole sentence that says what follows from it" to
                     "the answer is a list of fragments, which drops the words that carried the " +
                     "reasoning",

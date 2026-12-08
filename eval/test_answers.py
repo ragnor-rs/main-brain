@@ -14,6 +14,7 @@ import pytest
 
 import ask
 import conftest
+import scoring
 
 
 @pytest.mark.answers
@@ -63,4 +64,26 @@ def test_answer(case, graded):
         )
     assert scored["answer"] == 1.0, (
         f"{case['id']} answer {scored['answer']:.2f}: {'; '.join(scored['notes'])}"
+    )
+
+
+@pytest.mark.answers
+@pytest.mark.parametrize("case", conftest.cases(), ids=lambda case: case["id"])
+def test_answer_language(case, graded):
+    """
+    The language the reply is written in, where a case states one.
+
+    **Asserted rather than scored, like routing**: a reply is in the language or it is not. Which
+    language a reply owes, and why a draft differs, is `eval/README.md`'s to say.
+    """
+    wanted = case["answer"].get("language")
+    if not wanted:
+        pytest.skip(f"{case['id']} states no answer language, so none is asserted.")
+    scored = graded[case["id"]]
+    if scored["error"]:
+        pytest.fail(f"{case['id']} could not be asked: {scored['error']}")
+    written = scoring.language_of(scored["prose"])
+    assert written == wanted, (
+        f"{case['id']} was written in {written}, not {wanted}, over material in "
+        f"{conftest.material_language(case, conftest.message_languages())}."
     )
