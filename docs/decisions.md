@@ -15,15 +15,16 @@ asserts that those agree.
 Three areas of work: the assistant, the CRM, and the update track. The numbering below takes
 the assistant apart, because a first increment carrying three source shapes proves none of
 them until all three work. The numbers are an order of delivery rather than a map of the
-areas: the assistant is delivered across 0.1, 1.0 and 2.0, and the CRM's interface arrives in 1.0,
+areas: the assistant is delivered across 0.1, 0.2, 1.0 and 2.0, and the CRM's interface arrives in 1.0,
 ahead of the material it consolidates. Each version is an increment of capability rather
 than a layer of one system.
 
 | Version | Sources ingested | Interface delivered |
 |---|---|---|
 | **0.1** | Telegram | The Telegram bot |
+| **0.2** | None | An MCP server over the corpus and its entities, and a mobile app |
 | **1.0** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact |
-| **2.0** | Google Drive, Excel, ClickUp | An MCP server over the corpus and its entities |
+| **2.0** | Google Drive, Excel, ClickUp | None |
 | **3.0** | WhatsApp | Outbound messaging, over Telegram |
 
 **Version 0.1 is the current build**: one source, one interface, and every stage
@@ -31,26 +32,31 @@ between them. It is the thinnest slice that works end to end, and what a demonst
 shows. Telegram carries the great majority of the value, so one source is enough to prove
 the whole path.
 
+**Version 0.2 adds no source: it makes the Telegram corpus measurable, and reachable
+outside the bot.** The evaluation set grows until it scores what recognition and retrieval
+get wrong, and two interfaces join the bot. The MCP server is read-only and reaches both
+layers — the corpus and the entities recognised from it. Its grounds hold on conversations
+alone: the entity path answers the questions scoped to nobody in particular — every
+commitment outstanding in both directions, who has gone quiet despite a strong
+relationship — and those are what a chat surface renders worst. The mobile app stands
+beside the bot, not in place of it. Both are decided below.
+
 **Version 1.0 widens what the assistant reads, and puts what it builds where
 the team already works.** Its sources need no record kind the build does not have: the
 professional network contributes persons and the attributes on them, email and call
 transcripts are conversations. What they add is reach — the largest contact store in the
 company, and the channels carrying the correspondence Telegram does not. Its interface
 is the CRM rather than a second chat; what is wanted from the CRM is in
-[`requirements.md`](requirements.md), and which of the two later interfaces comes first is
+[`requirements.md`](requirements.md), and why it follows the interfaces of 0.2 is
 decided below.
 
-**Version 2.0 brings the material that is not conversation, and the surface that
-suits it.** Documents are the one record kind nothing else reaches — the knowledge base
+**Version 2.0 brings the material that is not conversation.** Documents are the one record kind nothing else reaches — the knowledge base
 on corporate Drive and the spreadsheets beside it — and they are the heaviest item in
 the plan: an adapter, a text-extraction component, and a chunked index where the unit
 indexed today is a message. Request shape #2 is answered here, where both halves of
-commercial memory exist, rates in documents and agreed rates in the CRM. The MCP server
-belongs with them and reaches both layers — the corpus and the entities recognised from
-it: over conversations alone it would duplicate what the bot already does, while over
-documents, transcripts, a contact graph and the entities read out of all of them it
-answers the aggregate questions a chat surface is worst at. It is read-only; writing
-to anyone is version 3.0.
+commercial memory exist, rates in documents and agreed rates in the CRM. It delivers no
+interface of its own: what it brings is reached through the interfaces already there, and
+widens what the MCP server reads without changing what it is.
 
 **Version 3.0 also delivers the update track** — website, SMM and agents, including a
 legal agent. That is a third kind of deliverable: it is neither material the assistant
@@ -111,10 +117,12 @@ and what else a later increment carries.
 | **Google Drive** | A version 2.0 source, with Excel beside it. It is the heaviest single item in the plan and really three: an adapter, a text-extraction component for formats nobody has chosen, and a chunked index where the unit indexed today is a message. Documents are also the only record kind no earlier increment produces, so grouping the spreadsheets with them buys one extraction path rather than two. The knowledge base lives on Drive, so request shape #2 is answered in 2.0 — where the agreed rates it also needs have already come back from the CRM. Drive contributes documents and no other record kind, and it is the only path to document text — attachments inside conversations are captured as metadata |
 | **WhatsApp** | A version 3.0 source. It arrives in the increment that also opens the outbound channel, so the platform's inbound and outbound roles land together |
 | **Email** | A version 1.0 source. It is the same shape as Telegram — conversations, mostly — so it adds a second instance of a shape already covered rather than a new one. Until it arrives, request shape #1 reaches one channel of the two it is stated for, and inbox triage reads the message history rather than an inbox |
-| **The assistant is more than one increment** | Version 0.1 is one source and one interface; what widens the assistant past that is split across 1.0 and 2.0 rather than landing at once. The split exists because a first increment that carries three source shapes proves none of them until all three work, and a demonstration needs one path working rather than three half-built |
+| **The assistant is more than one increment** | Version 0.1 is one source and one interface; what widens the assistant past that is split across 0.2, 1.0 and 2.0 rather than landing at once. The split exists because a first increment that carries three source shapes proves none of them until all three work, and a demonstration needs one path working rather than three half-built |
 | **Call recordings are a version 1.0 source, read through Plaud** | That tool's interface returns transcripts with speakers already separated — so ingesting recordings needs no speech model, only an adapter over an interface that already exists. Request shape #5 therefore ships as preparation-only until version 1.0, when its debrief half becomes answerable |
-| **HubSpot Contact is version 1.0's interface** | What is wanted from it is under "Platform" above and in [`requirements.md`](requirements.md); what is decided here is when it arrives. It comes ahead of the MCP server because what it carries outward is the contact table the assistant already maintains, and because it is the heavier of the two — the only later interface carrying data both ways — which is why its increment takes the sources needing no new record kind. It also lands the question of whose value wins when a person corrects a record the system wrote in the increment straight after this build, which "Platform" above leaves unsettled |
-| **An MCP server is version 2.0's interface** | Read-only, over the corpus and the entities recognised from it. Over conversations alone it would duplicate the bot; over documents, transcripts, a contact graph and the entities read from all of them it answers the questions scoped to nobody in particular, which a chat surface renders worst — so it arrives with the documents rather than ahead of them. It writes nothing — reaching a counterparty is 3.0 |
+| **HubSpot Contact is version 1.0's interface** | What is wanted from it is under "Platform" above and in [`requirements.md`](requirements.md); what is decided here is when it arrives. It follows the MCP server and the mobile app because those two read what the build already holds, where HubSpot is the heaviest — the only later interface carrying data both ways — which is why its increment takes the sources needing no new record kind. What it carries outward is the contact table the assistant already maintains. It also lands the question of whose value wins when a person corrects a record the system wrote, which "Platform" above leaves unsettled |
+| **An MCP server is version 0.2's interface** | Read-only, over the corpus and the entities recognised from it. Its grounds hold on conversations alone: the entity path answers the questions scoped to nobody in particular — every commitment outstanding in both directions, who has gone quiet despite a strong relationship — and those are what a chat surface renders worst, whatever the source. The material later versions bring widens what it reaches without changing what it is. In version 0.2 free-text questions inside the build are answered by an agent loop over the same tools, where the free-form fallback of 0.1 reads a ranked lookup — the widening of the model seam [`architecture.md`](architecture.md) names as what putting the corpus inside a loop takes. A question asked through the bot and one asked through a model client then read the corpus the same way. It writes nothing — reaching a counterparty is 3.0 |
+| **The MCP server is a Go process of its own** | It sits at the edge: it calls the backend and never the store, shares no domain code, and mirrors the `:contract` wire types. It holds no logic of the domain's to share — a tool call becomes a backend read and the response becomes a tool result — so a second language costs a mirrored set of wire types, held to the contract by a test, and no second copy of the model. Ingestion is the opposite case, which is why the one-codebase rule in [`architecture.md`](architecture.md) is stated about ingestion. The backend and the bot share one toolchain, and the server is outside it |
+| **A mobile app is version 0.2's second interface, beside the bot** | The reading happens in Telegram, and the bot keeps that role. The app is a second interface on Android, iOS and the web, added beside the bot and not in place of it. It is reached only over the private network and served from the host the stack runs on — the office machine wherever the system is deployed for the company — so its answers never cross third-party infrastructure. An interface reachable from the public internet is refused |
 | **Outbound messaging belongs to version 3.0** | Drafting stays in 0.1: the assistant produces drafts and sends nothing. Reaching a counterparty is 3.0, alongside the other agents that act |
 | **Narrowing which named conversations are clients is a pass a deployment asks for** | A client's identity is the name its conversation carries, which admits every shared conversation somebody named — a two-person exchange is excluded, because what it displays is the counterparty rather than a name anybody chose, and that is the source's taxonomy rather than a reading of what a name means. Deciding which of the rest stands for a body of work does need the model, so it is a pass of its own rather than part of identity, with a pass identifier of its own: a mark is one row per pass and record, so sharing identity's identifier over conversations would have the two overwrite each other's and both re-derive the table for ever. What it buys depends on the source, which is why it is asked for rather than assumed — it pays on a taxonomy that mixes bodies of work with thematic tracks, and where every named conversation is already a body of work it rejects nothing. An unjudged conversation counts as a client, so nothing downstream waits for it and a deployment that leaves it off reads the corpus exactly as the rest of the build does. It is neither a source nor an interface, so it appears in neither column of the scope table |
 | **The remote deploy path is version 1.0** | A demonstration runs on the developer's machine, so nothing versions 0.1 and 0.2 deliver needs the remote deploy path. The deferral costs the increment nothing, and the board nothing yet: versions 0.1 and 0.2 run on the dev stack, which is where their cards are finished, and the cards that wait on a remote host belong to the versions the remote path arrives with, as [`process.md`](process.md) records. It is neither a source nor an interface, so it appears in neither column of the scope table |

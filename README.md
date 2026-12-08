@@ -112,23 +112,26 @@ else: the embeddings sidecar holds its own model and embeds on the host's own CP
 ## Scope
 
 Three areas of work: the assistant, the CRM, and the update track. The assistant is delivered
-across 0.1, 1.0 and 2.0 below; each version is an increment of capability rather than a layer
+across 0.1, 0.2, 1.0 and 2.0 below; each version is an increment of capability rather than a layer
 of one system.
 
 | Version | Sources ingested | Interface | State |
 |---|---|---|---|
 | **0.1** | Telegram | The Telegram bot | **Completed** |
+| **0.2** | None | An MCP server over the corpus and its entities, and a mobile app | **In progress** |
 | **1.0** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact | **In progress** |
-| **2.0** | Google Drive, Excel, ClickUp | An MCP server over the corpus and its entities | Later |
+| **2.0** | Google Drive, Excel, ClickUp | None | Later |
 | **3.0** | WhatsApp | Outbound messaging, over Telegram | Later |
 
 Version 0.1 is one source, one interface and every stage between them — the thinnest
 slice that works end to end. Telegram carries the great majority of the value, which is
-why one source proves the whole path. Version 1.0 widens what the assistant reads and puts what
-it builds where the team already works, in the CRM's contact records. Version 2.0 brings the
-document path — the knowledge base and the text extraction it needs — and another way to
-reach what the system holds, an MCP server that opens both the corpus and the entities
-recognised from it to a model client. Version 3.0 also delivers the update track of website, SMM
+why one source proves the whole path. Version 0.2 adds no source: it makes that corpus
+measurable by the evaluation set and reachable outside the bot — through an MCP server that
+opens both the corpus and the entities recognised from it to a model client, and through a
+mobile app beside the bot, reached only over a private network. Version 1.0 widens what the
+assistant reads and puts what it builds where the team already works, in the CRM's contact
+records. Version 2.0 brings the document path — the knowledge base and the text extraction it
+needs — and no interface of its own. Version 3.0 also delivers the update track of website, SMM
 and agents, which is neither a source nor an interface. Every source arrives
 through an adapter and nothing is imported by hand, with one named exception —
 LinkedIn, read from a requested archive because automating against an account that

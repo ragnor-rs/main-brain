@@ -1,7 +1,8 @@
 # Architecture
 
 The shape of the system and the technology it is built from. Scope is version 0.1
-(see [`../README.md`](../README.md)); the requirements it serves are in
+(see [`../README.md`](../README.md)), and what version 0.2 adds is marked where it
+appears; the requirements it serves are in
 [`requirements.md`](requirements.md).
 
 The build is scaffolded — modules, images, Compose, CI and the gates — and no feature
@@ -52,8 +53,8 @@ statement of them.
    it is what keeps the rule binding everywhere else.
 6. **One codebase.** Ingestion is not a separate service with its own language and
    its own copy of the domain. It shares the codebase, the entities and the ports
-   with everything else, so there is no schema contract to keep in step across
-   runtimes.
+   with everything else, so capture and the rest have no schema contract to keep in
+   step across runtimes.
 7. **Deterministic where possible.** The model is used for judgement, not for work
    that code can do exactly.
 8. **Nothing is deleted.** A source dropping something is an observation about the
@@ -247,6 +248,39 @@ Two rules keep them apart, and they are not the same rule.
 
 Re-authentication is the one thing the user session needs a human for, and it is done
 on the machine itself, out of band.
+
+### What version 0.2 adds at the edge
+
+The five containers above are the deployed stack, and version 0.2 adds no source to it. It
+adds two ways in, and with them the first listeners the serving stack has off the host: they
+bind the private network's interface and no other, so a device somebody enrolled reaches
+them and nothing on the host is reachable from the public internet.
+
+```
+┌───────────────── private network — enrolled devices only ─────────────────┐
+│                                                                           │
+│  ┌──────────────┐  MCP, streamable  ┌──────────────┐  HTTP                │
+│  │ model client │─────  HTTP  ─────▶│ mcp (Go)     │─ (shared ─┐          │
+│  └──────────────┘                   └──────────────┘  secret)  │          │
+│                                                                ▼          │
+│  ┌──────────────┐  HTTP (a person's          ┌──────────────────────┐     │
+│  │ mobile app   │────  own sign-in)  ───────▶│ backend              │     │
+│  └──────────────┘                            └──────────────────────┘     │
+│                                                                           │
+│  mcp ───▶ backend only   (no store, no model, no source)                  │
+│  the shared secret stays on hops inside the host; the app holds none      │
+│                                                                           │
+└───────────────────────────────────────────────────────────────────────────┘
+```
+
+| Arrives with 0.2 | Responsibility |
+|---|---|
+| **mcp** | The MCP server: a Go process of its own, and a sixth container once it is built. It turns a tool call from a model client into a read against the backend and the response into a tool result, and holds nothing else — it calls the backend and never the store, shares no domain code, and mirrors the `:contract` wire types. It reads and never writes, and it renders nothing: outcomes and their message keys go to the client, which composes the prose. |
+| **mobile app** | A second interface beside the bot, on Android, iOS and the web. Like the bot it reaches the backend and nothing else; unlike the bot it runs on a device off the host, so it holds no shared secret and a person signs in. Its web build is served from the host the stack runs on and from nowhere public, so an answer never crosses third-party infrastructure on its way to a reader. |
+
+Both stand where the bot stands — presentations over the backend, speaking `:contract`
+wire types and no domain type — so neither can answer differently from the bot by
+bypassing a stage.
 
 ## Source ingestion
 
@@ -2688,6 +2722,7 @@ imply a currency it lacks.
 | Backend / bot language | Kotlin 2.2.x, JVM 21, multi-module Gradle (Kotlin DSL), Shadow fat jars | Coroutines for I/O-bound fan-out; one toolchain for both services |
 | Backend HTTP | Ktor server (Netty); Ktor client (OkHttp) for outbound | |
 | Model | Anthropic Java SDK (`com.anthropic:anthropic-java`); **`claude-opus-5`** answers a question, **`claude-sonnet-5`** does the bulk work | Adaptive thinking, 1M context, tool use on both. Which pass asks which, and why there are two, is under "Model configuration" below |
+| MCP server | Go, a module and a process of its own, on the protocol's official Go SDK | The server sits at the edge and holds no logic of the domain's: a tool call becomes a backend read, so there is no domain code for it to share and nothing a second runtime has to keep in step but the wire types — which it mirrors from `:contract`, held there by fixtures its own tests decode |
 | Chat frontend | `dev.inmo:tgbotapi`, long polling | Bot API is sufficient for replies in the assistant chat and for receiving commands. Kotlin-first and coroutine-shaped, so the adapter satisfies a `suspend` port with no bridge between the two, and served from Maven Central — which is what keeps the number of repositories this build trusts outside Central at one. The cost is that it requires a newer Ktor client than the rest of the build pins, so the frontend aligns its own and no other module moves |
 | Ingestion | Kotlin, same modules as the backend; `tdlight-java` over TDLib for the Telegram user session | One codebase means one domain model and one set of ports. TDLib owns session persistence, gap detection and the incremental position, so none of those is ours to reimplement. The costs are a native library on the image, a second state store inside the container, an LGPL-3 wrapper, and artifacts served from the maintainer's own Maven repository rather than Maven Central |
 | Professional-network access | A requested archive, read on arrival; no automation against the account | There is no self-serve API for connections or messages — the official routes are partner-gated and approval is discretionary — and the remaining route, driving a browser, carries an account risk the source's own size makes unacceptable. So this is Principle 5's named exception rather than an adapter. The cost is freshness, recorded in [`decisions.md`](decisions.md) |
@@ -3172,11 +3207,11 @@ through rather than a second statement of the design.
 
 **Every interface that renders prose for a person is localised.** Not the bot because
 it happens to be first — every such interface, because an interface is the only place
-display text exists at all. The bot is version 0.1's; HubSpot is 1.0's and outbound
-messaging is 3.0's, and the rule is written once here so none arrives with its strings
-in its source. The MCP server in 2.0 is the exception that shows what the rule is for:
-it hands outcomes and their message keys to a model client, which composes the prose
-itself, so it renders nothing and owns no catalogue.
+display text exists at all. The bot is version 0.1's; the mobile app is 0.2's, HubSpot
+is 1.0's and outbound messaging is 3.0's, and the rule is written once here so none
+arrives with its strings in its source. The MCP server in 0.2 is the exception that shows
+what the rule is for: it hands outcomes and their message keys to a model client, which
+composes the prose itself, so it renders nothing and owns no catalogue.
 
 Three parts:
 
@@ -3232,6 +3267,10 @@ which makes a missing translation a visible gap rather than a broken screen. Whi
 further locales ship is a decision for the interface that needs them: the team's
 reading language is what sets the floor, and the corpus being Russian and Georgian
 does not settle it on its own.
+
+**The mobile app owns its own catalogue**, and borrows nothing from the bot's: the same key
+is worded for a screen there and for a chat message here. Russian is complete in it and
+English is partial, falling back to Russian.
 
 Generated files are the exception: the backend assembles them and the bot forwards the
 bytes without parsing, so file scaffolding is localised where it is written.
@@ -3396,8 +3435,8 @@ it.
 - **The model API key belongs to recognition and to the answer path.** Capture needs
   no model access, so the ingest container — the one holding live session credentials
   — never sees the key, and neither does the bot.
-- Neither later interface — HubSpot in version 1.0, the MCP server in 2.0 — has a
-  credential in this build.
+- No later interface — the MCP server and the mobile app in version 0.2, HubSpot in
+  1.0 — has a credential in this build.
 
 ## Operational constraints
 
