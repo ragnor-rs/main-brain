@@ -2918,7 +2918,7 @@ re-derive.
 ### Evaluation cases follow the request shapes
 
 The evaluation set is organised by request shape, not as one undifferentiated suite:
-each has at least one case of its own, with its own known-good answer, because they read
+each has at least five cases of its own, with their own known-good answers, because they read
 different things and fail in different ways. A regression in "where did we leave off" and a
 regression in "draft a reply" are not the same defect and should not be reported as one number.
 A shape takes a further case per property one answer cannot carry — what a reply says and

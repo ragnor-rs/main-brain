@@ -47,9 +47,18 @@ there against a mocked embedding model would measure the mock.
 
 So it runs where the end-to-end suite runs — a dev deploy, and the reviewing pass before it waits
 on CI — but **it is asked for rather than automatic**: `./scripts/deploy.sh --env dev --eval`. It is
-the only tier that spends the model budget, about four dollars a run against a finite one, and a
-deploy happens many times a day. Ask for it when the change could have moved an answer; a deploy
-that skipped it says so, in those words, so a run that measured nothing cannot read as a pass.
+the tier that spends the model budget, and a deploy happens many times a day. Ask for it when the
+change could have moved an answer; a deploy that skipped it says so, in those words, so a run that
+measured nothing cannot read as a pass.
+
+**What one run costs: about eighteen dollars**, against a budget that is finite. The set holds
+thirty-two cases, at least five per shape. Each case is one request, and each request that reaches
+a shape makes one generation call, with at most one retry; scoring is local and calls nothing. A
+case that settles in resolution, or on an empty read, calls no model at all. Nearly all of the
+figure is the five `research` cases: that shape runs at the highest effort, searches the open web
+inside its call, and is charged again for every turn the search resumes — about three and a half
+dollars each, where a case of any other shape is a few cents. The figure is an estimate built from
+that per-case cost, not a run measured at this size.
 
 **A regression blocks the merge by convention rather than by a rail**, because branch protection
 needs a paid plan the organisation does not have. That means a red has to be reported and acted
@@ -76,8 +85,8 @@ shape that reads what is coming filters on whether a date is ahead of now.
 Records go in; the derived layer is produced by the stack. A span carries an embedding nobody can
 hand-write, and both derived passes are code under test — seeding their output would score the
 answer path against a derived layer this build had no part in making. Rebuilding therefore costs
-one recognition sweep over the fixtures, which is the only part of this that spends the model
-budget. A run that finds the snapshot current spends nothing.
+one recognition sweep over the fixtures, on top of what asking the cases costs. A run that finds
+the snapshot current spends nothing on it.
 
 ## How it sees retrieval
 
@@ -101,7 +110,7 @@ an admitted gap:
 - **`offer`** — offer and price reads the knowledge base, the knowledge base is corporate Drive,
   and Drive arrives with a later version. There is no shape to score.
 - **`research`'s retrieved set** — it answers from material the corpus never held, so a fixed
-  corpus cannot pin what it retrieves. The case asserts that it answers and that nothing it
+  corpus cannot pin what it retrieves. Its cases assert that it answers and that nothing it
   claims is ungrounded.
 - **Recognition quality** — how often a commitment is invented or missed is a decision waiting on
   this suite, not something it answers yet. What is scored today is retrieval, grounding and the

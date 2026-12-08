@@ -73,7 +73,7 @@ Five things are easy to get wrong and worth stating here:
   that matters: it lives in `eval/`, reads the answer path through `POST /answer` on a backend
   of its own, and scores retrieval, grounding and the answers as three separate numbers against
   a pinned fixture corpus. **It is the one tier that is asked for rather than automatic** —
-  `--eval` on a deploy — because it is by far the larger spend, about four
+  `--eval` on a deploy — because it is by far the larger spend, about eighteen
   dollars a run against a budget that is finite and already once exhausted. Ask for it when a
   change could have moved retrieval or answering, which is a judgement; everything else here is
   not. The end-to-end suite spends as well, a model call per question it puts to the stack: the

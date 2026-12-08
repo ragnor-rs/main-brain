@@ -1751,7 +1751,7 @@ echo "14. The evaluation corpus rebuild knows every table the schema declares"
 #
 # **`corpus.py` already computes this against the live schema, and that is not enough.** Its check
 # runs inside the reseed, which happens only on the tier that needs a live stack, a model credential
-# and about four dollars. Six migrations added tables between one evaluation run and the next, and
+# and about eighteen dollars. Six migrations added tables between one evaluation run and the next, and
 # what ran into the gap was a run that erred out across every case before asking anything. The same
 # question is answerable from the migrations alone, hermetically, here — so the next migration meets
 # it at a merge rather than at a gate somebody is paying to run.
