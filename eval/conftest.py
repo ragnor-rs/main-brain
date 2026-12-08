@@ -93,23 +93,33 @@ def material_language(case: dict, languages: dict[str, str | None]) -> str | Non
 
     **Read off the spans the case requires, not declared beside them**, so the attribution cannot
     drift from the corpus: a span is `MESSAGE/<source>/<native id>#<chunk>`, and the message it
-    names carries the body. A case requiring spans in two languages, or a span the corpus does not
-    hold, is a fixture defect and stops the run before anything is spent — its score would land in
-    one language's line while measuring both.
+    names carries the body. A case requiring nothing and grading only what must stay out is read
+    off the spans it excludes instead, since those are what its score is about.
+
+    Three things are fixture defects and stop the run before anything is spent: spans in two
+    languages, whose score would land in one language's line while measuring both; a span the
+    corpus does not hold; and a graded case naming no span at all, which has no language to be
+    reported under.
     """
     if not case.get("scores_retrieval", True):
         return None
+    named = case["retrieval"]["must_include"] or case["retrieval"]["must_exclude"]
+    if not named:
+        raise ValueError(
+            f"{case['id']} grades retrieval and names no span to require or exclude, so there is "
+            "nothing to grade and no language to report it under."
+        )
     found = set()
-    for span in case["retrieval"]["must_include"]:
+    for span in named:
         native = span.split("/", 2)[2].rsplit("#", 1)[0]
         if native not in languages:
             raise ValueError(
-                f"{case['id']} requires {span}, which the fixture corpus does not hold"
+                f"{case['id']} names {span}, which the fixture corpus does not hold"
             )
         found.add(languages[native])
     if len(found) != 1 or None in found:
         raise ValueError(
-            f"{case['id']} requires material in {sorted(map(str, found))}, so its retrieval score "
+            f"{case['id']} grades material in {sorted(map(str, found))}, so its retrieval score "
             "cannot be reported under one language. Split it into a case per language."
         )
     return found.pop()

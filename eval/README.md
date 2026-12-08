@@ -33,16 +33,18 @@ reports what it did not measure instead of a smaller denominator reading as succ
 **Retrieval is one figure per language of the material, never one mean over both.** The corpus
 holds Russian and English conversations, and a pooled figure would let a regression in English hide
 behind a strong Russian score or the reverse. A case is counted under the language of the spans it
-requires, read off the fixture bodies rather than declared; a case requiring spans in both languages
-is refused before the run spends anything, because its score would land in one line while measuring
-both.
+requires — or, requiring none, of the spans it excludes — read off the fixture bodies rather than
+declared. A case naming spans in both languages is refused before the run spends anything, because
+its score would land in one line while measuring both.
 
-**The language of the reply is asserted where a case states it**, in `answer.language`. Every
-question is asked in Russian and the reader reads Russian, so an answer over English material comes
-back in Russian. A draft is the exception: it is a message sent into the thread, so a draft into an
-English thread is written in English. The check counts scripts, not words, and figures and
-organisation names are Latin in both languages, so a Russian answer naming an English organisation
-still reads as Russian.
+**The language of the reply is asserted where a case states it**, in `answer.language`. An answer
+is written in the language of the question, and a question that carries none — a command and a
+name, which is how the bot most often asks — is answered in Russian, because that is what the reader
+reads; either way English material does not make the answer English. Cases over English material
+cover both arms: questions written in Russian, and a bare command naming an English subject. A
+draft is the exception: it is a message sent into the thread, so a draft into an English thread is
+written in English. The check counts scripts, not words, and figures and organisation names are
+Latin in both languages, so a Russian answer naming an English organisation still reads as Russian.
 
 **Routing is asserted rather than scored.** A request either bound to the shape its case names or
 it did not, so a fraction would hide one wrong answer behind the ones beside it. It gets its own

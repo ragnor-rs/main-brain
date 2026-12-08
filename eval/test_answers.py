@@ -73,11 +73,8 @@ def test_answer_language(case, graded):
     """
     The language the reply is written in, where a case states one.
 
-    **Asserted rather than scored, like routing**: a reply is in the language or it is not. What it
-    guards is the reader. Every question here is asked in Russian and the reader reads Russian, so
-    an answer over English material comes back in Russian, with names and figures in the form the
-    source gave them. A draft is the exception and a case states it as one: it is a message to send
-    into the thread, so it is written in the thread's language.
+    **Asserted rather than scored, like routing**: a reply is in the language or it is not. Which
+    language a reply owes, and why a draft differs, is `eval/README.md`'s to say.
     """
     wanted = case["answer"].get("language")
     if not wanted:

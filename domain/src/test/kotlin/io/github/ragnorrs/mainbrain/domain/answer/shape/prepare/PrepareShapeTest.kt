@@ -462,9 +462,9 @@ class PrepareShapeTest {
         val system = assembledSystem()
 
         assertTrue(
-            system.contains("answer in the language of"),
-            "a request that is a command and a name carries no language, so nothing says what " +
-                "the brief should be written in: $system",
+            system.contains("answer in Russian"),
+            "a request that is a command and a name carries no language, so nothing says the " +
+                "brief is written for its reader whatever the material's language: $system",
         )
     }
 

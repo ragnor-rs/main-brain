@@ -460,8 +460,9 @@ class PrepareShape(
             where it stood then.
 
             Answer in the language of the question. Where the question carries no language of its
-            own — a command and a name, which is the ordinary case here — answer in the language of
-            the material. The material is often in another language; a name
+            own — a command and a name, which is the ordinary case here — answer in Russian, which is
+            what the reader reads, whatever language the material is in. The material is often in
+            another language; a name
             or a phrase you quote keeps the form the source gave it. For a person the material names, that form
             is the one it gives for them, and not the way a message happens to address them.
 

@@ -15,11 +15,9 @@
     "organisation names rather than on wording, because a number survives any rephrasing and a",
     "paraphrase check would fail on a better answer.",
     "",
-    "Retrieval is reported per language of the material a case requires, which `eval/README.md`",
-    "explains; a case therefore requires spans in one language only. Every question is asked in",
-    "Russian. `answer.language`, where a case states it, is asserted",
-    "on the reply: Russian over English material, because the reader reads Russian, and English",
-    "for a draft into an English thread, because a draft is a message sent into that thread.",
+    "Retrieval is reported per language of the material a case grades, and `answer.language`,",
+    "where a case states it, is asserted on the reply; `eval/README.md` says why for both. A case",
+    "therefore names spans in one language only.",
     "",
     "`shape` is the pipeline the request must bind to, asserted from the trace. Every case states a",
     "`command`, so binding is direct and spends nothing — which also means nothing here scores the",
@@ -246,6 +244,30 @@
         "language": "ru",
         "must_mention": ["2650"],
         "must_not_mention": ["1950", "5520", "Brightwater Oils"]
+      }
+    },
+    {
+      "id": "status-english-bare-command",
+      "note": "Guards against a command with no question in it coming back in the material's language. The text is the command and the name exactly as the bot sends them, so it carries no language of its own and the material is English — the arm where a reply is likeliest to follow the material. The reply has to be in Russian. The retrieval and the figures are `status-english-direct`'s, so a red on language alone is that arm and nothing else.",
+      "shape": "status",
+      "command": "status",
+      "subject_name": "Brightwater Oils",
+      "text": "/status Brightwater Oils",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2007:74#0",
+          "MESSAGE/TELEGRAM/-1001:2007:75#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2001:14#0",
+          "MESSAGE/TELEGRAM/-1001:2008:84#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "language": "ru",
+        "must_mention": ["1950"],
+        "must_not_mention": ["4410", "2650", "Linden Park"]
       }
     },
     {
