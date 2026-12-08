@@ -194,7 +194,7 @@ checks_local:
       - "a credentialled account for the interface"
       - "an index pass that has caught up, by its own definition of what it owes"
   - command: "pytest eval/ -v"
-    proves: "retrieval, grounding and the answers score against a pinned fixture corpus"
+    proves: "retrieval, grounding and the answers score against a pinned fixture corpus, and recognition neither misses nor invents a commitment over its fixture conversations"
     requires:
       - "a backend of its own"
       - "a model credential"

@@ -3337,8 +3337,10 @@ holds over a commitment nobody stated: the turn it was read from is retrieved, c
 reported faithfully. So the suite also reads the derived layer itself — from its own store, the
 one connection it already holds, and not through an answer — and counts two things over fixture
 conversations where what each turn states is known: commitments missed, over the turns that state
-one, and commitments invented, over the commitments recognised. Two counts and never one figure,
-since a pass that reports nothing invents nothing. What a turn is expected to yield is kept in a
+one, and commitments invented, over the turns that state none. Two counts and never one figure,
+since a pass that reports nothing invents nothing; and counted by the turn a finding rests on
+rather than by the finding, since findings go on being merged after the pass has marked its
+records and a turn's place under one does not move. What a turn is expected to yield is kept in a
 file the stack is never seeded with, so a reading cannot score well on how the fixture was built.
 
 **Two things make it possible to run at all**, and both are stated here because they are

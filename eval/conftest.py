@@ -297,7 +297,9 @@ def recognised(ready) -> scoring.Recognised:
     corpus.ensure()
     wanted = recognition.expected()
     read = scoring.recognition_score(
-        recognition.found(wanted["conversations"]), wanted["commitments"]
+        recognition.found(wanted["conversations"]),
+        wanted["commitments"],
+        recognition.silent(wanted),
     )
     scoring.record_recognition(read)
     return read

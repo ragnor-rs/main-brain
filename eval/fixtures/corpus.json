@@ -36,15 +36,18 @@
     "read by ranking, which name the spans they expect — so an empty thread is what lets a resolution",
     "case be added without moving a score it has nothing to do with.",
     "",
-    "**Four conversations are here for what recognition makes of them, and no case asks about",
-    "them.** Two hold undertakings among turns that hold none, and two hold none at all. Which",
+    "**Some conversations are here for what recognition makes of them, and no case asks about",
+    "them.** Some hold undertakings among turns that hold none, and some hold none at all. Which",
     "turn is which is written in `recognition.json` and nowhere in this file: nothing the stack",
     "reads says what a turn is expected to yield, and no name, label or identifier here is built",
     "from the answer. The turns that hold none are not filler — work stated with nobody to do it,",
     "a thing put off with nobody taking it on, a report that something was done, a question, a",
     "figure — because those are what a reading keyed on definite work and firm dates gets wrong.",
-    "Their subjects are kept away from the grain, haulage and certification the cases ask about,",
-    "so that a ranked read has no reason to prefer them to the spans a case names."
+    "They are worded in their own terms and not in the examples recognition is instructed with,",
+    "which a reading could match without applying the rule. Their subjects are kept away from",
+    "everything a case asks about, so that a ranked read has no reason to prefer them to the",
+    "spans a case names — and that is a property of the wording nothing asserts, so a case added",
+    "on a new subject has to be read against these turns."
   ],
   "persons": [
     { "native_id": "u:4101", "display_name": "Закупки зерна" },
@@ -58,7 +61,7 @@
     { "native_id": "u:4109", "display_name": "Администратор сети" },
     { "native_id": "u:4110", "display_name": "Менеджер столовой" },
     { "native_id": "u:4111", "display_name": "Страховой агент" },
-    { "native_id": "u:4112", "display_name": "Юрист по договорам" }
+    { "native_id": "u:4112", "display_name": "Корпоративный юрист" }
   ],
   "conversations": [
     {
@@ -307,7 +310,7 @@
       "conversation": "-1001:2007",
       "author": "u:4107",
       "days_ago": 5,
-      "body": "Наверное, завезу образцы покрытия в четверг, если успею заехать в салон."
+      "body": "Постараюсь завезти образцы покрытия в четверг, но твёрдо не скажу."
     },
     {
       "native_id": "-1001:2007:78",
@@ -334,7 +337,7 @@
       "native_id": "-1001:2008:83",
       "conversation": "-1001:2008",
       "days_ago": 7,
-      "body": "Отлично. Нужно ещё настроить права доступа для отдела продаж."
+      "body": "Отлично. Осталась настройка прав доступа для отдела продаж."
     },
     {
       "native_id": "-1001:2008:84",
@@ -348,7 +351,7 @@
       "conversation": "-1001:2008",
       "author": "u:4108",
       "days_ago": 6,
-      "body": "Обучение для кассиров перенести на следующий месяц."
+      "body": "Обучение кассиров откладывается до конца квартала."
     },
     {
       "native_id": "-1001:2008:86",
@@ -374,7 +377,7 @@
       "native_id": "-1001:2008:89",
       "conversation": "-1001:2008",
       "days_ago": 2,
-      "body": "Договор на сопровождение подпишу в понедельник и отправлю вам скан."
+      "body": "Акт приёмки подпишу в понедельник и отправлю вам скан."
     },
     {
       "native_id": "-1001:2009:91",
@@ -401,7 +404,7 @@
       "conversation": "-1001:2009",
       "author": "u:4110",
       "days_ago": 5,
-      "body": "Меню на весну нужно согласовать до конца месяца."
+      "body": "Весеннее меню должно быть согласовано до конца месяца."
     },
     {
       "native_id": "-1001:2009:95",
@@ -428,7 +431,7 @@
       "conversation": "-1001:2010",
       "author": "u:4112",
       "days_ago": 6,
-      "body": "В договоре нет пункта про ущерб от залива, я сверил оба приложения."
+      "body": "В полисе нет пункта про ущерб от залива, я сверил оба приложения."
     },
     {
       "native_id": "-1001:2010:103",
@@ -441,7 +444,7 @@
       "conversation": "-1001:2010",
       "author": "u:4112",
       "days_ago": 3,
-      "body": "Вопрос о расширении покрытия отложить до нового страхового года."
+      "body": "Расширение покрытия снято с повестки до нового страхового года."
     },
     {
       "native_id": "-1001:2010:105",

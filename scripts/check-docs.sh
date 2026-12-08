@@ -1751,14 +1751,21 @@ PYEOF
 #
 # The second half is why the labels are in a file of their own at all. A fixture that says what it
 # is scored on, in a field or in a name, is one a reading can score well on by keying on how it was
-# built. So the corpus carries only the fields the seeding reads, and no scored conversation, no
-# participant in one and no turn of one carries a word for the category. ⚠️ That last part is a list
-# of stems, in the two languages the fixture is written in, and sees only the wordings it lists.
+# built. So an entry of the corpus carries only the fields its kind is listed with below — what the
+# seeding reads, and the one pointer from a direct conversation to its counterpart that it does not
+# — and no scored conversation, no participant in one and no turn of one carries a word for the
+# category. ⚠️ That last part is a list of stems, in the two languages the fixture is written in,
+# and sees only the wordings it lists.
+#
+# The last assertion is about size and not about labels. The suite's wait for derivation is sized
+# for one submission per stage, and a stage holds one at a time, so the corpus has to fit in the
+# batch the evaluation backend reads per sweep — read off `docker-compose.yml` rather than written
+# here. A fixture that outgrew it would spend several turnarounds against a wait sized for one.
 #
 # Both sides have to be present, per the count each one feeds: with no listed turn nothing can be
 # missed, and with no conversation holding none the fixture never offers a whole thread to invent in.
 python3 - <<'PYEOF' || fail=1
-import json, pathlib, sys
+import json, pathlib, re, sys
 
 fixtures = pathlib.Path("eval/fixtures")
 corpus = json.loads((fixtures / "corpus.json").read_text(encoding="utf-8"))
@@ -1796,8 +1803,8 @@ for kind, allowed in ALLOWED.items():
     for entry in corpus.get(kind, []):
         extra = sorted(set(entry) - allowed)
         if extra:
-            bad.append(f"{entry.get('native_id')} carries {', '.join(extra)}, which the seeding does "
-                       "not read — a field beside a turn is where a label would sit")
+            bad.append(f"{entry.get('native_id')} carries {', '.join(extra)}, which is no field of "
+                       f"{kind} — a field beside a turn is where a label would sit")
 
 # Stems rather than words, lower-cased, and escaped so that this file stays in one script.
 STEMS = ("commit", "promis", "pledg", "oblig", "undertak", "hedg",
@@ -1814,6 +1821,16 @@ for conversation in scored:
     for where, text in carried:
         if named(text):
             bad.append(f"{conversation}: {where} is worded as the category it is scored on")
+
+batch = re.search(r"RECOGNITION_MESSAGES_PER_SWEEP: \$\{EVAL_RECOGNITION_MESSAGES_PER_SWEEP:-(\d+)\}",
+                  pathlib.Path("docker-compose.yml").read_text(encoding="utf-8"))
+if not batch:
+    bad.append("docker-compose.yml states no default for how many messages the evaluation backend "
+               "reads per sweep, so the fixture cannot be held under it")
+elif len(messages) > int(batch.group(1)):
+    bad.append(f"the corpus holds {len(messages)} messages and the evaluation backend reads "
+               f"{batch.group(1)} per sweep, so a rebuild is several submissions against a wait "
+               "sized for one")
 
 if bad:
     print("  FAIL  the fixtures recognition is scored on cannot be scored, or say what they measure")

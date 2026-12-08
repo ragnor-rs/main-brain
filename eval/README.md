@@ -48,14 +48,14 @@ through an answer, and reported under its own heading — never averaged into th
 | Count | What it is | Taken over |
 | --- | --- | --- |
 | **missed** | A turn that states a commitment, with no recognised commitment resting on it | The turns that state one |
-| **invented** | A recognised commitment resting on no turn that states one | The commitments recognised |
+| **invented** | A turn that states none, with a recognised commitment resting on it | The turns that state none |
 
 They are two counts because either alone is gamed by the opposite fault: a pass that reports
-nothing invents nothing, and one that reports every turn misses nothing. A pass that recognised
-nothing is reported as not graded on the second rather than as clean.
+nothing invents nothing, and one that reports every turn misses nothing. Both denominators are
+the fixture's own, so neither is empty whatever the pass did.
 
-The fixtures are four conversations in the pinned corpus that no case asks about. Two hold
-undertakings among turns that hold none; two hold none at all. What states a commitment is
+The fixtures are conversations in the pinned corpus that no case asks about. Some hold
+undertakings among turns that hold none; some hold none at all. What states a commitment is
 decided by the definition recognition itself is instructed with — somebody is to do the thing,
 whoever that is — so a hedged undertaking, an instruction to another participant and an
 undertaking passed on second hand each count as one. The turns that state none are the ones a
@@ -65,10 +65,15 @@ nobody taking it on, a report that something was done, a question, a figure.
 **The fixtures do not announce what they measure.** Which turn states a commitment is written in
 `eval/fixtures/recognition.json`, which nothing seeds; the corpus file carries the turns and no
 label, and no conversation, person or identifier is named for what it is scored on.
-`scripts/check-docs.sh` holds both.
+`scripts/check-docs.sh` holds both. What it cannot hold is the wording: the turns are written in
+their own terms and not in the examples the recognition instruction quotes, which a reading could
+match without applying the rule, and a reviewer is what keeps a new turn to that.
 
-A finding is matched by the turn it rests on and never by its wording, which a model restates
-differently on every run. One merged from two turns is sound where either states it.
+**Counted by turn, never by finding and never by wording.** A model restates a claim differently
+on every run, so the claim is printed and not matched. And the stack goes on merging findings
+after the pass has marked its records, so a count of findings would differ between a run that
+rebuilt the snapshot and one that reused it. Which turns carry a commitment does not move when two
+findings merge.
 
 It asks no question, so it adds nothing to what a run costs beyond its share of the recognition
 sweep a rebuild already pays for.
@@ -83,7 +88,7 @@ there against a mocked embedding model would measure the mock.
 So it runs where the end-to-end suite runs — a dev deploy, and the reviewing pass before it waits
 on CI — but **it is asked for rather than automatic**: `./scripts/deploy.sh --env dev --eval`. It is
 by far the largest spend of the model budget, and a deploy happens many times a day. Ask for it when the
-change could have moved an answer; a deploy that skipped it says so, in those words, so a run that
+change could have moved an answer or what recognition reads out of a turn; a deploy that skipped it says so, in those words, so a run that
 measured nothing cannot read as a pass.
 
 **What one run costs: about eighteen dollars**, against a budget that is finite. The set holds

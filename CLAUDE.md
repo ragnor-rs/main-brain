@@ -76,7 +76,7 @@ Five things are easy to get wrong and worth stating here:
   answer, counts the commitments recognition invented and the ones it missed. **It is the one tier that is asked for rather than automatic** —
   `--eval` on a deploy — because it is by far the larger spend — `eval/README.md`
   states what a run costs — against a budget that is finite and already once exhausted. Ask for it when a
-  change could have moved retrieval or answering, which is a judgement; everything else here is
+  change could have moved retrieval, answering or what recognition reads, which is a judgement; everything else here is
   not. The end-to-end suite spends as well, a model call per question it puts to the stack: the
   cases that drive the commanded shapes are what read the rendered message, and the ones asked
   about somebody run only where a subject to ask about is configured, which is most of what bounds

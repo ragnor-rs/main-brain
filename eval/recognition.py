@@ -11,15 +11,18 @@ it and waits on the derivation marks through it.
 derives the corpus for the cases is the sweep that recognises these, and reading the result back
 is one query.
 
-**Only survivors are read.** A finding merged into another names the one that survived and hands
-it its evidence, so counting both would count one obligation twice — and call the second copy
-invented wherever the survivor is the one carrying the listed turn.
+**Every finding is read, merged or not, and what is read is the turns under them.** Findings go
+on being merged after the pass has marked its records, and nothing the suite waits on says when
+that has finished. Which turns carry a commitment is the same before a merge and after it — a
+merge moves which finding a turn sits under, never whether it sits under one — so that is what
+this returns, and why it does not ask which finding survived.
 """
 
 import json
 
 import psycopg
 
+import corpus
 import harness
 
 
@@ -29,9 +32,25 @@ def expected() -> dict:
         return json.load(handle)
 
 
-def found(conversations: list[str]) -> list[tuple[str, list[str]]]:
+def silent(wanted: dict) -> list[str]:
     """
-    Every surviving commitment recognised in [conversations], as its claim and the turns behind it.
+    The turns of the scored conversations that state no commitment.
+
+    Derived from the corpus rather than listed beside the turns that do, so a turn added to a
+    scored conversation is counted on one side or the other without a second list to keep in step.
+    """
+    stated = set(wanted["commitments"])
+    return [
+        message["native_id"]
+        for message in corpus.load()["messages"]
+        if message["conversation"] in wanted["conversations"]
+        and message["native_id"] not in stated
+    ]
+
+
+def found(conversations: list[str]) -> list[tuple[str, str]]:
+    """
+    Every turn a recognised commitment rests on in [conversations], with that commitment's claim.
 
     Addressed by the conversation's native identifier alone: the fixture mints those and no two
     share one, so the source beside it would only be a second spelling to keep in step.
@@ -39,14 +58,12 @@ def found(conversations: list[str]) -> list[tuple[str, list[str]]]:
     with psycopg.connect(harness.store_dsn(), autocommit=True) as connection:
         rows = connection.execute(
             """
-            SELECT c.claim, array_agg(e.record_native_id ORDER BY e.source_time, e.record_native_id)
+            SELECT DISTINCT e.record_native_id, c.claim
               FROM commitment c
               JOIN commitment_evidence e ON e.commitment = c.id
-             WHERE c.superseded_by IS NULL
-               AND c.conversation_native_id = ANY(%s)
-             GROUP BY c.id, c.claim
-             ORDER BY min(e.source_time), c.id
+             WHERE c.conversation_native_id = ANY(%s)
+             ORDER BY e.record_native_id, c.claim
             """,
             (conversations,),
         ).fetchall()
-    return [(claim, list(turns)) for claim, turns in rows]
+    return [(turn, claim) for turn, claim in rows]

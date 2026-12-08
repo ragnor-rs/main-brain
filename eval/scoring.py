@@ -162,13 +162,13 @@ def answer_score(
 class Recognised:
     """What recognition made of the conversations scored on it, as two counts and their evidence."""
 
-    # The listed turns no recognised commitment rests on, and how many turns were listed.
+    # The turns that state a commitment and have none resting on them, and how many state one.
     missed: list[str]
     stated: int
-    # The recognised commitments resting on no listed turn, each as a line to print, and how many
-    # commitments were recognised at all.
+    # The turns that state none and have one resting on them, each as a line to print with the
+    # claims read out of it, and how many turns state none.
     invented: list[str]
-    recognised: int
+    silent: int
 
 
 _RECOGNISED: list[Recognised] = []
@@ -179,34 +179,41 @@ def record_recognition(recognised: Recognised) -> None:
     _RECOGNISED.append(recognised)
 
 
-def recognition_score(found: list[tuple[str, list[str]]], stated: list[str]) -> Recognised:
+def recognition_score(
+    found: list[tuple[str, str]], stated: list[str], silent: list[str]
+) -> Recognised:
     """
-    Which stated commitments were missed, and which recognised ones nothing stated.
+    Which stated commitments were missed, and where one was read out of a turn that states none.
 
-    [found] is every surviving commitment recognised in the scored conversations, as its claim and
-    the turns it rests on; [stated] is the turns the fixture says state one.
+    [found] is every turn a recognised commitment rests on in the scored conversations, with that
+    commitment's claim; [stated] is the turns the fixture says state one, and [silent] is every
+    other turn of those conversations.
 
     **Two counts over two different denominators, and never one figure.** A reading that reports
     nothing misses everything and invents nothing; one that reports every turn misses nothing and
-    invents most of what it reports. Any single number built from the two rewards one of those.
+    invents wherever it could. Any single number built from the two rewards one of those. Both
+    denominators are the fixture's own, so neither is empty whatever the pass did.
 
-    **Compared by the turn a commitment rests on, never by its wording.** The claim is restated by
-    a model and differs run to run, so matching on it would score the rewrite. What is stable is
-    which turn the finding was read out of, and that is also what a reader is taken to.
+    **Counted by the turn a commitment rests on, never by its wording and never by the finding.**
+    The claim is restated by a model and differs run to run, so matching on it would score the
+    rewrite. And the stack goes on merging findings after the pass has marked its records — an
+    obligation read out of two turns becomes one finding carrying both — so a count of findings
+    taken straight after a rebuild and one taken from the same snapshot an hour later would
+    differ over one derived layer. Which turns have a commitment resting on them does not move
+    when two findings merge: each turn keeps its place under the survivor.
 
-    **A commitment resting on several turns is sound where any of them is listed.** The stack
-    merges an obligation stated and then restated into one finding carrying both turns, and the
-    restating turn need not be one the fixture lists — the finding is still one somebody stated.
-    The converse is why a listed turn counts as found under any finding that rests on it, however
-    many there are: two obligations read out of one turn are two findings and neither is invented.
+    **A turn is where a commitment is read from, so a turn that states none and carries one is
+    the invention.** Recognition reads one turn at a time and reports only what that turn states
+    itself, so a finding resting on a turn was read out of that turn — whatever it was later
+    merged with. Two findings read out of one such turn are one turn counted, and both claims are
+    printed beside it.
     """
-    listed = set(stated)
-    rested_on = {turn for _, turns in found for turn in turns}
-    missed = [turn for turn in stated if turn not in rested_on]
-    invented = [
-        f"{', '.join(turns)}: {claim}" for claim, turns in found if not listed.intersection(turns)
-    ]
-    return Recognised(missed=missed, stated=len(stated), invented=invented, recognised=len(found))
+    claims: dict[str, list[str]] = {}
+    for turn, claim in found:
+        claims.setdefault(turn, []).append(claim)
+    missed = [turn for turn in stated if turn not in claims]
+    invented = [f"{turn}: {' / '.join(claims[turn])}" for turn in silent if turn in claims]
+    return Recognised(missed=missed, stated=len(stated), invented=invented, silent=len(silent))
 
 
 def _recognition_lines(out: list[str]) -> None:
@@ -219,7 +226,7 @@ def _recognition_lines(out: list[str]) -> None:
     figure that is supposed to catch it.
 
     Counts rather than fractions, each with what it was counted over, because the two denominators
-    are different things — turns that state a commitment, and commitments recognised — and a pair
+    are different things — turns that state a commitment, and turns that state none — and a pair
     of decimals side by side reads as if they were not.
     """
     if not _RECOGNISED:
@@ -227,17 +234,12 @@ def _recognition_lines(out: list[str]) -> None:
         return
     read = _RECOGNISED[-1]
     out.append("recognition: commitments, read from the derived layer, apart from the above")
-    out.append(f"  missed    {len(read.missed)} of {read.stated} stated")
-    if read.recognised:
-        out.append(f"  invented  {len(read.invented)} of {read.recognised} recognised")
-    else:
-        # Not nought of nought. A pass that recognised nothing has invented nothing, and saying so
-        # as a clean count would read as precision where there was only silence.
-        out.append("  invented  not graded: nothing was recognised, so there was nothing to invent")
+    out.append(f"  missed    {len(read.missed)} of {read.stated} turn(s) that state one")
+    out.append(f"  invented  {len(read.invented)} of {read.silent} turn(s) that state none")
     for turn in read.missed:
         out.append(f"  - missed: {turn}")
     for line in read.invented:
-        out.append(f"  - invented, resting on {line}")
+        out.append(f"  - invented, read out of {line}")
 
 
 def report(lines: list[str] | None = None) -> list[str]:
