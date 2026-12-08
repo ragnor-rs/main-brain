@@ -20,22 +20,22 @@ goes stale the moment work starts.
 | Board | [Main Brain](https://github.com/users/ragnor-rs/projects/2) — Kanban: `Todo → In Progress → Merged → Done` |
 | Labels | Component: `ingest`, `backend`, `bot`, `embeddings`, `postgres`, `infra`, `docs` — one per container, plus the two that are not containers. Process: `needs info`, `deferred`, `priority:top` |
 | Types | `Task`, `Bug`, `Feature` |
-| Workstream | A GitHub **milestone** mirroring the scope table in [`decisions.md`](decisions.md): `Workstream 0`, `Workstream I`, `Workstream II`, `Workstream III`. A workstream is not a label — **exactly one applies**, and the platform enforces the ceiling. **Every issue carries one**, work that serves the build included: a CI workflow, the module graph or this document carries the workstream whose process it serves — the one in flight for work on the current build, and a later one for that workstream's own machinery, as the remote deploy path is. The field answers two questions: which increment an issue belongs to, and — for a card that waits on a deploy — which deploy finishes it, since the sweep selects on it and a card without one is finished by no deploy at all. Because process work is counted beside increment work, the progress bar says how much of a workstream's own backlog is left rather than how close the increment is to being shown |
+| Version | A GitHub **milestone** titled by its number alone — `0.1`, `0.2`, `1.0`, `2.0`, `3.0` — so the title states the order with no second rule. A version is not a label — **exactly one applies**, and the platform enforces the ceiling. **Every issue carries one**, work that serves the build included: a CI workflow, the module graph or this document carries the version whose process it serves — the one in flight for work on the current build, and a later one for that version's own machinery, as the remote deploy path is. The field answers two questions: which increment an issue belongs to, and — for a card that waits on a deploy — which deploy finishes it, since the sweep selects on it and a card without one is finished by no deploy at all. Because process work is counted beside increment work, the progress bar says how much of a version's own backlog is left rather than how close the increment is to being shown |
 
 **`Done` means nothing further is required for the change to be doing its job.**
 
 **The test is what the change is for, not which files it touches.** A change that
-serves users is doing its job once it is running where its workstream runs, so its card
+serves users is doing its job once it is running where its version runs, so its card
 waits in `Merged` until a deploy to that environment. A change that serves the build —
 documentation, a CI workflow, the module graph, an architecture rule, a deploy
 script — is doing its job the moment it is on `main`, because that is where CI and the
 issue loop read it from. Its card belongs in `Done`, and the bookkeeping pass is what puts it
 there.
 
-**Which environment that is follows the workstream.** Workstream 0 runs on the dev
-stack and nowhere else — one personal archive on the developer's machine — so a
-stack-wide dev deploy is what puts a Workstream 0 change where it does its job, and
-its card is `Done` once that deploy succeeds. Every later workstream runs on the office
+**Which environment that is follows the version.** Versions 0.1 and 0.2 run on the
+dev stack — one personal archive on the developer's machine — so a stack-wide dev
+deploy is what puts a 0.1 or 0.2 change where it does its job, and its card is
+`Done` once that deploy succeeds. Every later version runs on the office
 machine, so its cards wait for production.
 
 File paths are a decent first approximation of that and a bad rule on their own. A
@@ -48,14 +48,14 @@ the answer is "nothing anyone could observe", the card is `Done` on merge. A mig
 service with behaviour, an image whose contents changed — all answer otherwise and wait.
 
 ⚠️ **A card that waits for production cannot leave `Merged` yet.** `scripts/deploy.sh`
-refuses `prod` and the remote path is workstream I, so a later workstream's card stays
+refuses `prod` and the remote path is version 1.0, so a later version's card stays
 where it is until that path exists. That is a queue rather than a stall: a sweep takes
-every card of its workstream at once, so the backlog drains in one deploy whenever that
-workstream runs.
+every card of its version at once, so the backlog drains in one deploy whenever that
+version runs.
 
 A stack-wide deploy syncs the tree and rebuilds everything, so everything merged since
 the last one goes live together. The move out of `Merged` is therefore a sweep rather
-than a per-card judgement, over the cards whose workstream that environment serves. A
+than a per-card judgement, over the cards whose version that environment serves. A
 per-service deploy sweeps nothing — rebuilding the bot says nothing about a merged
 change to the backend.
 
@@ -79,7 +79,7 @@ which seam it touches. An issue that says only "add search" is not ready.
 
 **The loop's roles are the shared toolkit's, and what they read about this project is
 `.claude/mjolnir.yaml`** — the board and its columns, the labels carrying type and priority, the
-milestone carrying the workstream, the readiness gate, what this project counts as done, the
+milestone carrying the version, the readiness gate, what this project counts as done, the
 caps, the issue templates and the guards, each stated there once and read rather than copied. A
 step restated here would be a second copy of it. The roles are invoked namespaced, the deploy
 among them.
@@ -134,7 +134,7 @@ demonstration-visible first. Finishing and reviewing fall back to the branch whe
 argument, and a session that opens on work somebody already started reads where it stands with
 `/mjolnir:load` rather than inferring it.
 
-**The order of work is kept in the milestones**, one per workstream and taken in sequence, with
+**The order of work is kept in the milestones**, one per version and taken in sequence, with
 the dependencies between issues as relations. `/mjolnir:close-out`, run after a batch lands,
 brings the backlog, those relations and the milestone back into agreement; the board is a view
 of the same issues.
@@ -151,7 +151,7 @@ The loop runs per checkout, so several working trees can run it at once: each cu
 branch from `origin/main` rather than holding `main`, and each names its own scratch
 files. What stays shared is shared deliberately. The board is one board, and neither sweep
 is confined to the cards of the checkout it runs from: a save takes the `Merged` cards its
-own diff finished, a deploy takes those of the workstream it deployed for, and both reach
+own diff finished, a deploy takes those of the version it deployed for, and both reach
 other people's work. Production is one machine, and a deploy asks for
 approval before it touches it. Local `main` is nobody's job: no step of the loop moves
 it, so a checkout that wants it current pulls it by hand.
@@ -198,7 +198,7 @@ configuration they read:
 - **A prerequisite is a `blocked_by` edge and never a text mention**, because the edge is what
   the readiness gate reads and prose is what it cannot.
 - **Which end state a change earns is decided where its diff and its intent are both in
-  view**, which is the finishing pass: if a deploy to the environment its workstream runs on
+  view**, which is the finishing pass: if a deploy to the environment its version runs on
   would change nothing anyone could observe, the card is `Done` on merge; otherwise it waits
   for that deploy. See "Work tracking" above.
 - **A test plan item has to be mechanically checkable**, and a box is ticked once its check has
@@ -216,7 +216,7 @@ configuration they read:
 `/mjolnir:deploy` runs it, against the targets `.claude/mjolnir.yaml` states. Two environments: **dev** on the developer's machine and **production** on the office
 machine. Only dev is implemented; `scripts/deploy.sh` refuses production by name rather
 than improvising an ssh sequence against a host that holds a live Telegram session. The
-remote path is workstream I, so this build runs on dev throughout, the demonstration
+remote path is version 1.0, so this build runs on dev throughout, the demonstration
 included.
 
 A dev deploy builds the fat jars, builds the images, brings the stack up and — when it is
@@ -235,15 +235,15 @@ shared board, so what it sweeps is bounded by the conditions the dev target hold
 section's clean-tree requirement among them, and the primary-checkout one above — rather than
 by how often it runs.
 
-A successful stack-wide deploy then sweeps the `Merged` cards of the workstream that
-environment serves — dev finishes Workstream 0, production finishes the rest — and
+A successful stack-wide deploy then sweeps the `Merged` cards of the version that
+environment serves — dev finishes versions 0.1 and 0.2, production finishes 1.0 and every version after it — and
 nothing else finishes a card that waits on a deploy. The sweep requires HEAD to have
 been `origin/main` with a clean tree, because neither environment ships a commit: dev
 builds the images from the working tree, and the remote path rsyncs it. From a feature
 branch, a dirty tree, or a `main` left behind by a merge nobody has pulled, what is live
 is not what is merged, and the board would be asserting something untrue. A
 single-service deploy sweeps nothing, and neither does a deploy that left a card's own
-workstream untouched.
+version untouched.
 
 #### Operating the dev stack
 
@@ -555,7 +555,7 @@ can — the containers are healthy, the backend answers, ingestion is still conn
 message to the bot gets a reply — but it runs neither suite, because both plant real
 messages into a real Telegram account and production ingests into the live corpus. So a
 production deploy that sets `Done` confirms the stack is alive, not that it is correct.
-A full dev deploy runs the end-to-end suite, so for Workstream 0 the deploy that finishes
+A full dev deploy runs the end-to-end suite, so for versions 0.1 and 0.2 the deploy that finishes
 a card usually exercises it too — but not always, and not by itself: the evaluation set is
 asked for rather than automatic, the Telegram cases skip when no account is configured, the
 cases that ask about a subject skip when none is configured, and

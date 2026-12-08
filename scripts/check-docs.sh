@@ -58,21 +58,23 @@ present() {
   else bad "$1 (missing in $2)"; fi
 }
 
-echo "1. Scope: the two scope tables agree, and each source has one workstream"
+echo "1. Scope: the two scope tables agree, and each source has one version"
 # The defect this group exists for is two documents disagreeing. A per-file grep cannot
 # see that by construction, so both checks below read every document at once.
 python3 - <<'PYEOF' || fail=1
 import re, sys, pathlib
 
 TABLES = {"README.md": None, "docs/decisions.md": None}
+# The versions the scope tables carry a row for. Version 0.2 adds no source, so it has none.
+ROWS = ("0.1", "1.0", "2.0", "3.0")
 bad = []
 
 
 def scope_table(path):
-    """{workstream: (sources, interface)} from the scope table, ignoring extra columns."""
+    """{version: (sources, interface)} from the scope table, ignoring extra columns."""
     rows = {}
     for line in pathlib.Path(path).read_text(encoding="utf-8").splitlines():
-        m = re.match(r"\|\s*\*\*(0|I{1,3})\*\*\s*\|(.+)\|\s*$", line.strip())
+        m = re.match(r"\|\s*\*\*(\d+\.\d+)\*\*\s*\|(.+)\|\s*$", line.strip())
         if m:
             cells = [c.strip() for c in m.group(2).split("|")]
             rows[m.group(1)] = (cells[0], cells[1]) if len(cells) >= 2 else None
@@ -91,18 +93,18 @@ def norm(cell):
 
 for f in TABLES:
     TABLES[f] = scope_table(f)
-    if set(TABLES[f]) != {"0", "I", "II", "III"}:
-        bad.append(f"{f}: scope table has rows {sorted(TABLES[f])}, expected 0/I/II/III")
+    if set(TABLES[f]) != set(ROWS):
+        bad.append(f"{f}: scope table has rows {sorted(TABLES[f])}, expected {'/'.join(ROWS)}")
 
 if not bad:
     a, b = TABLES["README.md"], TABLES["docs/decisions.md"]
-    for ws in ("0", "I", "II", "III"):
+    for ver in ROWS:
         for idx, what in ((0, "sources"), (1, "interface")):
-            left, right = norm(a[ws][idx]), norm(b[ws][idx])
+            left, right = norm(a[ver][idx]), norm(b[ver][idx])
             # Equality, not subset. Tolerating "one says more" is what let the update
             # track sit in one table's interface column and not the other's.
             if left != right:
-                bad.append(f"workstream {ws} {what}: only in README {sorted(left - right)}, "
+                bad.append(f"version {ver} {what}: only in README {sorted(left - right)}, "
                            f"only in decisions.md {sorted(right - left)}")
 
 print("  PASS  README.md and docs/decisions.md agree on every scope row" if not bad
@@ -113,21 +115,21 @@ sys.exit(1 if bad else 0)
 PYEOF
 python3 - <<'PYEOF' || fail=1
 import re, sys, pathlib
-# A source belongs to exactly one workstream, asserted across the whole corpus rather
+# A source belongs to exactly one version, asserted across the whole corpus rather
 # than per line — the realistic violation is one document moving a source and another
 # not. Attribution matters: a single line may assign several sources to several
-# workstreams ("... with workstream I; ClickUp and Excel with II"), so pairing every
-# source on a line with every workstream on it reports contradictions that are not there.
+# versions ("... with version 1.0; ClickUp and Excel with version 2.0"), so pairing every
+# source on a line with every version on it reports contradictions that are not there.
 # Telegram is excluded: the documents state it occupies three positions by design.
 # A source is matched by pattern rather than by its full name, because the documents name
 # it in full once and then shorten it: most of the claims that move a source read "Drive
-# arrives with workstream II", and a check keyed on "Google Drive" sees none of those. The
+# arrives with version 2.0", and a check keyed on "Google Drive" sees none of those. The
 # alternations below are the shortenings in live use, each verified to catch a break
 # written in it; a wording absent from them is a claim this check cannot see, which is the
 # standing weakness of keying on a vocabulary at all.
 #
 # Two known holes, both measured. "Drive" collides with the English imperative, so a
-# clause pairing "Drive CI to green" with one workstream would report a contradiction in
+# clause pairing "Drive CI to green" with one version would report a contradiction in
 # Google Drive — no such clause exists today, and case-sensitivity does not help, since
 # that wording is capitalised too. And a table row whose subject is not itself a source
 # name contributes nothing, so an assignment stated only inside such a row is unseen.
@@ -140,51 +142,53 @@ SOURCES = {"Google Drive": r"(?:Google )?Drive",
            "Call recordings": r"(?:call )?recordings|Plaud"}
 DOCS = ["README.md", "CLAUDE.md", "docs/decisions.md", "docs/requirements.md",
         "docs/architecture.md", "docs/process.md"]
-WS = r"workstream (0|I{1,3})\b"
+# The version a clause names, by its number. The number carries a dot, which is why the
+# clause split below breaks on a full stop only where no digit follows it.
+VERSION = r"\bversion (\d+\.\d+)\b"
 claims, bad = {s: {} for s in SOURCES}, []
 
 
 def attribute(line):
-    """(source, workstream) pairs this line actually asserts."""
+    """(source, version) pairs this line actually asserts."""
     row = re.match(r"\|\s*\*\*([^*|]+)\*\*\s*\|(.*)", line)
     if row:
         # A decision-table row: the first cell is the subject of everything after it.
         subject, rest = row.group(1).strip(), row.group(2)
         for src, pat in SOURCES.items():
             if re.fullmatch(pat, subject, re.I):
-                return [(src, w.upper()) for w in re.findall(WS, rest, re.I)]
+                return [(src, v) for v in re.findall(VERSION, rest, re.I)]
         return []
-    # Prose: a clause assigns at most one workstream, so attribute within the clause.
+    # Prose: a clause assigns at most one version, so attribute within the clause.
     pairs = []
-    for clause in re.split(r"[;.]", line):
-        found = re.findall(WS, clause, re.I)
+    for clause in re.split(r";|\.(?!\d)", line):
+        found = re.findall(VERSION, clause, re.I)
         if len(found) != 1:
             continue
         for src, pat in SOURCES.items():
             if re.search(rf"\b{pat}\b", clause, re.I):
-                pairs.append((src, found[0].upper()))
+                pairs.append((src, found[0]))
     return pairs
 
 
 for f in DOCS:
     for n, line in enumerate(pathlib.Path(f).read_text(encoding="utf-8").splitlines(), 1):
-        for src, ws in attribute(line):
-            claims[src].setdefault(ws, []).append(f"{f}:{n}")
+        for src, ver in attribute(line):
+            claims[src].setdefault(ver, []).append(f"{f}:{n}")
 for src, seen in claims.items():
     if len(seen) > 1:
         where = "; ".join(f"{w} at {v[0]}" for w, v in sorted(seen.items()))
         bad.append(f"{src} claimed for {sorted(seen)} — {where}")
-print("  PASS  each source is claimed for exactly one workstream, corpus-wide" if not bad
-      else "  FAIL  a source is claimed for more than one workstream")
+print("  PASS  each source is claimed for exactly one version, corpus-wide" if not bad
+      else "  FAIL  a source is claimed for more than one version")
 for b in bad[:4]:
     print("        " + b)
 sys.exit(1 if bad else 0)
 PYEOF
 absent "WhatsApp is not undecided or unresolved" 'WhatsApp is (undecided|unresolved)'
-absent "nothing is deferred without a workstream" \
-       'deferred within this workstream|designed for, no adapter built'
-absent "no document still calls a later workstream the current build" \
-       'Workstream I is the current build'
+absent "nothing is deferred without a version" \
+       'deferred within this version|designed for, no adapter built'
+absent "no document still calls a later version the current build" \
+       'Version 1.0 is the current build'
 # `Done` is decided by what a change is for, never by whether it ships code — the scaffold
 # ships Gradle modules, images and a Compose file and was finished on merge. The absolute
 # form has been written twice now and is the easier sentence to reach for, so it is
@@ -228,19 +232,19 @@ for b in bad:
 sys.exit(1 if bad else 0)
 PYEOF
 
-# Which deploy finishes a card follows the card's workstream — dev for Workstream 0, which
-# runs on the developer's machine and nowhere else, production for the later ones — and the
+# Which deploy finishes a card follows the card's version — dev for versions 0.1 and 0.2,
+# which run on the developer's machine, production for 1.0 and every later one — and the
 # sweep selects on the milestone, so an issue without one is finished by neither target.
 #
 # Two assertions, and both are the quoting kind. That is a deliberate retreat rather than a
 # default: polarity is what distinguishes the rule from its opposite, and two attempts to
 # derive it both failed. A proximity pattern went red on `A dev deploy, never a production
-# deploy, is what finishes a Workstream 0 card` and green on `Only production can finish a
+# deploy, is what finishes a version 0.1 card` and green on `Only production can finish a
 # card, so a dev deploy sweeps nothing` — wrong in both directions at once. Token
-# co-occurrence inside a sentence failed differently and worse: `dev`, `Workstream 0` and
+# co-occurrence inside a sentence failed differently and worse: `dev`, `version 0.1` and
 # `finish` co-occur in three unrelated places in `docs/process.md`, so deleting both real
 # statements of the rule still passed, while rewording them to `Each issue must carry exactly
-# one workstream` — which states the rule more strongly — failed. Co-occurrence also assumed a
+# one version` — which states the rule more strongly — failed. Co-occurrence also assumed a
 # sentence splitter this file does not have: splitting flattened text on ". " leaves segments
 # that run across headings and bullets, because a bold-terminated sentence ends `.**`.
 #
@@ -272,17 +276,17 @@ SCANNED = (["README.md", "CLAUDE.md"] + sorted(glob.glob("docs/*.md"))
 # Quoting, and labelled as such: the sentence that carries the claim, matched over flattened
 # text so the hard wrapping does not decide the outcome. A reword means updating the pattern.
 STATES = [
-    ("docs/process.md", "a stack-wide dev deploy is what finishes a Workstream 0 card",
-     r'stack-wide dev deploy is what puts a Workstream 0 change where it does its job'),
-    ("docs/process.md", "a sweep takes the cards of the workstream its environment serves",
-     r'sweeps the `Merged` cards of the workstream that environment serves'),
-    ("docs/process.md", "every issue carries a workstream",
+    ("docs/process.md", "a stack-wide dev deploy is what finishes a 0.1 or 0.2 card",
+     r'stack-wide dev deploy is what puts a 0\.1 or 0\.2 change where it does its job'),
+    ("docs/process.md", "a sweep takes the cards of the version its environment serves",
+     r'sweeps the `Merged` cards of the version that environment serves'),
+    ("docs/process.md", "every issue carries a version",
      r'\*\*Every issue carries one\*\*'),
-    ("scripts/deploy.sh", "which target finishes which workstream",
-     r'dev # finishes Workstream 0, which runs on this machine and nowhere else'),
+    ("scripts/deploy.sh", "which target finishes which version",
+     r'dev # finishes versions 0\.1 and 0\.2, which run on this machine'),
     # No `#` in this one: it is inside the closing `say`, not the header comment block.
-    ("scripts/deploy.sh", "a stack-wide dev deploy finishes the Workstream 0 cards",
-     r'stack-wide dev deploy from a clean origin/main is what finishes its Merged cards'),
+    ("scripts/deploy.sh", "a stack-wide dev deploy finishes the 0.1 and 0.2 cards",
+     r'stack-wide dev deploy from a clean origin/main is what finishes their Merged cards'),
 ]
 
 # Re-paste guard: phrases that were live in a scanned file. Not a reword guard, by design.
@@ -490,7 +494,7 @@ present "recency reads source time" docs/requirements.md \
         'too old read the \*source'
 
 echo "6. Scope, horizon, layering and provenance properties"
-# 13a. The demo corpus is the workstream's sources and no more, and every document
+# 13a. The demo corpus is the version's sources and no more, and every document
 # that names it agrees. Anchored on the property — the corpus must match the scope
 # table, not on any particular sentence — so it goes red when a source moves.
 python3 - <<'PY' || fail=1
@@ -500,9 +504,9 @@ for f in ["README.md", "CLAUDE.md", "docs/requirements.md"]:
     text = re.sub(r"\s+", " ", open(f, encoding="utf-8").read())
     if not re.search(r"own \**Telegram archive", text):
         bad.append(f"{f}: does not name the demo corpus")
-    # A source the current workstream does not ingest must not be named as demo data.
+    # A source the current version does not ingest must not be named as demo data.
     if re.search(r"own \**Telegram archive\** and \**Google\s*Drive", text):
-        bad.append(f"{f}: names a demo source outside the current workstream")
+        bad.append(f"{f}: names a demo source outside the current version")
 print("  PASS  every document names the same demo corpus" if not bad
       else "  FAIL  demo sources disagree between documents")
 for b in bad: print("        " + b)

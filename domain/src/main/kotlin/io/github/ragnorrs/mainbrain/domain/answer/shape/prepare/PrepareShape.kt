@@ -22,7 +22,7 @@ import java.time.ZoneId
  * A script and the questions to ask, before a call with somebody.
  *
  * **The preparation half only, and the other half is a scope line.** The debrief reads the recording
- * of the call, recordings arrive through a later workstream, and a shape that answered half the
+ * of the call, recordings arrive through a later version, and a shape that answered half the
  * request from the corpus and half from a source that does not exist would be two shapes wearing one
  * name. When recordings land, the debrief is a shape of its own registering beside this one.
  *

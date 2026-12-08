@@ -8,7 +8,7 @@ An internal AI assistant over a company's working history. Read
 [`README.md`](README.md), then [`docs/requirements.md`](docs/requirements.md) and
 [`docs/architecture.md`](docs/architecture.md).
 
-The current build is workstream 0: Telegram in, the bot out.
+The current build is version 0.1: Telegram in, the bot out.
 
 ## Building
 
@@ -95,14 +95,14 @@ writes in.
    ingested. One personal source carries the record shape this build is about,
    conversations. This is the plan for this build, not a blocker to work around.
 2. **The source in scope is Telegram, and the interface is the bot.** That is
-   workstream 0, and it is the whole of the current build — one source, one
+   version 0.1, and it is the whole of the current build — one source, one
    interface, every stage between them. Telegram carries the great majority of the value.
-   LinkedIn, Email and call recordings via Plaud arrive with workstream I; Google Drive, Excel
-   and ClickUp with II; WhatsApp with III. HubSpot is I's interface and the MCP server
-   is II's; neither is a source. Every source enters through an adapter and nothing
+   LinkedIn, Email and call recordings via Plaud arrive with version 1.0; Google Drive, Excel
+   and ClickUp with 2.0; WhatsApp with 3.0. HubSpot is 1.0's interface and the MCP server
+   is 2.0's; neither is a source. Every source enters through an adapter and nothing
    is imported by hand, with one named exception: LinkedIn is read from a periodic
    manual export, because automating against an account that size risks a ban worth
-   more than the freshness. Later workstreams are deferred entire: keep them cheap to
+   more than the freshness. Later versions are deferred entire: keep them cheap to
    add, do not build for them.
 3. **Documents are English and carry no corpus text.** No fragment of the material the
    system reads appears in `docs/`, code comments or commit messages — not as an

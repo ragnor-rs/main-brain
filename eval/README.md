@@ -99,7 +99,7 @@ Named rather than left implicit, because a smaller denominator reported as succe
 an admitted gap:
 
 - **`offer`** — offer and price reads the knowledge base, the knowledge base is corporate Drive,
-  and Drive arrives with a later workstream. There is no shape to score.
+  and Drive arrives with a later version. There is no shape to score.
 - **`research`'s retrieved set** — it answers from material the corpus never held, so a fixed
   corpus cannot pin what it retrieves. The case asserts that it answers and that nothing it
   claims is ungrounded.

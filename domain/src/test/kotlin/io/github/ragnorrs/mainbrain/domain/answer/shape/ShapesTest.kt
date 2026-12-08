@@ -42,7 +42,7 @@ import kotlin.test.assertTrue
  *
  * **What this asserts is the registration seam, which is the issue's whole point.** Every shape this
  * build answers is reachable by its own command, the fallback catches everything else, and `offer` is
- * absent — a scope line rather than an oversight, and the one a later workstream will notice if it
+ * absent — a scope line rather than an oversight, and the one a later version will notice if it
  * were quietly filled in.
  */
 class ShapesTest {
@@ -200,7 +200,7 @@ class ShapesTest {
     @Test
     fun `offer is not built here`(): Unit = runBlocking {
         // It reads the knowledge base, the knowledge base is Drive, and Drive arrives with a later
-        // workstream. Binding it to something would answer a priced request from message history.
+        // version. Binding it to something would answer a priced request from message history.
         val registry = registry()
 
         assertEquals(

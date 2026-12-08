@@ -27,7 +27,7 @@ import kotlin.test.assertTrue
  * Call preparation: the account of where things stand, and what to ask.
  *
  * **The preparation half only.** The debrief reads a recording, recordings arrive with a later
- * workstream, and the test that matters most here is the negative one — that nothing in this shape
+ * version, and the test that matters most here is the negative one — that nothing in this shape
  * reaches for audio or pretends to summarise a call that has happened.
  */
 class PrepareShapeTest {

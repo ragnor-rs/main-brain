@@ -23,7 +23,7 @@ data class ExternalId(val source: Source, val nativeId: String) {
 /**
  * The sources this build reads.
  *
- * One value, because one source is in scope. Later workstreams add a constant each and
+ * One value, because one source is in scope. Later versions add a constant each and
  * nothing else — the point of listing them rather than carrying a string is that a
  * misspelling cannot silently fork the corpus into two sources that look like one.
  */

@@ -26,8 +26,8 @@
 # the shape that reads the open web accepts no subject, so no setting gates it and it runs on
 # every deploy that has an account, at the highest effort this build asks for.
 # Nothing here touches the board, but a successful stack-wide deploy does finish cards: dev
-# finishes Workstream 0, which runs on this machine and nowhere else, and production finishes
-# the later workstreams, which run on the office machine. The sweep is the toolkit's deploy
+# finishes versions 0.1 and 0.2, which run on this machine, and production finishes 1.0 and
+# every later version, which run on the office machine. The sweep is the toolkit's deploy
 # role's advance, configured in .claude/mjolnir.yaml, and so are the conditions that make it
 # honest.
 
@@ -488,8 +488,8 @@ if [[ ${#SERVICES[@]} -gt 0 ]]; then
   say "Dev deploy complete. Selective, so it finishes no card: a sweep needs a stack-wide
     deploy, since rebuilding one service says nothing about a merged change to another."
 else
-  say "Dev deploy complete. Workstream 0 runs here and nowhere else, so a stack-wide dev
-    deploy from a clean origin/main is what finishes its Merged cards; later workstreams
+  say "Dev deploy complete. Versions 0.1 and 0.2 run here, so a stack-wide dev deploy from
+    a clean origin/main is what finishes their Merged cards; 1.0 and every later version
     run on the office machine and wait for production."
 fi
 say "This script does not touch the board. The toolkit's deploy role sweeps it, and holds

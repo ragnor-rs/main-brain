@@ -40,8 +40,8 @@ A local-first assistant over the company's own data, addressed through a Telegra
    corpus. Ingestion is continuous: a backfill, then incremental passes
    about once a day. Telegram carries the great majority of the value, which is why
    one source is enough to prove the whole path. LinkedIn, Email and call recordings
-   arrive with workstream I; Google Drive, Excel and ClickUp with II; WhatsApp with
-   III — see the scope table in [`decisions.md`](decisions.md). What each of those
+   arrive with version 1.0; Google Drive, Excel and ClickUp with 2.0; WhatsApp with
+   3.0 — see the scope table in [`decisions.md`](decisions.md). What each of those
    defers is set out in "What each request needs that does not exist yet" below.
    They are trades made deliberately, not by omission.
 2. **Store — a corpus, then what is made of it.** Capture and recognition are
@@ -64,14 +64,14 @@ A local-first assistant over the company's own data, addressed through a Telegra
    from the Telegram source in item 1: one reads history as a user, the other
    converses as a bot. A web interface is refused: the reading happens in Telegram. It
    is the only interface
-   this build delivers; HubSpot is workstream I's and the MCP server workstream II's —
+   this build delivers; HubSpot is version 1.0's and the MCP server version 2.0's —
    see item 5.
 5. **The later interfaces — HubSpot, then an MCP server.** Contacts are the spine of
    the model, and HubSpot's contact records are what everything else there hangs off;
    it is where the team needs somewhere to work. Unlike the server below it carries data
    both ways: entities the assistant reconciles appear in it, and the deal state, owner
    and agreed rates the team maintains there come back. The local store holds
-   authority. This is workstream I.
+   authority. This is version 1.0.
 
    The MCP server opens all three access paths of item 3 to a model client — the
    corpus, the entities recognised from it, and the index — so the same material is
@@ -79,7 +79,7 @@ A local-first assistant over the company's own data, addressed through a Telegra
    only from the bot's chat. What it adds is not a path the bot lacks — the bot reads all three —
    but a surface that suits a different answer: a question scoped to nobody in
    particular returns a table to filter and re-ask against, which a chat renders
-   badly. It reads and never writes, and it is workstream II's — arriving with the
+   badly. It reads and never writes, and it is version 2.0's — arriving with the
    documents those aggregate questions read rather than ahead of them.
 
 One position stands against the design and is worth stating: no heavy bespoke
@@ -103,7 +103,7 @@ Four properties hold across all five:
 - **Every answer is a draft for a person, never an action taken.** Nothing is sent,
   filed or committed on the assistant's own authority. A person approves anything
   client-facing before it goes out. Sending is
-  workstream III, so the boundary is a scope line as well as a safety rule.
+  version 3.0, so the boundary is a scope line as well as a safety rule.
 - **Several answers are explicitly multi-variant** — two or three drafts, two or
   three packages. The chat surface has to render alternatives as alternatives, not
   concatenate them into one wall of text.
@@ -118,7 +118,7 @@ Four properties hold across all five:
 
 | # | Request | Reads | Returns |
 |---|---|---|---|
-| **1** | **Draft a message ready to send** — reply to a client, partner or lead, in Telegram or email | The thread being answered, the full history with that contact, how comparable replies were written before | Two or three complete drafts, ready to send as-is. The person sends them — outbound is workstream III |
+| **1** | **Draft a message ready to send** — reply to a client, partner or lead, in Telegram or email | The thread being answered, the full history with that contact, how comparable replies were written before | Two or three complete drafts, ready to send as-is. The person sends them — outbound is version 3.0 |
 | **2** | **Offer and price for a specific lead** | What was offered to comparable accounts and at what price; the service catalogue; the lead's context | A recommendation plus two or three priced packages |
 | **3** | **Where we left off and what's next** — a client, a project, or the inbox | Recent exchanges, commitments outstanding in both directions, upcoming events | Status, what is owed, and next actions in priority order |
 | **4** | **Research with sources** — companies, leads, banks, providers, events in named markets | The open web, plus the network for who is already known | A list where every claim carries its source |
@@ -141,21 +141,21 @@ build answers and what it does not:
   this build.
 - **#5 ships as preparation only.** The preparation half reads contact history and
   open commitments, which this build has. The debrief half reads the recording of the
-  call, and recordings arrive with workstream I, so it is answered there.
+  call, and recordings arrive with version 1.0, so it is answered there.
 - **#2 needs commercial memory** — past offers, rates, packages. Little of that lives
   in message history; most is in documents: the knowledge base on corporate Drive,
   where rates and invoices sit. Drive arrives with
-  workstream II, so #2 is answered there — the increment by which the agreed rates the
+  version 2.0, so #2 is answered there — the increment by which the agreed rates the
   team maintains in the CRM have come back as well, so the shape arrives whole rather
   than half-supported. It is the only shape that depends on document text being
   extracted rather than captured as metadata, and the only one of the five this build
   cannot attempt.
 - **#1 reaches one channel, not two.** It is stated for Telegram *or* email, and email
-  arrives with workstream I, so there is no thread to answer and no prior
+  arrives with version 1.0, so there is no thread to answer and no prior
   correspondence to learn register from on that side. The Telegram half is unaffected.
 - **#3's inbox triage reads the message history, not an inbox.** The daily
   prioritised list and the status of a client or project are answerable from
-  conversations; mail triage follows email into workstream I.
+  conversations; mail triage follows email into version 1.0.
 
 **#3 is the daily driver and the one the entity model most directly serves.** It is
 also the only one of the five that is pure corpus retrieval end to end.
@@ -166,8 +166,8 @@ also the only one of the five that is pure corpus retrieval end to end.
 answerable from conversation history and the open web, so all of them belong to this
 build. #4 waits on nothing at all — the web search it needs is a tool declared on the
 model call, not an egress change. #5's debrief follows the recordings, which arrive in
-workstream I; #2 follows the knowledge base and the document extraction it needs, which
-is workstream II, and so is the last of the five to be answerable.
+version 1.0; #2 follows the knowledge base and the document extraction it needs, which
+is version 2.0, and so is the last of the five to be answerable.
 
 ## Data model
 
@@ -190,7 +190,7 @@ they fail in different ways:
 | **Client** | a conversation's own name, where the conversation is one people share — the topic taxonomy where a source carries one, one topic per major client | always; the label is read, not inferred. The model pass that narrows what it admits is **not in this build** | #2, #3, #4 |
 | **Commitment** | nothing — read out of text | inside the recency horizon | #3's central output, #5 preparation |
 | **Event** | weak — a date and its participants | inside the recency horizon | #3, #5 preparation |
-| **Deal** | commercial memory is documents, and deal state belongs to HubSpot | **not in this build** | #2 is answered from the knowledge base, in workstream II |
+| **Deal** | commercial memory is documents, and deal state belongs to HubSpot | **not in this build** | #2 is answered from the knowledge base, in version 2.0 |
 
 The knowledge base is not an entity. It is document records from Drive, and it is
 listed above only because it is asked for alongside the others.
@@ -349,7 +349,7 @@ daily plans and statuses. That taxonomy is the closest thing to a
 statement of the company's real data model and is the starting point.
 
 The knowledge base is corporate Google Drive, to be consolidated from
-several mailboxes and drives. **Drive arrives with workstream II**, so the knowledge
+several mailboxes and drives. **Drive arrives with version 2.0**, so the knowledge
 base and request shape #2 are answered there rather than in this build.
 
 Two things bound it when it does arrive. Drive is the only document path: attachments
@@ -364,7 +364,7 @@ shape #2 reads documents at all. #4 reads the open web, #5's debrief reads audio
 
 | Constraint | Detail |
 |---|---|
-| **Runs on hardware the company controls** | A dedicated machine on the company's own premises rather than a rented server. The constraint binds wherever company material is held, so it binds the deployment rather than this build: workstream 0 runs on the developer's own machine, which the topology in [`architecture.md`](architecture.md) records, against the separate corpus "Demo data" below describes. Telegram is assumed to treat a user session logging in from a datacentre IP as suspicious. The Bot API carries no such assumption |
+| **Runs on hardware the company controls** | A dedicated machine on the company's own premises rather than a rented server. The constraint binds wherever company material is held, so it binds the deployment rather than this build: version 0.1 runs on the developer's own machine, which the topology in [`architecture.md`](architecture.md) records, against the separate corpus "Demo data" below describes. Telegram is assumed to treat a user session logging in from a datacentre IP as suspicious. The Bot API carries no such assumption |
 | **Data does not leave** | Nothing that holds company data runs off company hardware. A web interface is refused because the reading happens in Telegram, and a rented server because a datacentre IP is assumed to look suspicious — this constraint is why neither is revisited |
 | **Survives power loss** | The premises lose power and connectivity; the machine must restore itself unattended |
 | **Multilingual** | Georgian, Russian and English. What binds is retrieval, and that follows from the corpus, which is observable rather than agreed: Georgian and Russian material, against a knowledge base that is partly English when it arrives |
@@ -398,8 +398,8 @@ repository carries no handles.
 
 ## Not in this build
 
-**Deferred.** Workstream I — LinkedIn, email and call recordings via
-Plaud, and the HubSpot interface. Workstream II — Google Drive, Excel and ClickUp, and
-the MCP server. Workstream III — WhatsApp, outbound messaging, and the update track of
+**Deferred.** Version 1.0 — LinkedIn, email and call recordings via
+Plaud, and the HubSpot interface. Version 2.0 — Google Drive, Excel and ClickUp, and
+the MCP server. Version 3.0 — WhatsApp, outbound messaging, and the update track of
 website, SMM and agents. The record kinds and the entity model stay source-agnostic so
 each remains cheap to add, but nothing is built for them now.

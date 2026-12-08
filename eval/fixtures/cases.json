@@ -2,7 +2,7 @@
   "about": [
     "The cases, at least one per shipped request shape. The set grows as a shape lands rather than",
     "waiting for all of them: `offer` is absent because offer and price reads the knowledge base, the",
-    "knowledge base is corporate Drive, and Drive arrives with a later workstream.",
+    "knowledge base is corporate Drive, and Drive arrives with a later version.",
     "",
     "Three things are scored, and they are kept apart on purpose. `retrieval` is whether the right",
     "material came back, which is a set comparison and deterministic. `citations` is whether every",

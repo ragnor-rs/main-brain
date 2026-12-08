@@ -120,7 +120,7 @@ class LayeringTest {
      * **What it does not cover.** The decision is "no automation against that account", and a
      * driver is only the most obvious way to write one — an HTML parser over an authenticated
      * fetch is another, and forbidding those outright would also forbid parsing an HTML mail
-     * body, which is a legitimate need in a later workstream. So this list is browser drivers,
+     * body, which is a legitimate need in a later version. So this list is browser drivers,
      * and the wider decision stays a thing a reviewer reads for; `process.md` says so.
      *
      * HtmlUnit appears here only under its pre-3.x package. Its current one, `org.htmlunit.`,

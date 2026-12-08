@@ -15,12 +15,10 @@
 # ⛔ The board it reads is an argument and not a default. Which board this project plans on is a
 # fact its configuration states, and a copy here would be a second statement free to disagree.
 #
-# The order: demonstration-visible items first, then the workstreams in their own order, then the
+# The order: demonstration-visible items first, then the versions in their own order, then the
 # lowest number — the tie-break being filing order, which is as close to a rank as this board
-# keeps. ⚠️ The workstreams are ordered by sorting their own names, which is a property of the
-# names this project uses rather than of roman numerals: `Workstream 0` through `Workstream III`
-# sort into exactly their own sequence, so no list of them is written here. ⛔ The first name that
-# would break it is one ending `IX`, which sorts before one ending `V`.
+# keeps. The versions are ordered by their numbers, compared part by part, so `0.1` comes before
+# `0.2` and `0.2` before `1.0`, and no list of them is written here.
 #
 # Prints nothing when nothing is on offer, which is a board with nothing to start rather than an
 # error. A reader that cannot tell those apart is the failure this exits zero to avoid arguing

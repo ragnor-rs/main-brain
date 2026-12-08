@@ -34,11 +34,11 @@ import java.time.ZoneId
  * prose in the wrong channel, which nothing downstream can see.
  *
  * **Telegram only, and that is a scope line rather than a limitation of the shape.** The request is
- * stated for that channel or email, and email arrives with a later workstream, so there is no
+ * stated for that channel or email, and email arrives with a later version, so there is no
  * second thread to answer and no prior correspondence on that side to learn a register from.
  *
  * **Nothing is sent.** The drafts are for a person to send, which is the standing rule for every
- * answer here and also a scope line: outbound messaging is a later workstream entirely.
+ * answer here and also a scope line: outbound messaging is a later version entirely.
  */
 class DraftShape(
     model: ModelProvider,
