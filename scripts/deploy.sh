@@ -17,8 +17,8 @@
 # assert against the whole stack.
 #
 # `--eval` additionally runs the evaluation set, which is by far the larger part of a deploy's
-# model spend — about $3.65 a run, nearly all of it the one shape that reads the
-# open web. It is opt-in rather than default because a deploy happens many times a day and
+# model spend, nearly all of it the cases of the one shape that reads the open web; what a run
+# costs is stated in eval/README.md. It is opt-in rather than default because a deploy happens many times a day and
 # the budget is finite; ask for it when the change could move retrieval or answering. The
 # end-to-end suite spends too, a call for each question it puts to the stack: the cases that
 # ask about a subject are what read the rendered message, and they run only where one is
@@ -480,7 +480,7 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
   else
     say "Evaluation set skipped: it was not asked for. Nothing scored retrieval, grounding or
     the answers in this run, so this deploy says nothing about whether they got worse. Pass
-    --eval when the change could have moved them; it spends about four dollars."
+    --eval when the change could have moved them; eval/README.md states what a run spends."
   fi
 fi
 

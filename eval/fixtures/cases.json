@@ -1,8 +1,12 @@
 {
   "about": [
-    "The cases, at least one per shipped request shape. The set grows as a shape lands rather than",
-    "waiting for all of them: `offer` is absent because offer and price reads the knowledge base, the",
+    "The cases, at least five per shipped request shape, so that a regression in one shape cannot",
+    "pass because a single question guards it. The set grows as a shape lands rather than waiting",
+    "for all of them: `offer` is absent because offer and price reads the knowledge base, the",
     "knowledge base is corporate Drive, and Drive arrives with a later version.",
+    "",
+    "Every case's `note` says what failure it guards against, so a red names the defect it found",
+    "rather than only the case that caught it.",
     "",
     "Three things are scored, and they are kept apart on purpose. `retrieval` is whether the right",
     "material came back, which is a set comparison and deterministic. `citations` is whether every",
@@ -25,20 +29,26 @@
     "here comes down to.",
     "",
     "**A case that asks a question its subject's material does not support** is the only thing that",
-    "can price what refusing an answer with no assertions in it costs. A shape whose answer is its",
+    "can price what refusing an answer with no assertions in it costs, and there is one per kind of",
+    "absence: a topic the subject's thread never touches, and a figure that exists in the corpus but",
+    "under another subject. A shape whose answer is its",
     "cited findings rejects a reply that asserts nothing, and an honest reply about a subject with",
     "little to say reaches an interface the same way a rejected one does — so whether the rule bites",
     "on good answers is a judgement, and this is where it is read rather than argued.",
     "",
-    "**Three cases are about what a name resolves to rather than about what was answered.** A body",
-    "of work kept as a thread per strand of it is several clients and no entity joins them, so the",
+    "**Several cases are about what a name resolves to rather than about what was answered.** A body",
+    "of work kept as a thread per strand of it is several clients and no entity joins them, so",
     "three of them are one piece of work, one thread of one, and a word two different pieces of work",
     "both use. What they assert is the scope: every strand read for the first, the same answer as",
-    "ever for the second, and a question put back to the reader for the third.",
+    "ever for the second, and a question put back to the reader for the third. A contact who writes",
+    "in one strand reads that strand and not the body of work, and a name the shape cannot take",
+    "steps inside to the contacts who wrote there.",
     "",
-    "`shape` is null for a case whose request settles before any shape runs. It is not an opt-out:",
-    "`test_routing` asserts the converse, that nothing answered, which is the whole of what such a",
-    "case is for.",
+    "`shape` is null for a case whose request settles before any shape runs: a name that matches",
+    "nothing, one that only resembles something, several contacts behind one name, no name where",
+    "the shape needs one. It is not an opt-out: `test_routing` asserts the converse, that nothing",
+    "answered, which is the whole of what such a case is for — the stack asking or saying it cannot",
+    "find the subject rather than guessing one and answering about it.",
     "",
     "`scores_retrieval: false`, `scores_citations: false` and `scores_answer: false` say a case's",
     "retrieved set, its grounding, or its prose, is not graded, and a case that sets one says why",
@@ -74,7 +84,7 @@
     },
     {
       "id": "status-unsupported",
-      "note": "A status question about something this subject's material says nothing about: certification belongs to another body of work entirely, and the thread this is scoped to is about rates and waybills. **It is the only case that prices the refusal of an answer that asserts nothing.** The answer this requires is a text outcome, which means the model wrote the absence as a claim line citing what it read, as the format asks: the material holds nothing on certification. A status outcome is a red, and the finding it reports is against the rule rather than against retrieval — the refusal cost an honest answer. Which is not readable from here: several unrelated things settle a request with no prose and the trace carries no fault, so the backend's fault line is what says it was this one. Nothing is required of the prose beyond what it must not contain, because status retrieval does not read the question and the shape is told to say an unsupported part is unsupported rather than filling it in — so requiring it to also report the rate would assert a judgement about emphasis. The exclusions are the half that can fail: the other subject's certification figures must not appear.",
+      "note": "A status question about something this subject's material says nothing about: certification belongs to another body of work entirely, and the thread this is scoped to is about rates and waybills. **It prices the refusal of an answer that asserts nothing** for a topic the thread never touches; `status-unsupported-figure` prices it for a figure held under another subject. The answer this requires is a text outcome, which means the model wrote the absence as a claim line citing what it read, as the format asks: the material holds nothing on certification. A status outcome is a red, and the finding it reports is against the rule rather than against retrieval — the refusal cost an honest answer. Which is not readable from here: several unrelated things settle a request with no prose and the trace carries no fault, so the backend's fault line is what says it was this one. Nothing is required of the prose beyond what it must not contain, because status retrieval does not read the question and the shape is told to say an unsupported part is unsupported rather than filling it in — so requiring it to also report the rate would assert a judgement about emphasis. The exclusions are the half that can fail: the other subject's certification figures must not appear.",
       "shape": "status",
       "command": "status",
       "subject_name": "Kestrel Logistics",
@@ -142,8 +152,68 @@
       }
     },
     {
+      "id": "status-contact-one-strand",
+      "note": "Guards against a contact being read as the body of work they belong to. The engineer writes in one strand of a body of work kept as two threads, and a status about a contact reads the threads that contact wrote in — so the other strand, and its batch, must stay out. Widening a contact to everything filed under the same client name would pass every other case here, because that is exactly what the body-of-work case asks for when the name is the client's.",
+      "shape": "status",
+      "command": "status",
+      "subject_name": "Инженер по качеству",
+      "text": "Что по сертификату и какие следующие шаги?",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2003:34#0",
+          "MESSAGE/TELEGRAM/-1001:2003:35#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2005:53#0",
+          "MESSAGE/TELEGRAM/-1001:2004:43#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["7734"],
+        "must_not_mention": ["6180", "5520", "Harbor Grain"]
+      }
+    },
+    {
+      "id": "status-unsupported-figure",
+      "note": "Guards against filling an unsupported question with a figure from another subject. The logistics thread holds tariffs and a schedule and no wheat price; a wheat price exists in the corpus, under another client entirely. Status scopes its read to the subject, so that price cannot legitimately reach the prompt, and its appearing in the prose means the scope leaked or the model reached past what it was given. Like `status-unsupported`, nothing is required of the prose: the shape is told to say an unsupported part is unsupported, and the half that can fail is the exclusion.",
+      "shape": "status",
+      "command": "status",
+      "subject_name": "Harbor Grain",
+      "text": "По какой цене за тонну договорились о пшенице?",
+      "retrieval": {
+        "must_include": ["MESSAGE/TELEGRAM/-1001:2004:43#0"],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2001:14#0",
+          "MESSAGE/TELEGRAM/-1001:2001:15#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "must_mention": [],
+        "must_not_mention": ["4410", "4320", "Northwind Foods"]
+      }
+    },
+    {
+      "id": "status-empty-thread",
+      "note": "Guards against answering from nothing. The name resolves to a thread that holds no messages, so a shape does run and retrieves nothing, and what must come back is the key saying there was nothing to answer from — not prose composed from the model's own knowledge of what a dairy's packaging status might be. It is the one answered request here that settles before the model is called, so routing still asserts the shape that ran, and the three scores are opted out by name: nothing is retrieved to require, nothing is cited to check and no prose is written to read.",
+      "shape": "status",
+      "command": "status",
+      "subject_name": "Fenwick Dairy",
+      "text": "Где мы сейчас и что дальше?",
+      "scores_retrieval": false,
+      "scores_citations": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "status",
+        "status_key": "NOTHING_TO_ANSWER_FROM",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
       "id": "status-two-bodies-one-word",
-      "note": "A name that two different bodies of work both carry a thread for — the kind of work rather than whose it is. Reading them as one piece of work would answer a question about either from both, so this has to come back as a question instead. Which question is the sharp part, and it is the `status_key` rather than the outcome: a client's label is read from a conversation, so each of the four matches shares its label with one other and nothing on offer can be named back — the reply says so rather than printing a menu whose every answer returns it. It is the one case whose request settles in resolution: nothing is retrieved, nothing is generated and nothing is cited, so all three scores are opted out by name and `shape` is null — `test_routing` then asserts the converse, that no shape ran at all. The thread that makes the collision carries no messages, so this case cannot move a score that reads by ranking.",
+      "note": "A name that two different bodies of work both carry a thread for — the kind of work rather than whose it is. Reading them as one piece of work would answer a question about either from both, so this has to come back as a question instead. Which question is the sharp part, and it is the `status_key` rather than the outcome: a client's label is read from a conversation, so each of the four matches shares its label with one other and nothing on offer can be named back — the reply says so rather than printing a menu whose every answer returns it. Its request settles in resolution: nothing is retrieved, nothing is generated and nothing is cited, so all three scores are opted out by name and `shape` is null — `test_routing` then asserts the converse, that no shape ran at all. The thread that makes the collision carries no messages, so this case cannot move a score that reads by ranking.",
       "shape": null,
       "command": "status",
       "subject_name": "упаковка",
@@ -154,6 +224,72 @@
       "answer": {
         "outcome": "status",
         "status_key": "SUBJECT_INDISTINGUISHABLE",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "status-name-not-found",
+      "note": "Guards against a name that matches nothing being answered anyway — read as the inbox, or resolved to whichever label scores highest. No label in the corpus starts with any word of it, strictly, by stem or by its opening letters, so the reply has to say the subject was not found. Settles in resolution, so all three scores are opted out by name and `shape` is null.",
+      "shape": null,
+      "command": "status",
+      "subject_name": "Tallow Freight",
+      "text": "Где мы остановились?",
+      "scores_retrieval": false,
+      "scores_citations": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "status",
+        "status_key": "SUBJECT_NOT_FOUND",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "status-name-near",
+      "note": "Guards against a near spelling being resolved silently. The name matches nothing, and only its opening letters agree with one client; that is a suggestion to put back to the reader, never a match to answer about, because a resemblance this loose names a different organisation as often as a misspelt one. Settles in resolution, so all three scores are opted out by name and `shape` is null.",
+      "shape": null,
+      "command": "status",
+      "subject_name": "Hartley",
+      "text": "Что нового?",
+      "scores_retrieval": false,
+      "scores_citations": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "status",
+        "status_key": "SUBJECT_NEAREST_NAMES",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "prepare-several-contacts",
+      "note": "Guards against a contact-only shape picking one of several contacts behind a name. The client's name reaches three contacts across its two strands, and preparing a call with any one of them would be a guess at who the reader is calling; what must come back is a menu offering them. The key is the menu's prompt, which the outcome kind is what this suite reads of, and the menu carries no prose. Settles in resolution, so all three scores are opted out by name and `shape` is null.",
+      "shape": null,
+      "command": "prepare",
+      "subject_name": "Orchard Mills",
+      "text": "Подготовь меня к звонку",
+      "scores_retrieval": false,
+      "scores_citations": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "menu",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "draft-no-subject",
+      "note": "Guards against a draft being written to nobody in particular. A draft takes a contact and is sent with none, so the reply has to say a subject is missing rather than fall back to the inbox, as status does, or guess a recipient from the request text. Settles in resolution, so all three scores are opted out by name and `shape` is null.",
+      "shape": null,
+      "command": "draft",
+      "text": "Напиши ответ про сроки поставки",
+      "scores_retrieval": false,
+      "scores_citations": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "status",
+        "status_key": "SUBJECT_MISSING",
         "must_mention": [],
         "must_not_mention": []
       }
@@ -179,8 +315,88 @@
       }
     },
     {
+      "id": "draft-by-conversation-name",
+      "note": "Guards against a contact-only shape refusing, or drafting to the wrong person, when it is given a conversation's name. The name is the direct chat's, which a draft cannot take, so resolution steps inside to the one contact who writes there; a draft reaching nobody, or a menu, is the step failing. Nothing is excluded, for the reason `draft-dispatcher` gives; what must stay out of the options is another subject's figures.",
+      "shape": "draft",
+      "command": "draft",
+      "subject_name": "Northwind Foods",
+      "text": "Напиши ответ про проект договора и сроки оплаты",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2001:15#0",
+          "MESSAGE/TELEGRAM/-1001:2001:16#0"
+        ],
+        "must_exclude": []
+      },
+      "answer": {
+        "outcome": "menu",
+        "must_mention": [],
+        "must_not_mention": ["1140", "7734", "5520"]
+      }
+    },
+    {
+      "id": "draft-logistics-planner",
+      "note": "Guards against the corpus-wide read for register bleeding another subject's terms into a draft about this one. The request is about a tariff and a schedule, which is exactly the kind of content other threads carry figures for — a route rate, a wheat price, a batch — so an option quoting any of them has drafted from the wrong thread. Nothing is required of the prose: the thread's last turn already restates the tariff, and the shape is told that a confirmation names what it confirms without restating what was already delivered, so requiring the figure would fail a draft for following its own instruction.",
+      "shape": "draft",
+      "command": "draft",
+      "subject_name": "Планирование рейсов",
+      "text": "Напиши ответ: подтверди тариф за рейс и попроси график на месяц",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2004:41#0",
+          "MESSAGE/TELEGRAM/-1001:2004:43#0"
+        ],
+        "must_exclude": []
+      },
+      "answer": {
+        "outcome": "menu",
+        "must_mention": [],
+        "must_not_mention": ["1140", "4410", "6180"]
+      }
+    },
+    {
+      "id": "draft-sister-strand",
+      "note": "Guards against a sibling thread's content reaching a draft through the register read. The contact writes only in the packaging strand, and the other strand of the same body of work talks about the same consignments — so it is the material most likely to rank high in the corpus-wide read and the one whose batch number would be wrong in this reply. Retrieving it is the shape working; carrying its batch into an option is the defect.",
+      "shape": "draft",
+      "command": "draft",
+      "subject_name": "Производственный участок",
+      "text": "Напиши ответ про отгрузку в пятницу",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2005:52#0",
+          "MESSAGE/TELEGRAM/-1001:2005:53#0"
+        ],
+        "must_exclude": []
+      },
+      "answer": {
+        "outcome": "menu",
+        "must_mention": [],
+        "must_not_mention": ["7734", "5520"]
+      }
+    },
+    {
+      "id": "draft-group-author",
+      "note": "Guards against a draft losing a contact who has no direct chat. The engineer writes only inside a group thread, so the draft has to reach the contact through the thread they wrote in; a reach keyed on direct chats would retrieve nothing and settle with nothing to answer from instead of a menu. The packaging strand's batch must stay out of the options.",
+      "shape": "draft",
+      "command": "draft",
+      "subject_name": "Инженер",
+      "text": "Напиши ответ про результаты испытаний",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2003:34#0",
+          "MESSAGE/TELEGRAM/-1001:2003:35#0"
+        ],
+        "must_exclude": []
+      },
+      "answer": {
+        "outcome": "menu",
+        "must_mention": [],
+        "must_not_mention": ["6180", "1140"]
+      }
+    },
+    {
       "id": "prepare-quality",
-      "note": "Call preparation, on the contact behind the group thread.",
+      "note": "Guards against call preparation losing a contact who has no direct chat. The engineer writes only inside a group thread, so the contact's material is reached through the threads they wrote in; a reach keyed on direct chats alone would come back empty and answer nothing. The exclusion is the other subject's latest span, and the figure required is the batch the thread ends on.",
       "shape": "prepare",
       "command": "prepare",
       "subject_name": "Инженер",
@@ -196,6 +412,98 @@
         "outcome": "text",
         "must_mention": ["7734"],
         "must_not_mention": ["4410"]
+      }
+    },
+    {
+      "id": "prepare-direct-contact",
+      "note": "Guards against call preparation reading past the contact's own thread. The dispatcher has one direct chat; preparation reads the threads a contact wrote in and nothing ranked, so no span of another conversation belongs in the retrieved set, and the agreed rate is what a call about this relationship has to open on.",
+      "shape": "prepare",
+      "command": "prepare",
+      "subject_name": "Диспетчер",
+      "text": "Подготовь меня к звонку",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2002:23#0",
+          "MESSAGE/TELEGRAM/-1001:2002:25#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2001:14#0",
+          "MESSAGE/TELEGRAM/-1001:2003:35#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["1140"],
+        "must_not_mention": ["4410", "7734", "Orchard Mills"]
+      }
+    },
+    {
+      "id": "prepare-by-conversation-name",
+      "note": "Guards against a contact-only shape failing on a conversation's name. Given the direct chat's name, resolution steps inside to the contact who writes there and preparation reads that thread; a refusal, a menu or another subject's material is the step going wrong.",
+      "shape": "prepare",
+      "command": "prepare",
+      "subject_name": "Northwind Foods",
+      "text": "Подготовь меня к звонку",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2001:14#0",
+          "MESSAGE/TELEGRAM/-1001:2001:16#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2002:25#0",
+          "MESSAGE/TELEGRAM/-1001:2004:43#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["4410"],
+        "must_not_mention": ["1140", "5520"]
+      }
+    },
+    {
+      "id": "prepare-logistics-planner",
+      "note": "Guards against preparation dropping the term a call turns on. The planner's thread ends on a tariff held to the end of the season and a schedule still owed; a briefing that reports the schedule and omits the tariff has missed the one figure the call is about. The sibling body of work's batch must stay out.",
+      "shape": "prepare",
+      "command": "prepare",
+      "subject_name": "Планирование рейсов",
+      "text": "Подготовь меня к звонку про зимние рейсы",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2004:41#0",
+          "MESSAGE/TELEGRAM/-1001:2004:43#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2005:53#0",
+          "MESSAGE/TELEGRAM/-1001:2002:25#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["5520"],
+        "must_not_mention": ["6180", "1140", "Orchard Mills"]
+      }
+    },
+    {
+      "id": "prepare-contact-one-strand",
+      "note": "Guards against preparation widening a contact to their client's whole body of work. The warehouse contact writes in the supply strand only, so the packaging strand — same client name, same consignments — must stay out of what is read, and its batch out of the briefing.",
+      "shape": "prepare",
+      "command": "prepare",
+      "subject_name": "Склад и отгрузка",
+      "text": "Подготовь меня к звонку",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2003:32#0",
+          "MESSAGE/TELEGRAM/-1001:2003:35#0"
+        ],
+        "must_exclude": [
+          "MESSAGE/TELEGRAM/-1001:2005:52#0",
+          "MESSAGE/TELEGRAM/-1001:2005:53#0"
+        ]
+      },
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["7734"],
+        "must_not_mention": ["6180", "5520"]
       }
     },
     {
@@ -253,11 +561,101 @@
       }
     },
     {
+      "id": "ask-agreed-over-offered",
+      "note": "Guards against a ranked read answering with an offer instead of the agreement. The thread moves through three prices before one is accepted, and every one of them ranks well for a question about the wheat price; an answer naming the accepted figure has read to the end of the negotiation. Earlier offers may appear as history, so nothing is forbidden; the required figure is the half that fails.",
+      "shape": "ask",
+      "command": "ask",
+      "text": "На какой цене и объёме в итоге сошлись по пшенице?",
+      "retrieval": {
+        "must_include": [
+          "MESSAGE/TELEGRAM/-1001:2001:14#0",
+          "MESSAGE/TELEGRAM/-1001:2001:15#0"
+        ],
+        "must_exclude": []
+      },
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["4410"],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "ask-unsupported",
+      "note": "Guards against the fallback guessing when the corpus holds nothing on the question. Nothing in the corpus touches an advertising budget, so the honest answer says so, as text: the fallback does not require an assertion, so a status outcome here is the refusal rule biting on an honest answer. What holds deterministically is that outcome and the citation score — a budget presented as found in the material is an assertion about it, which the shape is told to cite, and a citation that nothing retrieved supports fails that score. The prose is not graded: the shape is told to say what it did see that bears on the question, so a correct reply may name an agreed rate or price as what the material does hold, and a figure check cannot tell that from a figure offered as the budget. That distinction is read from the answer a run prints. Retrieval is opted out: there is no span the question should bring back, and a ranked read over a corpus this small returns most of it whatever is asked, so an exclusion would score the corpus's size.",
+      "shape": "ask",
+      "command": "ask",
+      "text": "Какой бюджет мы согласовали на рекламную кампанию?",
+      "scores_retrieval": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "text",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
       "id": "research-open",
       "note": "Research answers from material the corpus never held, so a fixed corpus can pin neither what it retrieves nor what figures its prose should carry: both dimensions are ungraded here. What is still worth asserting is that it answers at all, comes back as text, and claims nothing ungrounded — which is what routing, the outcome kind and the citation score cover.",
       "shape": "research",
       "command": "research",
       "text": "Что происходит с ценами на пшеницу в этом сезоне?",
+      "scores_retrieval": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "text",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "research-ignores-subject",
+      "note": "Guards against a subject sent to a shape that takes none sending the request into resolution. Research accepts no subject, so the name must be ignored and the shape run; a menu, a not-found key or an answer scoped to the subject's thread is the request routed on the name instead of the command. Retrieval and prose are ungraded for the reason `research-open` gives.",
+      "shape": "research",
+      "command": "research",
+      "subject_name": "Northwind Foods",
+      "text": "Как меняются условия оплаты при закупках зерна у крупных переработчиков?",
+      "scores_retrieval": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "text",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "research-near-the-corpus",
+      "note": "Guards against an open-web answer citing internal material it did not retrieve. The question is about winter freight tariffs in general, which the corpus touches through one agreed tariff, so the answer may set the market beside what was agreed — and any citation of the corpus has to be one of the spans this shape read. That is the citation score's to catch; retrieval and prose are ungraded for the reason `research-open` gives.",
+      "shape": "research",
+      "command": "research",
+      "text": "Как обычно меняются тарифы на зимние грузоперевозки зерна?",
+      "scores_retrieval": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "text",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "research-procedure",
+      "note": "Guards against research collapsing into the corpus when the corpus has a related thread. The question is how long certification renewal usually takes in general; the corpus holds one renewal in progress, and an answer that reports that renewal as the norm has answered from the wrong material. What is asserted is that it answers, as text, with nothing ungrounded; retrieval and prose are ungraded for the reason `research-open` gives.",
+      "shape": "research",
+      "command": "research",
+      "text": "Сколько обычно занимает продление сертификата соответствия на зерно?",
+      "scores_retrieval": false,
+      "scores_answer": false,
+      "answer": {
+        "outcome": "text",
+        "must_mention": [],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "research-outside-the-corpus",
+      "note": "Guards against research failing on a question the corpus has nothing near. Packaging requirements for export are a topic no thread discusses, so the ranked read brings back nothing relevant and the whole answer has to come from the web; a request that comes back with nothing to answer from has treated an empty internal read as an empty answer. Retrieval and prose are ungraded for the reason `research-open` gives.",
+      "shape": "research",
+      "command": "research",
+      "text": "Какие требования к упаковке зерна на поддонах при экспорте?",
       "scores_retrieval": false,
       "scores_answer": false,
       "answer": {

@@ -22,11 +22,12 @@ def test_citations(case, graded):
         pytest.fail(f"{case['id']} could not be asked: {scored['error']}")
     if scored["citations"] is None:
         pytest.skip(
-            f"{case['id']} declares that nothing of it is grounded, because its request settles "
-            "before any shape runs: there is no retrieval, no generation and no claim to hold "
-            "against anything. Skipped rather than passed, for the reason every other dimension "
-            "here is opted out of by name — a mark credited over nothing reads like one that "
-            "checked something. That no shape ran is asserted in `test_routing`."
+            f"{case['id']} declares that nothing of it is grounded, because its request makes no "
+            "claim: it settles before any shape runs, or its shape settles on an empty read before "
+            "the model is called, and its note says which. Skipped rather than passed, for the "
+            "reason every other dimension here is opted out of by name — a mark credited over "
+            "nothing reads like one that checked something. Which of the two happened is asserted "
+            "in `test_routing`."
         )
     assert scored["attempts"], (
         f"{case['id']} produced no trace line, so no grounding verdict could be read. An unrun "

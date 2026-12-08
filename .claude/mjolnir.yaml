@@ -457,8 +457,8 @@ spend_guard:
     - command: "./scripts/deploy.sh"
       args_match: "(^| )--eval( |$)"
       reason: >-
-        Runs the evaluation set: about four dollars a run against a budget that is finite and has
-        been exhausted once. It is the one tier that is asked for rather than automatic.
+        Runs the evaluation set, whose cost per run eval/README.md states, against a budget that is
+        finite and has been exhausted once. It is the one tier that is asked for rather than automatic.
     # ⛔ The command alone does not decide here, and stating it alone denied nothing: the match is
     # on the head, so the directory has to be an argument pattern. ⚠️ Narrowed to that directory
     # on purpose — the end-to-end tier spends too, and denying every invocation of this runner
@@ -466,8 +466,8 @@ spend_guard:
     - command: "pytest"
       args_match: "(^| )eval/"
       reason: >-
-        About four dollars a run against a budget that is finite and has been exhausted once. It
-        is the one tier that is asked for rather than automatic.
+        A run costs what eval/README.md states, against a budget that is finite and has been exhausted
+        once. It is the one tier that is asked for rather than automatic.
     # The deploy reached through an interpreter, which stands in no command position of its own.
     # ⛔ Anchored at the first argument rather than matched anywhere in them: `bash -n` over the
     # same file is the shell gate this repository runs and spends nothing, and a guard that

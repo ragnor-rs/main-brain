@@ -2918,7 +2918,7 @@ re-derive.
 ### Evaluation cases follow the request shapes
 
 The evaluation set is organised by request shape, not as one undifferentiated suite:
-each has at least one case of its own, with its own known-good answer, because they read
+each has at least five cases of its own, with their own known-good answers, because they read
 different things and fail in different ways. A regression in "where did we leave off" and a
 regression in "draft a reply" are not the same defect and should not be reported as one number.
 A shape takes a further case per property one answer cannot carry — what a reply says and
@@ -3318,15 +3318,15 @@ no Anthropic, no secrets in CI.
 **The evaluation set is not optional, but it is asked for.** Whether retrieval is correct is the
 gap that decides whether a demonstration becomes a product, and nothing else in this architecture
 measures it — so a change that could have moved an answer is run against it before it merges. What
-is deliberate is that a deploy does not run it unless told to (`--eval`): it is the only tier that
-spends the model budget, and most deploys carry changes that could not have moved an answer. Not
+is deliberate is that a deploy does not run it unless told to (`--eval`): it is by far the larger
+spend of the model budget, and most deploys carry changes that could not have moved an answer. Not
 optional means a red is acted on and a relevant change is measured; it does not mean every deploy
 pays for it.
 It lives in `eval/`, a Python suite like the end-to-end one and for a different reason: it
 reads the answer path through `POST /answer` as a host process, so it holds no runner, no shape
 and no connection on the answer path, and cannot pass by bypassing a stage.
 
-Each shipped request shape becomes a fixed case with a known-good answer — see "Evaluation
+Each shipped request shape becomes fixed cases with known-good answers — see "Evaluation
 cases follow the request shapes" above for how they are organised. It reports three numbers,
 because folding them together lets a fluent answer hide a retrieval failure: whether the right
 material came back, whether every claim rests on it, and what the prose said.

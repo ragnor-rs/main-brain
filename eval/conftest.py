@@ -185,11 +185,12 @@ def graded(ready) -> dict[str, dict]:
             if grades_retrieval
             else (None, [])
         )
-        # Opted out the same way the other two dimensions are, for a case whose request never
-        # reaches a shape. A subject that resolves to a question has retrieved nothing, generated
-        # nothing and cited nothing, so there is no grounding verdict to read — and the score for
-        # an unreported attempt is zero by design, which here would be a case failing for having
-        # behaved correctly. The case says so in its own `note`, as the others do.
+        # Opted out the same way the other two dimensions are, for a case whose request makes no
+        # claim to hold: one that never reaches a shape, or one whose shape settles on an empty read
+        # before the model is called. Either has generated nothing and cited nothing, so there is
+        # no grounding verdict to read — and the score for an unreported attempt is zero by design,
+        # which for the first would be a case failing for having behaved correctly. The case says
+        # which in its own `note`, as the others do.
         grades_citations = case.get("scores_citations", True)
         citations, citation_notes = (
             scoring.citation_score(attempts) if grades_citations else (None, [])
