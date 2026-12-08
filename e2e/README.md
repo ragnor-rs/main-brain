@@ -143,3 +143,6 @@ as well as a presence.
 and then one message per alternative, and the prompt asks the reader to copy one and send it
 themselves — so there is no selection to drive and the cases read the alternatives as they arrive.
 A driver for buttons belongs with whatever first renders one.
+
+**A change to comments alone.** Nothing a reader sees moves when only a comment in the bot does,
+so there is no behaviour for a case to drive and none is added for it.
