@@ -50,6 +50,11 @@ def _load_env_file(path: str) -> None:
                 os.environ[key] = value
 
 
+# Read before either file is, so that only the process environment can name it. A run against
+# real correspondence is asked for each time: persisted in a file, it would turn every later run
+# of this suite into that one, the deploy's gate included.
+_REAL_CASES = os.environ.get("EVAL_REAL_CASES", "").strip()
+
 _load_env_file(_LOCAL_ENV)
 _load_env_file(_COMPOSE_ENV)
 
@@ -102,7 +107,7 @@ def compose_project_dir() -> str:
 # --- the evaluation stack -----------------------------------------------------------------
 #
 # Two services under the `eval` Compose profile, both published on the loopback address. The
-# serving backend is unreachable from here and stays that way.
+# serving backend publishes no port, and the one run that asks it does so inside its container.
 
 BACKEND_SERVICE = "backend-eval"
 
@@ -120,19 +125,27 @@ def real_cases_file() -> str | None:
     repository carries where it is looked for and never what it holds. Setting it is what turns a
     run into the real one: the cases come from that file, the serving backend answers them over
     the corpus it already holds, nothing is seeded and recognition is not read.
+
+    **Refused inside any checkout, not only this one.** The path is resolved through its links
+    and every directory above it is looked at, because the suite runs from a tree nested under
+    the main checkout as readily as from the checkout itself, and a file in either can be
+    committed.
     """
-    path = _optional("EVAL_REAL_CASES")
-    if not path:
+    if not _REAL_CASES:
         return None
-    path = os.path.abspath(os.path.expanduser(path))
+    path = os.path.realpath(os.path.expanduser(_REAL_CASES))
     if not os.path.isfile(path):
         raise ConfigError(f"EVAL_REAL_CASES names {path}, which is not a file.")
-    if os.path.commonpath([path, _ROOT]) == _ROOT:
-        raise ConfigError(
-            f"EVAL_REAL_CASES names {path}, which is inside the repository. Questions and labels "
-            "taken from real correspondence are kept outside it."
-        )
-    return path
+    above = os.path.dirname(path)
+    while True:
+        if os.path.exists(os.path.join(above, ".git")):
+            raise ConfigError(
+                f"EVAL_REAL_CASES names {path}, which is inside the repository at {above}. "
+                "Questions and labels taken from real correspondence are kept outside one."
+            )
+        if above == os.path.dirname(above):
+            return path
+        above = os.path.dirname(above)
 
 
 def cases_file() -> str:

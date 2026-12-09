@@ -53,8 +53,10 @@ def answer(case: dict) -> tuple[dict, list[dict], list[str]]:
 
     **The trace lines are taken as those the log grew by**, counted before the request and read
     after it. Timestamps are not used: `docker compose logs --since` resolves to the second, and
-    two cases asked inside one second would each claim the other's attempts. Counting is exact,
-    and it holds because nothing else calls this backend.
+    two cases asked inside one second would each claim the other's attempts. Counting is exact
+    for as long as nothing else calls the backend being asked. Nothing else can reach the
+    evaluation backend; the serving one answers the bot as well, so a run against it is taken
+    with the bot idle, and `eval/README.md` says so.
 
     **A `503` is tried once more, and the run says that it was.** That status is the backend
     naming a transient condition — the sidecar or the model is not answering *right now* — and the
@@ -140,6 +142,10 @@ _INSIDE = (
 )
 
 
+# What `curl` exits with when `--max-time` runs out, which `docker compose exec` passes through.
+_CURL_TIMED_OUT = 28
+
+
 def _post_inside(payload: bytes) -> dict:
     """
     [payload] asked of the serving backend from inside its container.
@@ -156,6 +162,10 @@ def _post_inside(payload: bytes) -> dict:
         capture_output=True,
         check=False,
     )
+    if result.returncode == _CURL_TIMED_OUT:
+        # The request was made and outlived the wait, which is a slow answer rather than a stack
+        # that is not there — the same distinction the loopback route draws.
+        raise AskError(f"No reply from /answer within {READ_TIMEOUT_SECONDS}s.")
     if result.returncode != 0:
         raise AskError(
             f"Could not ask {harness.backend_service()} from inside its container: "
@@ -165,7 +175,10 @@ def _post_inside(payload: bytes) -> dict:
     body, _, code = result.stdout.decode("utf-8", "replace").rpartition("\n")
     if code.strip() != "200":
         raise AskError(f"{code.strip()} from /answer: {body}")
-    return json.loads(body)
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise AskError(f"/answer replied 200 with a body nothing can read: {exc}") from exc
 
 
 def _trace_lines() -> list[str]:

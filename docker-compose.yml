@@ -334,7 +334,8 @@ services:
       CORPUS_TIME_ZONE: ${CORPUS_TIME_ZONE:-}
     ports:
       # The entry point the evaluation set reads the answer path through, and the reason a port is
-      # published at all. `/answer` on the serving backend stays unreachable from the host.
+      # published at all. The serving backend publishes none: the one reading taken against it
+      # asks from inside its container.
       - "127.0.0.1:${EVAL_BACKEND_PORT:-18080}:8080"
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health"]

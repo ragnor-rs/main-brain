@@ -220,15 +220,18 @@ backend while it runs — the bot included — because an attempt is attributed 
 the trace lines the log grew by.
 
 **Where the cases live is configuration, and the repository holds none of them.** The file is
-named by `EVAL_REAL_CASES`, in the environment or in `eval/.env.local`, and a path inside the
-repository is refused. Questions somebody asked, identifiers of what they wrote and the figures an
+named by `EVAL_REAL_CASES`, in the environment of the one run and never in a file this suite
+loads — persisted, it would turn every later run into this one, and `scripts/deploy.sh` clears
+it for the same reason. A path inside a checkout is refused. Questions somebody asked, identifiers of what they wrote and the figures an
 answer should carry are all material this repository does not hold, so what is recorded here is
 the method and the numbers.
 
-**Setting it changes four things and no check.** The cases come from that file. They are asked of
+**Setting it changes what is asked and of what, and a check only where a case states less.**
+The cases come from that file. They are asked of
 the serving backend, from inside its container, so no port is published and no secret leaves it.
 Nothing is seeded, since the corpus is the one already there. Recognition is not read, because its
-counts are taken over fixture turns and the serving corpus holds none; the run says so.
+counts are taken over fixture turns and the serving corpus holds none; the run says so. The
+credentials the fixture run needs are not asked for, since the serving backend holds its own.
 
 **A case is the request, and whatever somebody labelled.** The file has the shape of
 `eval/fixtures/cases.json`, with every part but the request optional:
@@ -246,7 +249,8 @@ terminal and nowhere else.
 
 A dimension a case carries no label for is skipped by name rather than passed, as an opted-out
 dimension is in the fixtures. A request with no command was routed by a model call, so which shape
-answered is printed and not asserted unless the case states a `shape`.
+answered is printed and not asserted unless the case states a `shape`; and an outcome is asserted
+only where a case states one.
 
 **The numbers are a reading, not a gate.** The serving corpus changes every time ingestion runs,
 so two runs are not taken over the same material and a difference between them is not a
@@ -256,8 +260,7 @@ that reads the open web.
 
 ### The reading of 9 December 2026
 
-Twelve cases: eight requests as they stand, and four carrying a hand-checked label. None read the
-open web.
+Twelve cases: eight requests as they stand, and four carrying a hand-checked label.
 
 | What | Reading | Taken over |
 | --- | --- | --- |
@@ -265,19 +268,19 @@ open web.
 | citations | 0.92 — every claim rested on retrieved material in 11 | 12 cases |
 | citations on the wire | 12 delivered what the runner let through | 12 cases |
 | retrieval, Russian | 1.00 | 3 labelled cases |
-| retrieval, English | not graded | no labelled case names English material |
+| retrieval, English | not graded | — |
 | answers | 1.00 | 4 labelled cases |
 | recognition | not read | — |
 
-One case accounts for both figures short of full: its subject name had several readings, so the
-stack put the question back to the reader and no shape ran. A request that reaches no shape makes
-no claim, and scores zero on citations by design. The two requests with no command were routed by
-a model call and are outside the routing figure.
+One case accounts for both figures short of full: the stack put its question back to the reader
+and no shape ran. A request that reaches no shape makes no claim, and scores zero on citations by
+design. The two requests with no command were routed by a model call and are outside the routing
+figure.
 
-**What the labels can carry is narrow.** Every one names a literal figure stated in a single
-message, because that is what an exact match can check, and four is a small set. The reading says
-that a figure asked for by name was found and reported; it says nothing about a question whose
-answer is a summary or a judgement.
+**What a label can carry is narrow.** The prose is checked by exact match, so a label holds a
+literal token and nothing else, and four is a small set. The reading says that what was asked for
+by name was found and reported; it says nothing about a question whose answer is a summary or a
+judgement.
 
 ## An unconfigured run
 

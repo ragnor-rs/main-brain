@@ -39,6 +39,12 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "answers: scores what the prose says")
     config.addinivalue_line("markers", "routing: asserts which shape answered")
     config.addinivalue_line("markers", "recognition: counts commitments invented and missed")
+    try:
+        harness.cases_file()
+    except harness.ConfigError as exc:
+        # Before collection, which is the first thing to read the setting: refused once, in the
+        # words the target guard uses, rather than as an error per module.
+        pytest.exit(f"eval refuses to run: {exc}", returncode=2)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -74,7 +80,15 @@ def cases() -> list[dict]:
     """The cases, as written. Read at collection time so that each one is its own test."""
     with open(harness.cases_file(), encoding="utf-8") as handle:
         stated = json.load(handle)["cases"]
-    return [_as_asked(case) for case in stated] if harness.real_cases_file() else stated
+    return [_as_asked(case) for case in stated] if _real() else stated
+
+
+def _real() -> bool:
+    """Whether this run is against real correspondence. Never raises: a refused setting is not."""
+    try:
+        return harness.real_cases_file() is not None
+    except harness.ConfigError:
+        return False
 
 
 def _as_asked(case: dict) -> dict:
@@ -96,6 +110,9 @@ def _as_asked(case: dict) -> dict:
     case.setdefault("note", "it carries no label for this dimension")
     if "retrieval" not in case:
         case["scores_retrieval"] = False
+    else:
+        # Either half may be stated alone; the other is then empty rather than missing.
+        case["retrieval"] = {"must_include": [], "must_exclude": [], **case["retrieval"]}
     if not {"must_mention", "must_not_mention"} & set(case.get("answer", {})):
         case["scores_answer"] = False
     answer = dict(case.get("answer", {}))
@@ -438,7 +455,7 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     On failure as well, because a regression is read by comparing this run's numbers with the last
     one's — and a report that only appears on green is absent exactly when it is wanted.
     """
-    real = harness.real_cases_file() is not None
+    real = _real()
     lines = scoring.report(languages=() if real else corpus_languages())
     terminalreporter.write_line("")
     if real:

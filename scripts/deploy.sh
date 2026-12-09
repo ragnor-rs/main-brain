@@ -476,7 +476,9 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     docker compose --profile eval up -d --build backend-eval
 
     say "Running the evaluation set"
-    MB_E2E_TARGET=dev "$PYTHON" -m pytest eval/ -v -rs
+    # The gate is the fixture run. A shell that still exports EVAL_REAL_CASES from a reading
+    # against real correspondence would turn this into that reading, so it is cleared here.
+    env -u EVAL_REAL_CASES MB_E2E_TARGET=dev "$PYTHON" -m pytest eval/ -v -rs
   else
     say "Evaluation set skipped: it was not asked for. Nothing scored retrieval, grounding or
     the answers in this run, and nothing counted the commitments recognition missed or
