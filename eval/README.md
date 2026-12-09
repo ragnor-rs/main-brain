@@ -203,6 +203,82 @@ an admitted gap:
   so *how many* there are is countable; whether the right findings sit under each is the judgement,
   which is why the set is what holds it rather than a unit test.
 
+## Against real correspondence
+
+Everything above is scored over an invented corpus, so it says whether a change made the system
+worse and nothing about how it does on the material it serves. A second way of running the same
+checks answers that, against the corpus ingestion wrote:
+
+```
+EVAL_REAL_CASES=<a cases file outside this repository> \
+  MB_E2E_TARGET=dev python3 -m pytest eval/ -v -rs
+```
+
+The serving stack has to be up, with its index caught up. Run from a tree other than the one that
+stack was deployed from, `COMPOSE_PROJECT_NAME` names its project. Nothing else may ask the
+backend while it runs — the bot included — because an attempt is attributed to a case by counting
+the trace lines the log grew by.
+
+**Where the cases live is configuration, and the repository holds none of them.** The file is
+named by `EVAL_REAL_CASES`, in the environment or in `eval/.env.local`, and a path inside the
+repository is refused. Questions somebody asked, identifiers of what they wrote and the figures an
+answer should carry are all material this repository does not hold, so what is recorded here is
+the method and the numbers.
+
+**Setting it changes four things and no check.** The cases come from that file. They are asked of
+the serving backend, from inside its container, so no port is published and no secret leaves it.
+Nothing is seeded, since the corpus is the one already there. Recognition is not read, because its
+counts are taken over fixture turns and the serving corpus holds none; the run says so.
+
+**A case is the request, and whatever somebody labelled.** The file has the shape of
+`eval/fixtures/cases.json`, with every part but the request optional:
+
+| A case carrying | Is read for |
+| --- | --- |
+| `id`, `text`, and `command` and `subject_name` where the request had them | routing and citations, which need no known-good answer: a command names its shape, and grounding is read off the trace |
+| `retrieval`, and the `language` of the material it names | retrieval, reported under that language |
+| `answer` with `must_mention` or `must_not_mention` | the prose |
+
+The identifiers a `retrieval` label names are looked up with
+`python3 eval/spans.py <words that appear in the message>`, which prints each indexed message
+holding the words — its identifier, its day, its conversation and the start of its body — to the
+terminal and nowhere else.
+
+A dimension a case carries no label for is skipped by name rather than passed, as an opted-out
+dimension is in the fixtures. A request with no command was routed by a model call, so which shape
+answered is printed and not asserted unless the case states a `shape`.
+
+**The numbers are a reading, not a gate.** The serving corpus changes every time ingestion runs,
+so two runs are not taken over the same material and a difference between them is not a
+regression. Each figure is recorded with what it was taken over and the day it was taken. What a
+run costs follows the cases as it does above: a few cents each, and several dollars for each one
+that reads the open web.
+
+### The reading of 9 December 2026
+
+Twelve cases: eight requests as they stand, and four carrying a hand-checked label. None read the
+open web.
+
+| What | Reading | Taken over |
+| --- | --- | --- |
+| routing | 9 bound to the shape their command names | 10 commanded cases |
+| citations | 0.92 — every claim rested on retrieved material in 11 | 12 cases |
+| citations on the wire | 12 delivered what the runner let through | 12 cases |
+| retrieval, Russian | 1.00 | 3 labelled cases |
+| retrieval, English | not graded | no labelled case names English material |
+| answers | 1.00 | 4 labelled cases |
+| recognition | not read | — |
+
+One case accounts for both figures short of full: its subject name had several readings, so the
+stack put the question back to the reader and no shape ran. A request that reaches no shape makes
+no claim, and scores zero on citations by design. The two requests with no command were routed by
+a model call and are outside the routing figure.
+
+**What the labels can carry is narrow.** Every one names a literal figure stated in a single
+message, because that is what an exact match can check, and four is a small set. The reading says
+that a figure asked for by name was found and reported; it says nothing about a question whose
+answer is a summary or a judgement.
+
 ## An unconfigured run
 
 Skips, and names what is missing. A suite that measured nothing must not exit looking like one

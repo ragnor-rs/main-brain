@@ -90,6 +90,8 @@ def _post(body: dict) -> dict:
     # other side, so an omitted field and an explicit null are the same request.
     stated = {key: value for key, value in body.items() if value is not None}
     payload = json.dumps(stated).encode("utf-8")
+    if harness.real_cases_file():
+        return _post_inside(payload)
     request = urllib.request.Request(
         f"{harness.backend_url()}/answer",
         data=payload,
@@ -129,6 +131,43 @@ def _post(body: dict) -> dict:
         ) from exc
 
 
+# Run in the serving backend's own container, which already holds the secret the route checks —
+# so a run against real correspondence publishes no port and copies no secret out.
+_INSIDE = (
+    'curl -sS --max-time "$0" -X POST -H "Content-Type: application/json" '
+    '-H "X-Main-Brain-Secret: $BACKEND_SECRET" --data-binary @- '
+    "-w '\\n%{http_code}' http://localhost:8080/answer"
+)
+
+
+def _post_inside(payload: bytes) -> dict:
+    """
+    [payload] asked of the serving backend from inside its container.
+
+    That backend is reachable only on the Compose network, deliberately, so the request is made
+    where it is reachable instead of the service being published for a measurement. A refusal is
+    raised in the words the loopback route uses, so the one retry reads both the same way.
+    """
+    result = subprocess.run(
+        ["docker", "compose", "exec", "-T", harness.backend_service(), "sh", "-c", _INSIDE,
+         str(READ_TIMEOUT_SECONDS)],
+        cwd=harness.compose_project_dir(),
+        input=payload,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise AskError(
+            f"Could not ask {harness.backend_service()} from inside its container: "
+            f"{result.stderr.decode('utf-8', 'replace').strip()}. The serving stack has to be up, "
+            "and `COMPOSE_PROJECT_NAME` has to name it where this tree is not the one it runs from."
+        )
+    body, _, code = result.stdout.decode("utf-8", "replace").rpartition("\n")
+    if code.strip() != "200":
+        raise AskError(f"{code.strip()} from /answer: {body}")
+    return json.loads(body)
+
+
 def _trace_lines() -> list[str]:
     """Every trace line the backend has written so far, oldest first."""
     result = subprocess.run(
@@ -140,7 +179,7 @@ def _trace_lines() -> list[str]:
             "logs",
             "--no-log-prefix",
             "--no-color",
-            harness.BACKEND_SERVICE,
+            harness.backend_service(),
         ],
         cwd=harness.compose_project_dir(),
         capture_output=True,
