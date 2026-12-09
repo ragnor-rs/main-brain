@@ -7,4 +7,4 @@
 # `urllib` does — and a client library would be a dependency carried for convenience in the file
 # whose point is that nothing moves.
 pytest==9.1.1
-psycopg[binary]==3.2.3
+psycopg[binary]==3.3.10

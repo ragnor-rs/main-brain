@@ -242,7 +242,7 @@ def ready(configured):
 
 
 @pytest.fixture(scope="session")
-def graded(ready) -> dict[str, dict]:
+def graded(ready, request) -> dict[str, dict]:
     """
     Every case asked once, with all three dimensions scored and its routing recorded.
 
@@ -261,7 +261,15 @@ def graded(ready) -> dict[str, dict]:
     if not real:
         corpus.ensure()
     graded: dict[str, dict] = {}
-    for case in cases():
+    # **Only the cases a selected test reads are asked**, so `-k` narrows the spend and not only the
+    # report. Asking is the whole cost of a run, and a deselected case is asked for nothing: no test
+    # reads its result, and the summary's denominators are taken over what was asked.
+    selected = {
+        item.callspec.params["case"]["id"]
+        for item in request.session.items
+        if "case" in getattr(getattr(item, "callspec", None), "params", {})
+    }
+    for case in (case for case in cases() if case["id"] in selected):
         # **One case that cannot be asked must not take the run down with it.** Raising here would
         # abort the fixture, error every test in every module, and lose the scores for the cases
         # that did answer — which is the report, on the run where it is most wanted. A backend
