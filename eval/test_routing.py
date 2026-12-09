@@ -27,6 +27,11 @@ def test_routing(case, graded):
     scored = graded[case["id"]]
     if scored["error"]:
         pytest.fail(f"{case['id']} could not be asked, so nothing routed: {scored['error']}")
+    if not case.get("asserts_routing", True):
+        pytest.skip(
+            f"{case['id']} states neither a shape nor a command, so a model call routed it and "
+            "nothing says where it should have gone. What answered is in the run's notes."
+        )
     if case["shape"] is None:
         # **A case naming no shape is asserted the other way round, not excused.** Its request
         # settles before anything is retrieved, generated or spent — and an attempt reported for it

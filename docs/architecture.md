@@ -3353,7 +3353,10 @@ The first is that it has a stack of its own, behind the `eval` Compose profile: 
 a store the suite seeds, and `backend-eval`, the same backend image pointed at it. Neither
 starts on an ordinary `up` and neither is in the container table above, because neither is part
 of what the bot talks to. Both publish a port on the loopback address, which is how a host
-process reaches `/answer` at all while the serving backend publishes none. Two services rather
+process reaches `/answer` at all while the serving backend publishes none. The same checks can
+also be pointed at the serving corpus, as a dated reading rather than a gate: the cases then
+live outside the repository and are asked inside the serving backend's own container, so still
+no port is published — `eval/README.md` states the method. Two services rather
 than one because the serving corpus mutates daily and a gate cannot be scored against it; the
 embeddings sidecar is shared, since a cold second copy would cost minutes per run and it holds
 nothing between calls.

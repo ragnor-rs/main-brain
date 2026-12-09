@@ -24,6 +24,8 @@ def test_outcome(case, graded):
     if scored["error"]:
         pytest.fail(f"{case['id']} could not be asked: {scored['error']}")
     response = scored["response"]
+    if case["answer"]["outcome"] is None:
+        pytest.skip(f"{case['id']} states no outcome, so none is asserted.")
     assert ask.outcome_kind(response) == case["answer"]["outcome"], (
         f"{case['id']} came back as {ask.outcome_kind(response)}"
         + (f" ({ask.status_key(response)})" if ask.status_key(response) else "")

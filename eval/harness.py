@@ -50,6 +50,11 @@ def _load_env_file(path: str) -> None:
                 os.environ[key] = value
 
 
+# Read before either file is, so that only the process environment can name it. A run against
+# real correspondence is asked for each time: persisted in a file, it would turn every later run
+# of this suite into that one, the deploy's gate included.
+_REAL_CASES = os.environ.get("EVAL_REAL_CASES", "").strip()
+
 _load_env_file(_LOCAL_ENV)
 _load_env_file(_COMPOSE_ENV)
 
@@ -102,9 +107,55 @@ def compose_project_dir() -> str:
 # --- the evaluation stack -----------------------------------------------------------------
 #
 # Two services under the `eval` Compose profile, both published on the loopback address. The
-# serving backend is unreachable from here and stays that way.
+# serving backend publishes no port, and the one run that asks it does so inside its container.
 
 BACKEND_SERVICE = "backend-eval"
+
+# The backend that serves the corpus ingestion wrote. It publishes no port, so a run against it
+# asks through `docker compose exec` rather than over the loopback address.
+SERVING_SERVICE = "backend"
+
+
+def real_cases_file() -> str | None:
+    """
+    The cases of a run against real correspondence, or None for the ordinary run.
+
+    **A path outside this repository, and only ever a path.** Such a file holds questions somebody
+    asked and identifiers of what they wrote, and nothing of either may be committed — so the
+    repository carries where it is looked for and never what it holds. Setting it is what turns a
+    run into the real one: the cases come from that file, the serving backend answers them over
+    the corpus it already holds, nothing is seeded and recognition is not read.
+
+    **Refused inside any checkout, not only this one.** The path is resolved through its links
+    and every directory above it is looked at, because the suite runs from a tree nested under
+    the main checkout as readily as from the checkout itself, and a file in either can be
+    committed.
+    """
+    if not _REAL_CASES:
+        return None
+    path = os.path.realpath(os.path.expanduser(_REAL_CASES))
+    if not os.path.isfile(path):
+        raise ConfigError(f"EVAL_REAL_CASES names {path}, which is not a file.")
+    above = os.path.dirname(path)
+    while True:
+        if os.path.exists(os.path.join(above, ".git")):
+            raise ConfigError(
+                f"EVAL_REAL_CASES names {path}, which is inside the repository at {above}. "
+                "Questions and labels taken from real correspondence are kept outside one."
+            )
+        if above == os.path.dirname(above):
+            return path
+        above = os.path.dirname(above)
+
+
+def cases_file() -> str:
+    """The cases this run asks: the real ones where a file of them is named, the fixtures if not."""
+    return real_cases_file() or CASES_FILE
+
+
+def backend_service() -> str:
+    """Which backend this run asks, and whose log it reads the trace from."""
+    return SERVING_SERVICE if real_cases_file() else BACKEND_SERVICE
 
 
 def backend_url() -> str:
@@ -142,6 +193,9 @@ def missing() -> list[str]:
     Empty exactly when a run can score. Derived from the values rather than recorded beside them,
     so it cannot disagree with what was read.
     """
+    if real_cases_file():
+        # The serving backend holds its own secret and credential, and nothing here touches a store.
+        return []
     needed = ("POSTGRES_PASSWORD", "BACKEND_SECRET", "ANTHROPIC_API_KEY")
     return [name for name in needed if not _optional(name)]
 

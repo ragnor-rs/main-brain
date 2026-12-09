@@ -53,8 +53,10 @@ def answer(case: dict) -> tuple[dict, list[dict], list[str]]:
 
     **The trace lines are taken as those the log grew by**, counted before the request and read
     after it. Timestamps are not used: `docker compose logs --since` resolves to the second, and
-    two cases asked inside one second would each claim the other's attempts. Counting is exact,
-    and it holds because nothing else calls this backend.
+    two cases asked inside one second would each claim the other's attempts. Counting is exact
+    for as long as nothing else calls the backend being asked. Nothing else can reach the
+    evaluation backend; the serving one answers the bot as well, so a run against it is taken
+    with the bot idle, and `eval/README.md` says so.
 
     **A `503` is tried once more, and the run says that it was.** That status is the backend
     naming a transient condition — the sidecar or the model is not answering *right now* — and the
@@ -90,6 +92,8 @@ def _post(body: dict) -> dict:
     # other side, so an omitted field and an explicit null are the same request.
     stated = {key: value for key, value in body.items() if value is not None}
     payload = json.dumps(stated).encode("utf-8")
+    if harness.real_cases_file():
+        return _post_inside(payload)
     request = urllib.request.Request(
         f"{harness.backend_url()}/answer",
         data=payload,
@@ -129,6 +133,54 @@ def _post(body: dict) -> dict:
         ) from exc
 
 
+# Run in the serving backend's own container, which already holds the secret the route checks —
+# so a run against real correspondence publishes no port and copies no secret out.
+_INSIDE = (
+    'curl -sS --max-time "$0" -X POST -H "Content-Type: application/json" '
+    '-H "X-Main-Brain-Secret: $BACKEND_SECRET" --data-binary @- '
+    "-w '\\n%{http_code}' http://localhost:8080/answer"
+)
+
+
+# What `curl` exits with when `--max-time` runs out, which `docker compose exec` passes through.
+_CURL_TIMED_OUT = 28
+
+
+def _post_inside(payload: bytes) -> dict:
+    """
+    [payload] asked of the serving backend from inside its container.
+
+    That backend is reachable only on the Compose network, deliberately, so the request is made
+    where it is reachable instead of the service being published for a measurement. A refusal is
+    raised in the words the loopback route uses, so the one retry reads both the same way.
+    """
+    result = subprocess.run(
+        ["docker", "compose", "exec", "-T", harness.backend_service(), "sh", "-c", _INSIDE,
+         str(READ_TIMEOUT_SECONDS)],
+        cwd=harness.compose_project_dir(),
+        input=payload,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode == _CURL_TIMED_OUT:
+        # The request was made and outlived the wait, which is a slow answer rather than a stack
+        # that is not there — the same distinction the loopback route draws.
+        raise AskError(f"No reply from /answer within {READ_TIMEOUT_SECONDS}s.")
+    if result.returncode != 0:
+        raise AskError(
+            f"Could not ask {harness.backend_service()} from inside its container: "
+            f"{result.stderr.decode('utf-8', 'replace').strip()}. The serving stack has to be up, "
+            "and `COMPOSE_PROJECT_NAME` has to name it where this tree is not the one it runs from."
+        )
+    body, _, code = result.stdout.decode("utf-8", "replace").rpartition("\n")
+    if code.strip() != "200":
+        raise AskError(f"{code.strip()} from /answer: {body}")
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise AskError(f"/answer replied 200 with a body nothing can read: {exc}") from exc
+
+
 def _trace_lines() -> list[str]:
     """Every trace line the backend has written so far, oldest first."""
     result = subprocess.run(
@@ -140,7 +192,7 @@ def _trace_lines() -> list[str]:
             "logs",
             "--no-log-prefix",
             "--no-color",
-            harness.BACKEND_SERVICE,
+            harness.backend_service(),
         ],
         cwd=harness.compose_project_dir(),
         capture_output=True,

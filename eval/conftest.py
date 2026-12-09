@@ -39,6 +39,12 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "answers: scores what the prose says")
     config.addinivalue_line("markers", "routing: asserts which shape answered")
     config.addinivalue_line("markers", "recognition: counts commitments invented and missed")
+    try:
+        harness.cases_file()
+    except harness.ConfigError as exc:
+        # Before collection, which is the first thing to read the setting: refused once, in the
+        # words the target guard uses, rather than as an error per module.
+        pytest.exit(f"eval refuses to run: {exc}", returncode=2)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -72,8 +78,52 @@ def configured():
 
 def cases() -> list[dict]:
     """The cases, as written. Read at collection time so that each one is its own test."""
-    with open(harness.CASES_FILE, encoding="utf-8") as handle:
-        return json.load(handle)["cases"]
+    with open(harness.cases_file(), encoding="utf-8") as handle:
+        stated = json.load(handle)["cases"]
+    return [_as_asked(case) for case in stated] if _real() else stated
+
+
+def _real() -> bool:
+    """Whether this run is against real correspondence. Never raises: a refused setting is not."""
+    try:
+        return harness.real_cases_file() is not None
+    except harness.ConfigError:
+        return False
+
+
+def _as_asked(case: dict) -> dict:
+    """
+    A real case with every dimension nobody labelled marked as not graded.
+
+    **A real question needs no label to be worth asking.** Which shape answered and whether every
+    claim rests on something retrieved are read off the trace alone, so a case may be nothing but
+    the request — and then retrieval and the prose are not graded, by the same opt-outs a fixture
+    states by hand. A case somebody labelled carries `retrieval` and `answer` as a fixture does,
+    plus the `language` of the material it grades, which cannot be read off bodies this run never
+    sees.
+
+    A command names its shape, so a commanded case asserts routing with no label either. One that
+    states neither a shape nor a command was routed by a model call, and nothing here says where
+    it should have gone: its routing is not asserted, and says so.
+    """
+    case = dict(case)
+    case.setdefault("note", "it carries no label for this dimension")
+    if "retrieval" not in case:
+        case["scores_retrieval"] = False
+    else:
+        # Either half may be stated alone; the other is then empty rather than missing.
+        case["retrieval"] = {"must_include": [], "must_exclude": [], **case["retrieval"]}
+    if not {"must_mention", "must_not_mention"} & set(case.get("answer", {})):
+        case["scores_answer"] = False
+    answer = dict(case.get("answer", {}))
+    answer.setdefault("outcome", None)
+    answer.setdefault("must_mention", [])
+    answer.setdefault("must_not_mention", [])
+    case["answer"] = answer
+    if "shape" not in case:
+        case["shape"] = case.get("command")
+        case["asserts_routing"] = case.get("command") is not None
+    return case
 
 
 def message_languages() -> dict[str, str | None]:
@@ -105,6 +155,14 @@ def material_language(case: dict, languages: dict[str, str | None]) -> str | Non
     """
     if not case.get("scores_retrieval", True):
         return None
+    if harness.real_cases_file():
+        # Declared, because the bodies are in a store this run reads nothing from.
+        if not case.get("language"):
+            raise ValueError(
+                f"{case['id']} grades retrieval and states no `language` for its material, so "
+                "there is no line to report its score under."
+            )
+        return case["language"]
     named = case["retrieval"]["must_include"] or case["retrieval"]["must_exclude"]
     if not named:
         raise ValueError(
@@ -147,8 +205,15 @@ def ready(configured):
     that says whether they were.
     """
     up = stack.running()
-    wanted = [stack.SERVICE, harness.BACKEND_SERVICE]
+    wanted = [stack.SERVICE, harness.backend_service()]
     absent = [service for service in wanted if service not in up]
+    if absent and harness.real_cases_file():
+        pytest.skip(
+            f"The serving stack is not up — {', '.join(absent)} is not running, so nothing was "
+            "scored in this run. A run against real correspondence asks the stack that holds it: "
+            "bring that one up, and set `COMPOSE_PROJECT_NAME` to its project where this tree is "
+            "not the one it runs from."
+        )
     if absent:
         pytest.skip(
             f"The evaluation stack is not up — {', '.join(absent)} is not running, so nothing "
@@ -177,7 +242,7 @@ def ready(configured):
 
 
 @pytest.fixture(scope="session")
-def graded(ready) -> dict[str, dict]:
+def graded(ready, request) -> dict[str, dict]:
     """
     Every case asked once, with all three dimensions scored and its routing recorded.
 
@@ -189,11 +254,22 @@ def graded(ready) -> dict[str, dict]:
     # Before the snapshot and before any case is asked, because both spend: a case that cannot be
     # attributed to one language is a fixture defect, and finding it after the run was paid for
     # would cost a run to learn nothing about retrieval.
-    languages = message_languages()
+    real = harness.real_cases_file() is not None
+    languages = {} if real else message_languages()
     language = {case["id"]: material_language(case, languages) for case in cases()}
-    corpus.ensure()
+    # A real run reads the corpus the serving stack already holds, and seeds nothing over it.
+    if not real:
+        corpus.ensure()
     graded: dict[str, dict] = {}
-    for case in cases():
+    # **Only the cases a selected test reads are asked**, so `-k` narrows the spend and not only the
+    # report. Asking is the whole cost of a run, and a deselected case is asked for nothing: no test
+    # reads its result, and the summary's denominators are taken over what was asked.
+    selected = {
+        item.callspec.params["case"]["id"]
+        for item in request.session.items
+        if "case" in getattr(getattr(item, "callspec", None), "params", {})
+    }
+    for case in (case for case in cases() if case["id"] in selected):
         # **One case that cannot be asked must not take the run down with it.** Raising here would
         # abort the fixture, error every test in every module, and lose the scores for the cases
         # that did answer — which is the report, on the run where it is most wanted. A backend
@@ -300,14 +376,22 @@ def graded(ready) -> dict[str, dict]:
         delivered = wire == survived
         if not delivered:
             notes.append(f"let {survived} through but sent {wire} to the interface")
-        if case["shape"] is None:
+        if not case.get("asserts_routing", True):
+            # Routed by a model call with nothing stated to hold it to, so what answered is
+            # reported and not judged.
+            notes.append(
+                f"routed to {attempts[-1]['shape']}, unasserted" if attempts
+                else "settled before any shape ran, unasserted"
+            )
+        elif case["shape"] is None:
             # A case naming no shape asserts the request settled before any ran, so the note is
             # the converse of the one below: what is wrong is that something answered at all.
             if attempts:
                 notes.append(f"{attempts[-1]['shape']} answered, where no shape should have run")
         elif attempts and attempts[-1]["shape"] != case["shape"]:
             notes.append(f"bound to {attempts[-1]['shape']}, not {case['shape']}")
-        if ask.outcome_kind(response) != case["answer"]["outcome"]:
+        wanted_outcome = case["answer"]["outcome"]
+        if wanted_outcome is not None and ask.outcome_kind(response) != wanted_outcome:
             notes.append(
                 f"outcome was {ask.outcome_kind(response)}"
                 + (f" ({ask.status_key(response)})" if ask.status_key(response) else "")
@@ -355,6 +439,11 @@ def recognised(ready) -> scoring.Recognised:
     Recorded for the report here rather than in a test, for the reason the cases are: the summary
     has to carry both counts whichever assertion failed first.
     """
+    if harness.real_cases_file():
+        pytest.skip(
+            "Recognition is not read in a run against real correspondence: the counts are taken "
+            "over fixture turns somebody labelled, and the serving corpus holds none of them."
+        )
     corpus.ensure()
     wanted = recognition.expected()
     read = scoring.recognition_score(
@@ -374,7 +463,13 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
     On failure as well, because a regression is read by comparing this run's numbers with the last
     one's — and a report that only appears on green is absent exactly when it is wanted.
     """
-    lines = scoring.report(languages=corpus_languages())
+    real = _real()
+    lines = scoring.report(languages=() if real else corpus_languages())
     terminalreporter.write_line("")
+    if real:
+        terminalreporter.write_line(
+            "against real correspondence: cases from outside the repository, asked of the "
+            "serving backend"
+        )
     for line in lines:
         terminalreporter.write_line(line)
