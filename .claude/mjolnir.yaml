@@ -164,6 +164,9 @@ readiness:
       stop: "The item is deferred: its version is not the one in flight." }
   - { check: label_absent, label: "needs info", on_fail: stop_quietly,
       stop: "The item is waiting on an answer somebody has to give before it can be worked." }
+  # An item he writes himself to learn the stack. An agent session reviews it but never takes it.
+  - { check: label_absent, label: "hands-on", on_fail: stop_quietly,
+      stop: "The item is hands-on: he writes it himself, so no session takes it." }
   - { check: claim_free,
       stop: "A published ref already claims this item, so another session is in it or left a tree behind." }
 
