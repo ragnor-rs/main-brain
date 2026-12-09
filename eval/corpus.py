@@ -19,6 +19,8 @@ finds it current spends nothing at all.
 
 import json
 import time
+import urllib.error
+import urllib.request
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -123,6 +125,7 @@ def ensure(verbose: bool = True) -> dict:
     """
     fixture = load()
     digest = harness.corpus_digest()
+    _await_schema(verbose)
     with psycopg.connect(harness.store_dsn(), autocommit=True) as connection:
         connection.execute(SNAPSHOT_TABLE)
         current = connection.execute("SELECT digest, seeded_at FROM eval_snapshot").fetchone()
@@ -132,7 +135,11 @@ def ensure(verbose: bool = True) -> dict:
                 print(f"eval corpus: reusing the snapshot seeded at {current[1].isoformat()}")
             return {"rebuilt": False, "reason": None, "messages": len(fixture["messages"])}
         if verbose:
-            print(f"eval corpus: rebuilding — {reason}")
+            print(
+                f"eval corpus: seeding the evaluation store with the fixture corpus — {reason}. "
+                "Recognition then reads it, which is the part of a rebuild that waits on the "
+                "provider and can take a while."
+            )
         _seed(connection, fixture)
         connection.execute("DELETE FROM eval_snapshot")
     # **Derivation is awaited before the snapshot is recorded, not after.** The row is what the
@@ -149,6 +156,44 @@ def ensure(verbose: bool = True) -> dict:
             (digest, datetime.now(UTC)),
         )
     return {"rebuilt": True, "reason": reason, "messages": len(fixture["messages"])}
+
+
+# How long a store that has never been started is given to be migrated. Seconds on a warm
+# machine; the bound is for one whose backend is still waiting on a core.
+SCHEMA_BUDGET_SECONDS = 300
+
+
+def _await_schema(verbose: bool) -> None:
+    """
+    Wait until the evaluation backend has migrated its store, and say that this is the wait.
+
+    **The backend applies its migrations before it serves anything**, so its health route
+    answering is the one signal that the schema is whole. The store accepts connections long
+    before that, and a suite started the moment the stack is up — which is what a deploy in a
+    tree whose evaluation store has never run does — would otherwise seed a half-built schema:
+    the table check passes against it, and the truncate then fails on a table a later migration
+    creates, erroring every case before one is asked.
+    """
+    deadline = time.monotonic() + SCHEMA_BUDGET_SECONDS
+    announced = False
+    while True:
+        try:
+            with urllib.request.urlopen(f"{harness.backend_url()}/health", timeout=5):
+                return
+        except (urllib.error.URLError, OSError) as exc:
+            if time.monotonic() >= deadline:
+                raise CorpusError(
+                    f"The evaluation backend did not come up within {SCHEMA_BUDGET_SECONDS}s, so "
+                    f"its store may not be migrated and nothing was seeded: {exc}. Check "
+                    f"`docker compose --profile eval logs {harness.BACKEND_SERVICE}`."
+                ) from exc
+        if verbose and not announced:
+            print(
+                "eval corpus: waiting for the evaluation backend to finish migrating its store "
+                "before seeding it"
+            )
+            announced = True
+        time.sleep(2)
 
 
 def _why_rebuild(current, digest: str) -> str | None:
