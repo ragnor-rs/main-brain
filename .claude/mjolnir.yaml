@@ -231,6 +231,7 @@ carriers:
   review: skill
   session: skill
   close_out: skill
+  load: skill
 
 session:
   # The tracker and commit thirds. The memory third is absent below with its reason.
