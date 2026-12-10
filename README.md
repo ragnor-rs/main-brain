@@ -111,7 +111,17 @@ does itself; `scripts/check-docs.sh` holds the two together. What a line holds a
 reading means are [`eval/README.md`](eval/README.md)'s.
 
 <!-- eval-results:start -->
-No run has been kept yet.
+The last run kept, at `db20c7bf39a3` on 2026-12-11, over 38 case(s):
+
+| Reading | Value | Taken over |
+| --- | --- | --- |
+| answers | 1.00 | 26 case(s) |
+| citations | 1.00 | 32 case(s) |
+| retrieval en | 1.00 | 6 case(s) |
+| retrieval ru | 1.00 | 20 case(s) |
+| recognition, missed | 2 (allowed 2) | 8 turn(s) that state one |
+| recognition, invented | 0 (allowed 1) | 20 turn(s) that state none |
+| cost | $4.22 | 32 call(s), 0 batch(es), 50 web search(es) |
 <!-- eval-results:end -->
 
 ## What leaves the machine
