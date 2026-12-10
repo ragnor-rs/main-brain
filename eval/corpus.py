@@ -135,6 +135,12 @@ def ensure(verbose: bool = True) -> dict:
         if reason is None:
             if verbose:
                 print(f"eval corpus: reusing the snapshot seeded at {current[1].isoformat()}")
+            # **A current snapshot is not a caught-up one, so the stages are read on reuse too.**
+            # A snapshot recorded before the wait read every stage was recorded with collapse and
+            # closure still owing work, and a backend deployed since may owe a stage again under a
+            # new version — either way the cases would score the timing. On a corpus that is
+            # caught up this costs the one sweep it takes to say so.
+            _await_stages(time.monotonic() + harness.derivation_timeout_seconds(), verbose)
             return {"rebuilt": False, "reason": None, "messages": len(fixture["messages"])}
         if verbose:
             print(

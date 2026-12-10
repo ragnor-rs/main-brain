@@ -116,14 +116,14 @@ by far the largest spend of the model budget, and a deploy happens many times a 
 change could have moved an answer or what recognition reads out of a turn; a deploy that skipped it says so, in those words, so a run that
 measured nothing cannot read as a pass.
 
-**What one run costs: about eighteen dollars**, against a budget that is finite. The set holds
-at least five cases per shape. Each case is one request, and each request that reaches
-a shape makes one generation call, with at most one retry; scoring is local and calls nothing. A
-case that settles in resolution, or on an empty read, calls no model at all. Nearly all of the
-figure is the `research` cases: that shape runs at the highest effort, searches the open web
-inside its call, and is charged again for every turn the search resumes — about three and a half
-dollars each, where a case of any other shape is a few cents. The figure is an estimate built from
-that per-case cost; what a run actually cost is measured and kept with its scores, below.
+**What one run costs is measured, not estimated**, and kept with its scores: the repository's
+`README.md` shows the last run's, against a budget that is finite. The set holds at least five
+cases per shape. Each case is one request, and each request that reaches a shape makes one
+generation call, with at most one retry; scoring is local and calls nothing. A case that settles in
+resolution, or on an empty read, calls no model at all. A `research` case costs far more than any
+other: that shape runs at the highest effort, searches the open web inside its call, and is charged
+again for every turn the search resumes. A run that rebuilds the corpus adds recognition's reading
+of it, below; one that reuses the snapshot does not.
 
 **A regression blocks the merge by convention rather than by a rail**, because branch protection
 needs a paid plan the organisation does not have. That means a red has to be reported and acted
