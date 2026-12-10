@@ -140,7 +140,7 @@ of one system.
 |---|---|---|---|
 | **0.1** | Telegram | The Telegram bot | **Completed** |
 | **0.2** | None | An MCP server over the corpus and its entities, and a mobile app | **In progress** |
-| **1.0** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact | **In progress** |
+| **1.0** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact | Later |
 | **2.0** | Google Drive, Excel, ClickUp | None | Later |
 | **3.0** | WhatsApp | Outbound messaging, over Telegram | Later |
 
