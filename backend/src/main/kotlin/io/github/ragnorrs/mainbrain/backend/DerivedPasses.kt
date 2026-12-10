@@ -80,6 +80,11 @@ internal class DerivedPasses(
      * place a sweep inside a chosen day rather than wait for one.
      */
     private val clock: Clock = Clock.systemUTC(),
+    /**
+     * Where a sweep's [PassState] line goes. The log, which is where `eval/` reads it; injected so
+     * a test can read the line without capturing a logger, as [LoggedAnswerTrace] is for its own.
+     */
+    private val passState: (String) -> Unit = { line -> stateLog.info("{}", line) },
 ) {
 
     private val log = LoggerFactory.getLogger(DerivedPasses::class.java)
@@ -197,7 +202,11 @@ internal class DerivedPasses(
         val ran = try {
             val stages = pass.stages()
             exclusion.whileHolding(pass.deriver) {
-                stages.forEach { stage -> drain(pass, stage, day) }
+                val ended = stages.map { stage -> drain(pass, stage, day) }
+                // Only for a pass that spends, because the question the line answers is whether a
+                // day's allowance left work owed — and indexing, sweeping every minute, would write
+                // one a minute to say nothing is billed.
+                if (stages.any { it.spends }) passState(PassState.line(pass.deriver, ended))
             }
         } catch (failure: Exception) {
             rethrowIfCancelled(failure)
@@ -298,11 +307,11 @@ internal class DerivedPasses(
      * success; a stall is recorded as it happens, because only the batch that stalled can say what
      * it did; and anything else still owed is the day, which [reportTheDayStopped] accounts for.
      */
-    private suspend fun drain(pass: DerivedPass, stage: PassStage, day: Day) {
+    private suspend fun drain(pass: DerivedPass, stage: PassStage, day: Day): StageEnded {
         var owed = stage.owed()
         if (owed == 0) {
             log.debug("Nothing is owed to {}.", stage.label)
-            return
+            return StageEnded(stage.label, owed = 0, stoppedByTheDay = false)
         }
         log.info("{} is {} record(s) behind.", stage.label, owed)
         var stalled = false
@@ -336,6 +345,7 @@ internal class DerivedPasses(
             spent != null -> reportTheDayStopped(stage, pass.allowance, spent, day, owed)
             else -> Unit
         }
+        return StageEnded.after(stage.label, owed, dayExhausted = spent != null, awaiting = awaiting)
     }
 
     /**
@@ -668,3 +678,6 @@ internal data class DayAllowance(val inputTokens: Long, val outputTokens: Long) 
             "and a further ${spent.cacheReadTokens} were read from cache and are not counted"
     }
 }
+
+/** The logger a sweep's [PassState] line is written through by default, under the driver's name. */
+private val stateLog = LoggerFactory.getLogger(DerivedPasses::class.java)

@@ -297,6 +297,73 @@ class DerivedPassesTest {
     }
 
     @Test
+    fun `a sweep's state line says which stage the day stopped and what it still owes`(): Unit = runBlocking {
+        // What the evaluation set's corpus wait fails a run on: a stage the day stopped owes work no
+        // sweep will do until the allowance refreshes, so waiting for it would spend the whole bound.
+        val stopped = Scripted(owed = 10, settles = 1, spends = true)
+        val ledger = FakeSpendLedger()
+        ledger.place(Deriver.INDEX, DAY_FROM, DAY_UNTIL, TokenUsage(inputTokens = 500, outputTokens = 100))
+        val lines = mutableListOf<String>()
+
+        DerivedPasses(FreeExclusion(), emptyList(), ledger, fixed(), passState = { lines += it })
+            .sweep(pass(stopped, ALLOWANCE))
+
+        assertEquals(
+            listOf(PassState.line(Deriver.INDEX, listOf(StageEnded("scripted", owed = 9, stoppedByTheDay = true)))),
+            lines,
+        )
+    }
+
+    @Test
+    fun `a stage whose work is with the provider is not stopped by the day`(): Unit = runBlocking {
+        // Collecting a submission spends nothing, so a later sweep reads it on any day: reported as
+        // stopped, it would fail an evaluation run over a corpus that was going to finish.
+        val inFlight = PassStage(
+            label = "closure",
+            batch = { Batched(said = "with the provider", awaiting = 3) },
+            owed = { 3 },
+            spends = true,
+        )
+        val ledger = FakeSpendLedger()
+        ledger.place(Deriver.INDEX, DAY_FROM, DAY_UNTIL, TokenUsage(inputTokens = 500, outputTokens = 100))
+        val lines = mutableListOf<String>()
+
+        DerivedPasses(FreeExclusion(), emptyList(), ledger, fixed(), passState = { lines += it })
+            .sweep(DerivedPass(Deriver.INDEX, quick, ALLOWANCE) { listOf(inFlight) })
+
+        assertEquals(
+            listOf(PassState.line(Deriver.INDEX, listOf(StageEnded("closure", owed = 3, stoppedByTheDay = false)))),
+            lines,
+        )
+    }
+
+    @Test
+    fun `a sweep that caught up says nothing is owed and nothing was stopped`(): Unit = runBlocking {
+        val caughtUp = Scripted(owed = 2, settles = 1, spends = true)
+        val lines = mutableListOf<String>()
+
+        DerivedPasses(FreeExclusion(), emptyList(), FakeSpendLedger(), fixed(), passState = { lines += it })
+            .sweep(pass(caughtUp))
+
+        assertEquals(
+            listOf(PassState.line(Deriver.INDEX, listOf(StageEnded("scripted", owed = 0, stoppedByTheDay = false)))),
+            lines,
+        )
+    }
+
+    @Test
+    fun `a pass none of whose stages spends writes no state line`(): Unit = runBlocking {
+        // Indexing sweeps every minute and spends nothing, so a line a minute would say only that.
+        val free = Scripted(owed = 1, settles = 1, spends = false)
+        val lines = mutableListOf<String>()
+
+        DerivedPasses(FreeExclusion(), emptyList(), FakeSpendLedger(), fixed(), passState = { lines += it })
+            .sweep(pass(free))
+
+        assertEquals(emptyList<String>(), lines)
+    }
+
+    @Test
     fun `a stage that spends nothing drains its whole backlog on an exhausted day`(): Unit = runBlocking {
         // The behaviour this reverses deliberately: a bound that refused every stage would cost the
         // corpus its retrievability to save money that indexing was never going to spend.

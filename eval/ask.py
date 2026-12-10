@@ -183,6 +183,32 @@ def _post_inside(payload: bytes) -> dict:
 
 def _trace_lines() -> list[str]:
     """Every trace line the backend has written so far, oldest first."""
+    return [line for line in log_lines() if _is_trace(line)]
+
+
+def container() -> str:
+    """
+    The identifier of the container the backend runs in now, or empty where none is running.
+
+    A line count only means something against the container that wrote it: a recreated one starts a
+    new log, and a count taken from the old one then lands somewhere inside it.
+    """
+    result = subprocess.run(
+        ["docker", "compose", "--profile", "eval", "ps", "-q", harness.backend_service()],
+        cwd=harness.compose_project_dir(),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise AskError(
+            f"Could not read which container the backend runs in: {result.stderr.strip()}"
+        )
+    return result.stdout.strip()
+
+
+def log_lines() -> list[str]:
+    """Every line the backend has written so far, oldest first."""
     result = subprocess.run(
         [
             "docker",
@@ -201,7 +227,7 @@ def _trace_lines() -> list[str]:
     )
     if result.returncode != 0:
         raise AskError(f"Could not read the backend log: {result.stderr.strip()}")
-    return [line for line in result.stdout.splitlines() if _is_trace(line)]
+    return result.stdout.splitlines()
 
 
 def _is_trace(line: str) -> bool:
