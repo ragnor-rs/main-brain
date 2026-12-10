@@ -2,13 +2,12 @@
 
 **One line per whole run, in `eval/results.jsonl`, written by the run itself.** A score read off a
 terminal is gone when the terminal is; kept beside the code it measured, a change in a score can be
-traced to the commit that moved it. A line carries the commit, the date, what the run cost, and
-each score with the number of cases it was taken over.
+traced to the commit that moved it. What a line holds is `line`'s, and `eval/README.md` states it.
 
-**Only a whole fixture run is kept.** A run narrowed with `-k` asked part of the set, and its
-denominators are not comparable with a whole run's; a run against real correspondence is a dated
-reading over a corpus that changes, which `eval/README.md` records apart. Either says it was not
-kept, rather than keeping a line nobody can compare.
+**Only a whole fixture run is kept.** A run that asked part of the set, or left recognition unread,
+measured less than a whole run and its figures do not compare with one; a run against real
+correspondence is a dated reading over a corpus that changes, which `eval/README.md` records apart.
+Each says it was not kept, rather than keeping a line nobody can compare.
 
 **A score nothing graded is kept as skipped**, never as zero and never as a pass — the rule the
 printed report follows, carried into the record.
@@ -47,9 +46,10 @@ PRICES = {
 BATCH_RATE = 0.5
 PER_SEARCH = 0.01
 
-# The two lines the provider writes, pinned by the format strings in `ClaudeProvider`. A rename
-# there leaves a run reading as having called nothing, which is why a run that asked cases and
-# matched no line says so instead of costing nothing.
+# The two lines the provider writes. `pinned` holds them to the format strings in `ClaudeProvider`,
+# and `check` runs it in the document gate: a line reworded on one side alone would drop its calls
+# out of the figure while the other kept it looking measured.
+PROVIDER = ROOT / "data/src/main/kotlin/io/github/ragnorrs/mainbrain/data/ClaudeProvider.kt"
 _CALL = re.compile(
     r"model (\S+) at \w+ effort: (\d+) in / (\d+) out, (\d+) cache read / (\d+) cache written, "
     r"(\d+) web search\(es\)"
@@ -59,6 +59,29 @@ _BATCH = re.compile(
     r"(\d+) cache read / (\d+) cache written"
 )
 _FIELDS = ("in", "out", "cache_read", "cache_write")
+
+
+def pinned(source: Path = PROVIDER) -> list[str]:
+    """
+    What keeps the two patterns from matching the provider's log lines, or nothing where both do.
+
+    Each format string the provider logs a usage with is read out of its source, every placeholder
+    filled with a figure, and held to the pattern for its kind: exactly one string per pattern, each
+    matching it. Read from the source rather than from a sample written here, because a sample would
+    be a second copy of the format that drifts with neither side.
+    """
+    found = re.findall(r'"(model \{\}[^"]*cache written[^"]*)"', source.read_text(encoding="utf-8"))
+    problems = []
+    for pattern, kind in ((_CALL, "a single call's"), (_BATCH, "a batch's")):
+        matching = [text for text in found if pattern.search(text.replace("{}", "1"))]
+        if len(matching) != 1:
+            problems.append(
+                f"{len(matching)} format string(s) in {source.name} match the pattern for {kind} "
+                "usage line, where there has to be exactly one"
+            )
+    if len(found) != 2:
+        problems.append(f"{source.name} logs {len(found)} usage line(s), where two are read")
+    return problems
 
 
 def cost(lines: list[str]) -> dict:
@@ -240,6 +263,7 @@ def main(argv: list[str]) -> int:
         render()
         return 0
     if argv == ["check"]:
+        failed = False
         text = README.read_text(encoding="utf-8")
         if _replaced(text, section(latest())) != text:
             print(
@@ -247,8 +271,11 @@ def main(argv: list[str]) -> int:
                 f"{RESULTS.relative_to(ROOT)}; run `python3 eval/results.py render`.",
                 file=sys.stderr,
             )
-            return 1
-        return 0
+            failed = True
+        for problem in pinned():
+            print(problem, file=sys.stderr)
+            failed = True
+        return 1 if failed else 0
     print("usage: results.py render|check", file=sys.stderr)
     return 2
 

@@ -138,9 +138,9 @@ the case count; each score with the number of cases it was taken over; both reco
 what each was counted over and its allowance; and what the run cost. **A score nothing graded is
 kept as skipped**, never as zero and never as a pass, as the printed report says it.
 
-**Only a whole run is kept.** One narrowed with `-k` asked part of the set, and its denominators do
-not compare with a whole run's; one against real correspondence is a reading, kept below by hand.
-Either prints that it was not kept.
+**Only a whole run is kept.** One narrowed with `-k`, or to some of the modules, asked part of the
+set or left recognition unread, and its figures do not compare with a whole run's; one against real
+correspondence is a reading, kept below by hand. Each prints that it was not kept.
 
 **The cost is measured, from the backend's log.** Every model call is logged with its model, its
 tokens and the web searches it ran, and every batch with its model and tokens, so the lines the log

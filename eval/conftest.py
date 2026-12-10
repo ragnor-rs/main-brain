@@ -458,10 +458,10 @@ def recognised(ready) -> scoring.Recognised:
     return read
 
 
-# How many lines the backend log held when the run began, or None where it could not be read.
-# What the run cost is the lines it grew by, for the reason `ask.answer` counts trace lines rather
-# than reading timestamps.
-_LOG_AT_START: list[int | None] = [None]
+# Which container the backend ran in when the run began and how many lines its log held, or None
+# where either could not be read. What the run cost is the lines it grew by, for the reason
+# `ask.answer` counts trace lines rather than reading timestamps.
+_LOG_AT_START: list[tuple[str, int] | None] = [None]
 
 
 def pytest_sessionstart(session):
@@ -475,7 +475,8 @@ def pytest_sessionstart(session):
     if _real():
         return
     try:
-        _LOG_AT_START[0] = len(ask.log_lines())
+        running = ask.container()
+        _LOG_AT_START[0] = (running, len(ask.log_lines())) if running else None
     except (ask.AskError, OSError):
         _LOG_AT_START[0] = None
 
@@ -515,6 +516,14 @@ def _keep(real: bool) -> str:
             f"results: not kept — this run asked {asked} of the {total} case(s), and only a whole "
             "run's figures compare with another's."
         )
+    # **Recognition read as well, because it is the one reading no case carries.** A run narrowed
+    # to the case-parametrised modules asks every case and still measured less than the set, so
+    # counting cases alone would keep it as whole and render it over the last run that was.
+    if scoring.recognition_read() is None:
+        return (
+            "results: not kept — this run did not read recognition, and only a whole run's "
+            "figures compare with another's."
+        )
     spent = _spent()
     head, dirty = results.commit()
     record = results.line(
@@ -542,15 +551,17 @@ def _spent() -> dict | None:
     """
     What the run was billed, from the lines the backend log grew by, or None where unmeasured.
 
-    Unmeasured where the log was unreadable at either end, where it is shorter than it began —
-    the container was recreated mid-run, so a count from the start means nothing — or where it
-    grew by no model call at all over a whole run, which is a log line this reads no longer
-    matching rather than a run that cost nothing.
+    Unmeasured where the log was unreadable at either end, where the backend now runs in another
+    container than the one counted at the start — its log is a new one, so a count from the start
+    lands somewhere inside it — or where it grew by no model call at all over a whole run, which is
+    a log line this reads no longer matching rather than a run that cost nothing.
     """
-    start = _LOG_AT_START[0]
-    if start is None:
+    if _LOG_AT_START[0] is None:
         return None
+    counted, start = _LOG_AT_START[0]
     try:
+        if ask.container() != counted:
+            return None
         grown = ask.log_lines()
     except (ask.AskError, OSError):
         return None

@@ -2760,7 +2760,7 @@ second pool, no second copy of the key and no second set of retry state.
 | Work | Model | Why it is this one |
 |---|---|---|
 | Answering a question — the five request shapes | `claude-opus-5` | A dozen calls a day, and the one place a person reads the output |
-| Recognition's inference, and the classification that routes free text | `claude-sonnet-5` | Thousands of calls producing mechanical output; three fifths the price per token either way. Classification's reply is checked against the candidate set it was handed, so a worse one is caught rather than believed |
+| Recognition's inference, and the classification that routes free text | `claude-sonnet-5` | Thousands of calls producing mechanical output; two fifths the price per token either way. Classification's reply is checked against the candidate set it was handed, so a worse one is caught rather than believed |
 
 Going cheaper than `claude-sonnet-5` is an adapter change, not a configuration one:
 every request this build sends carries adaptive thinking and an `output_config`

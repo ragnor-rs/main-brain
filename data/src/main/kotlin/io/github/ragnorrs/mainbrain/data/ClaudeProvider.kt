@@ -362,7 +362,7 @@ class ClaudeProvider internal constructor(
          * **The two jobs are opposites, which is the whole argument for two models.** Answering is
          * a dozen calls a day whose quality a person reads; the bulk passes are thousands of calls
          * producing mechanical output, and they are most of what this build costs. This one is
-         * priced at three fifths of [ANSWERING] per input token and three fifths per output token.
+         * priced at two fifths of [ANSWERING] per input token and two fifths per output token.
          *
          * **It is this model rather than the cheapest one for a mechanical reason.** Every request
          * this adapter builds carries adaptive thinking and an `output_config` effort, and the

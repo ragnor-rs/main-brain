@@ -2179,11 +2179,12 @@ PYEOF
 
 # The README's evaluation scores are rendered from the last line a run kept, so the two are
 # compared by rendering again rather than by quoting either back: a line appended without the
-# section moving, or the section edited by hand, is the drift this catches.
+# section moving, or the section edited by hand, is the drift this catches. The same program holds
+# the patterns a run's cost is read with to the provider's own log format strings.
 if python3 eval/results.py check; then
-  ok "README.md's evaluation scores match the last run kept in eval/results.jsonl"
+  ok "README.md's evaluation scores match the last run kept, and a run's cost reads the provider's log lines"
 else
-  bad "README.md's evaluation scores do not match the last run kept in eval/results.jsonl"
+  bad "README.md's evaluation scores or the cost patterns disagree with what they are read from (see above)"
 fi
 
 echo
