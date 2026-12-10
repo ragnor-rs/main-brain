@@ -305,6 +305,33 @@ def report(lines: list[str] | None = None, languages: tuple[str, ...] = ()) -> l
     return out
 
 
+def summary(languages: tuple[str, ...] = ()) -> dict[str, tuple[float, int] | None]:
+    """
+    Each score's mean and the number of cases it was taken over, or None where nothing graded it.
+
+    Retrieval is keyed `retrieval <language>`, one per language [languages] names or a case was
+    graded in, then `citations` and `answers`. The one computation behind both the printed report
+    and the line a run keeps, so the two cannot disagree about a run.
+    """
+    scored = recorded()
+    present = {item.language for item in scored if item.language is not None}
+    picks = [
+        (f"retrieval {language}", _retrieval_in(language))
+        for language in sorted(set(languages) | present)
+    ]
+    picks += [("citations", lambda item: item.citations), ("answers", lambda item: item.answer)]
+    out: dict[str, tuple[float, int] | None] = {}
+    for label, pick in picks:
+        values = [value for value in (pick(item) for item in scored) if value is not None]
+        out[label] = (sum(values) / len(values), len(values)) if values else None
+    return out
+
+
+def recognition_read() -> Recognised | None:
+    """What recognition made of its fixtures in this run, or None where it was not read."""
+    return _RECOGNISED[-1] if _RECOGNISED else None
+
+
 def _case_lines(out: list[str], languages: tuple[str, ...]) -> list[str]:
     """The three scores taken over the cases, retrieval once per language."""
     scored = recorded()
@@ -312,21 +339,11 @@ def _case_lines(out: list[str], languages: tuple[str, ...]) -> list[str]:
         out.append("evaluation set: nothing was scored in this run.")
         return out
     out.append(f"evaluation set: {len(scored)} case(s)")
-    present = {item.language for item in scored if item.language is not None}
-    per_language = [
-        (f"retrieval {language}", _retrieval_in(language))
-        for language in sorted(set(languages) | present)
-    ]
-    for label, pick in (
-        *per_language,
-        ("citations   ", lambda item: item.citations),
-        ("answers     ", lambda item: item.answer),
-    ):
-        values = [value for value in (pick(item) for item in scored) if value is not None]
-        if not values:
-            out.append(f"  {label}  not graded in this run")
+    for label, reading in summary(languages).items():
+        if reading is None:
+            out.append(f"  {label:<12}  not graded in this run")
         else:
-            out.append(f"  {label}  {sum(values) / len(values):.2f}  over {len(values)} case(s)")
+            out.append(f"  {label:<12}  {reading[0]:.2f}  over {reading[1]} case(s)")
     for item in scored:
         for note in item.notes:
             out.append(f"  - {item.case}: {note}")

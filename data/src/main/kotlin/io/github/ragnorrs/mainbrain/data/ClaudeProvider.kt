@@ -196,13 +196,14 @@ class ClaudeProvider internal constructor(
      */
     private fun report(request: ModelRequest, usage: TokenUsage, ending: String?) {
         log.info(
-            "model {} at {} effort: {} in / {} out, {} cache read / {} cache written, {}.",
+            "model {} at {} effort: {} in / {} out, {} cache read / {} cache written, {} web search(es), {}.",
             model,
             request.effort.name.lowercase(),
             usage.inputTokens,
             usage.outputTokens,
             usage.cacheReadTokens,
             usage.cacheWriteTokens,
+            usage.webSearches,
             ending,
         )
     }
@@ -278,12 +279,19 @@ class ClaudeProvider internal constructor(
                 Collected.Waiting
             } else {
                 val replies = readBatch(submission)
+                // The whole usage and the model, like a single call's line, because this is the one
+                // place a batch's bill and the model it was billed at appear together: the pass's own
+                // line totals the tokens and names no model, and a batch is billed at its own rate.
+                val usage = replies.values.fold(TokenUsage.NONE) { total, reply -> total + reply.usage }
                 log.info(
-                    "model {}: batch {} ended with {} result(s), {} out.",
+                    "model {}: batch {} ended with {} result(s): {} in / {} out, {} cache read / {} cache written.",
                     model,
                     submission.value,
                     replies.size,
-                    replies.values.sumOf { it.usage.outputTokens },
+                    usage.inputTokens,
+                    usage.outputTokens,
+                    usage.cacheReadTokens,
+                    usage.cacheWriteTokens,
                 )
                 Collected.Ready(replies)
             }
@@ -354,7 +362,7 @@ class ClaudeProvider internal constructor(
          * **The two jobs are opposites, which is the whole argument for two models.** Answering is
          * a dozen calls a day whose quality a person reads; the bulk passes are thousands of calls
          * producing mechanical output, and they are most of what this build costs. This one is
-         * priced at three fifths of [ANSWERING] per input token and three fifths per output token.
+         * priced at two fifths of [ANSWERING] per input token and two fifths per output token.
          *
          * **It is this model rather than the cheapest one for a mechanical reason.** Every request
          * this adapter builds carries adaptive thinking and an `output_config` effort, and the
@@ -883,4 +891,5 @@ internal fun TokenUsage.plus(other: Usage): TokenUsage = TokenUsage(
     outputTokens = outputTokens + other.outputTokens(),
     cacheReadTokens = cacheReadTokens + other.cacheReadInputTokens().orElse(0L),
     cacheWriteTokens = cacheWriteTokens + other.cacheCreationInputTokens().orElse(0L),
+    webSearches = webSearches + (other.serverToolUse().orElse(null)?.webSearchRequests() ?: 0L),
 )

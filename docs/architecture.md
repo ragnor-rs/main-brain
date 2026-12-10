@@ -2760,7 +2760,7 @@ second pool, no second copy of the key and no second set of retry state.
 | Work | Model | Why it is this one |
 |---|---|---|
 | Answering a question — the five request shapes | `claude-opus-5` | A dozen calls a day, and the one place a person reads the output |
-| Recognition's inference, and the classification that routes free text | `claude-sonnet-5` | Thousands of calls producing mechanical output; three fifths the price per token either way. Classification's reply is checked against the candidate set it was handed, so a worse one is caught rather than believed |
+| Recognition's inference, and the classification that routes free text | `claude-sonnet-5` | Thousands of calls producing mechanical output; two fifths the price per token either way. Classification's reply is checked against the candidate set it was handed, so a worse one is caught rather than believed |
 
 Going cheaper than `claude-sonnet-5` is an adapter change, not a configuration one:
 every request this build sends carries adaptive thinking and an `output_config`
@@ -3095,6 +3095,7 @@ main-brain/
     ├── harness.py · stack.py        #   Compose profile so nothing it scores is what the bot
     ├── corpus.py                    #   talks to. Seeds a pinned fixture corpus and waits for
     ├── ask.py · scoring.py          #   both derived passes before asking anything.
+    ├── results.py · results.jsonl   # a line per whole run; the README's scores read the last
     ├── fixtures/                    # corpus.json: the records. cases.json: the questions,
     │                                #   and what each one grades
     └── test_*.py                    # retrieval · citations · answers · routing

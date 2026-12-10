@@ -116,18 +116,41 @@ by far the largest spend of the model budget, and a deploy happens many times a 
 change could have moved an answer or what recognition reads out of a turn; a deploy that skipped it says so, in those words, so a run that
 measured nothing cannot read as a pass.
 
-**What one run costs: about eighteen dollars**, against a budget that is finite. The set holds
-at least five cases per shape. Each case is one request, and each request that reaches
-a shape makes one generation call, with at most one retry; scoring is local and calls nothing. A
-case that settles in resolution, or on an empty read, calls no model at all. Nearly all of the
-figure is the `research` cases: that shape runs at the highest effort, searches the open web
-inside its call, and is charged again for every turn the search resumes — about three and a half
-dollars each, where a case of any other shape is a few cents. The figure is an estimate built from
-that per-case cost, not a run measured at this size.
+**What one run costs is measured, not estimated**, and kept with its scores: the repository's
+`README.md` shows the last run's, against a budget that is finite. The set holds at least five
+cases per shape. Each case is one request, and each request that reaches a shape makes one
+generation call, with at most one retry; scoring is local and calls nothing. A case that settles in
+resolution, or on an empty read, calls no model at all. A `research` case costs far more than any
+other: that shape runs at the highest effort, searches the open web inside its call, and is charged
+again for every turn the search resumes. A run that rebuilds the corpus adds recognition's reading
+of it, below; one that reuses the snapshot does not.
 
 **A regression blocks the merge by convention rather than by a rail**, because branch protection
 needs a paid plan the organisation does not have. That means a red has to be reported and acted
 on, never noted and passed over.
+
+## What a run keeps
+
+A run that asked every case appends one line to `eval/results.jsonl` and rewrites the scores in the
+repository's `README.md` from it — both left in the tree for the change they measured to carry.
+The line holds the commit the tree stood on, and whether the tree held changes beyond it; the date;
+the case count; each score with the number of cases it was taken over; both recognition counts with
+what each was counted over and its allowance; and what the run cost. **A score nothing graded is
+kept as skipped**, never as zero and never as a pass, as the printed report says it.
+
+**Only a whole run is kept.** One narrowed with `-k`, or to some of the modules, asked part of the
+set or left recognition unread, and its figures do not compare with a whole run's; one against real
+correspondence is a reading, kept below by hand. Each prints that it was not kept.
+
+**The cost is measured, from the backend's log.** Every model call is logged with its model, its
+tokens and the web searches it ran, and every batch with its model and tokens, so the lines the log
+grew by during the run are what the run was billed for. `eval/results.py` prices them from a dated
+table of rates, a batch at half the token rates and a cache write at the one-hour rate this build's
+breakpoints use. A model the table holds no rate for leaves the figure unpriced and named. The cost
+is kept as skipped where the log could not be read across the run, where its container was
+recreated mid-run, or where it grew by no model call at all — the last meaning the line this reads
+has changed shape, not that the run was free. `scripts/check-docs.sh` holds the README's table to
+the last line.
 
 ## Its own stack, and its own corpus
 

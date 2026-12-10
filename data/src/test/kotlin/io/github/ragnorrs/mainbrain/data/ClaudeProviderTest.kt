@@ -11,6 +11,7 @@ import com.anthropic.models.messages.Message
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.RefusalStopDetails
+import com.anthropic.models.messages.ServerToolUsage
 import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.TextBlock
 import com.anthropic.models.messages.ThinkingBlock
@@ -70,7 +71,13 @@ class ClaudeProviderTest {
      * The SDK's builders demand every field the wire format declares, nullable ones included —
      * so the ones this build does not read are set to null explicitly rather than omitted.
      */
-    private fun usage(input: Long = 100, output: Long = 20, cacheRead: Long = 0, cacheWrite: Long = 0): Usage =
+    private fun usage(
+        input: Long = 100,
+        output: Long = 20,
+        cacheRead: Long = 0,
+        cacheWrite: Long = 0,
+        searches: Long? = null,
+    ): Usage =
         Usage.builder()
             .inputTokens(input)
             .outputTokens(output)
@@ -79,7 +86,9 @@ class ClaudeProviderTest {
             .cacheCreation(null)
             .inferenceGeo(null)
             .outputTokensDetails(null)
-            .serverToolUse(null)
+            .serverToolUse(
+                searches?.let { ServerToolUsage.builder().webSearchRequests(it).webFetchRequests(0).build() },
+            )
             .serviceTier(null)
             .build()
 
@@ -311,6 +320,30 @@ class ClaudeProviderTest {
             TokenUsage(inputTokens = 150, outputTokens = 30, cacheReadTokens = 8, cacheWriteTokens = 3),
             outcome.usage,
         )
+    }
+
+    @Test
+    fun `a resumed turn counts the searches of every request it made`() {
+        // Billed per search beside the tokens, so a figure reading only the last response would
+        // under-report the open-web shape, whose turns are the ones that pause.
+        val outcome = exchange(ClaudeProvider.ANSWERING, request(openWeb = true), continuations = 3) { params ->
+            if (params.messages().size == 1) {
+                reply(StopReason.PAUSE_TURN, "a", usage = usage(searches = 4))
+            } else {
+                reply(StopReason.END_TURN, "b", usage = usage(searches = 2))
+            }
+        }
+
+        assertEquals(6, outcome.usage.webSearches)
+    }
+
+    @Test
+    fun `a reply that ran no server tool counts no search`() {
+        val outcome = exchange(ClaudeProvider.ANSWERING, request(), continuations = 3) {
+            reply(StopReason.END_TURN, "a")
+        }
+
+        assertEquals(0, outcome.usage.webSearches)
     }
 
     @Test
