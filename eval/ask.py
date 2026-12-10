@@ -201,7 +201,9 @@ def container() -> str:
         check=False,
     )
     if result.returncode != 0:
-        raise AskError(f"Could not read which container the backend runs in: {result.stderr.strip()}")
+        raise AskError(
+            f"Could not read which container the backend runs in: {result.stderr.strip()}"
+        )
     return result.stdout.strip()
 
 
