@@ -315,6 +315,29 @@ class DerivedPassesTest {
     }
 
     @Test
+    fun `a stage whose work is with the provider is not stopped by the day`(): Unit = runBlocking {
+        // Collecting a submission spends nothing, so a later sweep reads it on any day: reported as
+        // stopped, it would fail an evaluation run over a corpus that was going to finish.
+        val inFlight = PassStage(
+            label = "closure",
+            batch = { Batched(said = "with the provider", awaiting = 3) },
+            owed = { 3 },
+            spends = true,
+        )
+        val ledger = FakeSpendLedger()
+        ledger.place(Deriver.INDEX, DAY_FROM, DAY_UNTIL, TokenUsage(inputTokens = 500, outputTokens = 100))
+        val lines = mutableListOf<String>()
+
+        DerivedPasses(FreeExclusion(), emptyList(), ledger, fixed(), passState = { lines += it })
+            .sweep(DerivedPass(Deriver.INDEX, quick, ALLOWANCE) { listOf(inFlight) })
+
+        assertEquals(
+            listOf(PassState.line(Deriver.INDEX, listOf(StageEnded("closure", owed = 3, stoppedByTheDay = false)))),
+            lines,
+        )
+    }
+
+    @Test
     fun `a sweep that caught up says nothing is owed and nothing was stopped`(): Unit = runBlocking {
         val caughtUp = Scripted(owed = 2, settles = 1, spends = true)
         val lines = mutableListOf<String>()

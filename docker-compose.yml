@@ -304,8 +304,9 @@ services:
       RECOGNITION_HORIZON_DAYS: ${EVAL_RECOGNITION_HORIZON_DAYS:-3650}
       # Wide enough that one sweep reads the whole fixture corpus. A stage holds one submission
       # with the provider at a time, so a corpus wider than this is read a batch turnaround at a
-      # time, and the suite's wait for derivation is sized for one. It paces and does not price,
-      # so nothing a run costs moves with it. `scripts/check-docs.sh` holds the fixture under it.
+      # time, and the suite's wait for derivation is sized for one per stage. It paces and does
+      # not price, so nothing a run costs moves with it. `scripts/check-docs.sh` holds the fixture
+      # under it.
       RECOGNITION_MESSAGES_PER_SWEEP: ${EVAL_RECOGNITION_MESSAGES_PER_SWEEP:-64}
       # **On here, against the default, because the suite cannot finish without it.** Only the
       # inference half marks messages as recognised; identity marks conversations and persons.
@@ -319,12 +320,12 @@ services:
       # tokens across every recognition stage, collapse and closure included; the day counts fresh
       # input and cache writes together, so that is about 81k against the input allowance and 73k
       # against the output one. Output varies between rebuilds — a model's reading is not the same
-      # length twice, and one rebuild had passed 88k before it was stopped — so each allowance sits
-      # at several times the larger reading. A reseed clears the day's recorded spend on this store
-      # along with the corpus, so what an allowance has to cover is one rebuild, not a day of them.
-      # It is still a backstop, against a run that reads something larger than the fixtures. A
-      # stage it stops fails the run before any case is asked, naming these two settings. This is
-      # the only paid work the evaluation stack does.
+      # length twice — so each allowance sits at several times that reading. A reseed clears the
+      # day's recorded spend on this store along with the corpus, so what an allowance has to cover
+      # is one rebuild, not a day of them. It is still a backstop, against a run that reads
+      # something larger than the fixtures. A stage it stops fails the run before any case is
+      # asked, naming these two settings. They bound recognition alone: the cases are asked of
+      # the answer path, which no daily allowance bounds and `eval/README.md` prices.
       RECOGNITION_INPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_INPUT_TOKENS_PER_DAY:-400000}
       RECOGNITION_OUTPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_OUTPUT_TOKENS_PER_DAY:-400000}
       # Off here as it is everywhere, and deliberately so rather than by omission: the fixture

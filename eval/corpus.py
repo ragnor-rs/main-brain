@@ -448,19 +448,34 @@ def _await_stages(deadline: float, verbose: bool) -> None:
     work no sweep will do until the allowance refreshes, so waiting would spend the whole bound to
     learn that, and asking would score a partly derived corpus. The snapshot is not recorded, so the
     next run reseeds — which clears the day's recorded spend on this store along with the corpus.
+
+    **Stopped in two sweeps running, not one.** A sweep is held to the day it began in, so one that
+    spans midnight UTC reports a stage stopped that the next sweep, on a fresh allowance, carries on
+    with; the same stage stopped again a sweep later is stopped on the day that is.
+
+    **The lines are counted against the container that wrote them.** A backend recreated during
+    the wait starts a new log, so the count taken from the old one would skip the new container's
+    first sweeps; a changed container is read from its first line.
     """
+    counted = ask.container()
     after = len(ask.log_lines())
     last = None
     while time.monotonic() < deadline:
+        running = ask.container()
+        if running != counted:
+            counted, after = running, 0
         sweeps = [
-            json.loads(line.split(PASS_STATE, 1)[1])
-            for line in ask.log_lines()[after:]
-            if PASS_STATE in line and line.split(PASS_STATE, 1)[1].lstrip().startswith("{")
+            _state(line) for line in ask.log_lines()[after:] if _state(line) is not None
         ]
         recognition = [sweep for sweep in sweeps if sweep.get("pass") == "recognition"]
         if recognition:
             last = recognition[-1]["stages"]
-            stopped = [stage for stage in last if stage["stopped_by_the_day"]]
+            before = {
+                stage["stage"]
+                for stage in (recognition[-2]["stages"] if len(recognition) > 1 else [])
+                if stage["stopped_by_the_day"]
+            }
+            stopped = [s for s in last if s["stopped_by_the_day"] and s["stage"] in before]
             if stopped:
                 raise CorpusError(
                     "Recognition stopped on the evaluation backend's daily allowance with work "
@@ -479,6 +494,15 @@ def _await_stages(deadline: float, verbose: bool) -> None:
                     )
                 return
         time.sleep(5)
+    if last is None:
+        # No sweep finished at all, which a slow provider does not cause: a sweep waiting on a
+        # batch still ends and says so. A pass that fails every sweep writes no state line.
+        raise CorpusError(
+            "The marks were complete but no sweep of recognition finished in time, so nothing "
+            "said where its stages stood. A sweep waiting on the provider still ends and writes "
+            "its state, so this is the pass failing: look for `The RECOGNITION pass has now "
+            f"failed` in `docker compose logs {harness.BACKEND_SERVICE}`."
+        )
     raise CorpusError(
         "The marks were complete but no sweep of recognition caught up every stage in time: "
         f"the last one read {last}. A stage still owing work and not stopped by the allowance is "
@@ -486,3 +510,23 @@ def _await_stages(deadline: float, verbose: bool) -> None:
         f"{harness.BACKEND_SERVICE}` and raise EVAL_DERIVATION_TIMEOUT_SECONDS rather than "
         "assuming a regression."
     )
+
+
+def _state(line: str) -> dict | None:
+    """
+    [line]'s pass-state payload, or None where it is not one.
+
+    **A line that merely contains the marker is not one.** The backend logs an unreadable model
+    reply verbatim, bounded, so a reply carrying the marker's text would otherwise be parsed here
+    and take the wait down with a parse error — the case `ask._is_trace` guards for its own marker.
+    """
+    if PASS_STATE not in line:
+        return None
+    payload = line.split(PASS_STATE, 1)[1].lstrip()
+    if not payload.startswith("{"):
+        return None
+    try:
+        parsed = json.loads(payload)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) and "stages" in parsed else None

@@ -9,7 +9,22 @@ import kotlinx.serialization.json.buildJsonObject
  * Where one stage of a sweep ended: how much it still owes, and whether the day's allowance is what
  * stopped it.
  */
-internal data class StageEnded(val label: String, val owed: Int, val stoppedByTheDay: Boolean)
+internal data class StageEnded(val label: String, val owed: Int, val stoppedByTheDay: Boolean) {
+
+    companion object {
+
+        /**
+         * Where a drain left a stage that still owes [owed], on a day that [dayExhausted] says is
+         * spent, with [awaiting] pieces of work left with the provider by its last batch.
+         *
+         * **Not stopped while work is with the provider.** Collecting a submission spends nothing,
+         * so a later sweep reads it whatever the day holds; only what is owed once nothing is in
+         * flight is work the day is keeping from being done.
+         */
+        fun after(label: String, owed: Int, dayExhausted: Boolean, awaiting: Int) =
+            StageEnded(label, owed, stoppedByTheDay = owed > 0 && dayExhausted && awaiting == 0)
+    }
+}
 
 /**
  * Where every stage of a pass ended in one sweep, as one line the evaluation set reads back.

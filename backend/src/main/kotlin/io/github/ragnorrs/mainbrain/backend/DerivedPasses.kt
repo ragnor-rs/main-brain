@@ -345,7 +345,7 @@ internal class DerivedPasses(
             spent != null -> reportTheDayStopped(stage, pass.allowance, spent, day, owed)
             else -> Unit
         }
-        return StageEnded(stage.label, owed, stoppedByTheDay = owed > 0 && spent != null)
+        return StageEnded.after(stage.label, owed, dayExhausted = spent != null, awaiting = awaiting)
     }
 
     /**
