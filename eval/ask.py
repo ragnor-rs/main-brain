@@ -183,6 +183,11 @@ def _post_inside(payload: bytes) -> dict:
 
 def _trace_lines() -> list[str]:
     """Every trace line the backend has written so far, oldest first."""
+    return [line for line in log_lines() if _is_trace(line)]
+
+
+def log_lines() -> list[str]:
+    """Every line the backend has written so far, oldest first."""
     result = subprocess.run(
         [
             "docker",
@@ -201,7 +206,7 @@ def _trace_lines() -> list[str]:
     )
     if result.returncode != 0:
         raise AskError(f"Could not read the backend log: {result.stderr.strip()}")
-    return [line for line in result.stdout.splitlines() if _is_trace(line)]
+    return result.stdout.splitlines()
 
 
 def _is_trace(line: str) -> bool:
