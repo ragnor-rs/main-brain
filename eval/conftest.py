@@ -22,6 +22,7 @@ rather than four requests.
 """
 
 import json
+from datetime import date
 
 import pytest
 
@@ -29,6 +30,7 @@ import ask
 import corpus
 import harness
 import recognition
+import results
 import scoring
 import stack
 
@@ -456,9 +458,32 @@ def recognised(ready) -> scoring.Recognised:
     return read
 
 
+# How many lines the backend log held when the run began, or None where it could not be read.
+# What the run cost is the lines it grew by, for the reason `ask.answer` counts trace lines rather
+# than reading timestamps.
+_LOG_AT_START: list[int | None] = [None]
+
+
+def pytest_sessionstart(session):
+    """
+    Count the backend log before anything is asked or rebuilt.
+
+    Here rather than in a fixture, because the snapshot rebuild spends before the first case is
+    asked and is part of what the run cost. A log that cannot be read leaves the cost unmeasured
+    and changes nothing else: the stack being down is the `ready` fixture's to report.
+    """
+    if _real():
+        return
+    try:
+        _LOG_AT_START[0] = len(ask.log_lines())
+    except (ask.AskError, OSError):
+        _LOG_AT_START[0] = None
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     """
-    The run's three scores and what recognition made of its fixtures, printed pass or fail.
+    The run's three scores and what recognition made of its fixtures, printed pass or fail — and
+    kept, where the run was a whole one.
 
     On failure as well, because a regression is read by comparing this run's numbers with the last
     one's — and a report that only appears on green is absent exactly when it is wanted.
@@ -473,3 +498,63 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         )
     for line in lines:
         terminalreporter.write_line(line)
+    terminalreporter.write_line(_keep(real))
+
+
+def _keep(real: bool) -> str:
+    """
+    Keep this run's line where it asked the whole set, and say which happened.
+
+    A real run and a narrowed one are said to be unkept rather than kept: see `results`.
+    """
+    if real:
+        return "results: not kept — a run against real correspondence is a reading, not the gate."
+    asked, total = len(scoring.recorded()), len(cases())
+    if asked != total:
+        return (
+            f"results: not kept — this run asked {asked} of the {total} case(s), and only a whole "
+            "run's figures compare with another's."
+        )
+    spent = _spent()
+    head, dirty = results.commit()
+    record = results.line(
+        scoring.summary(corpus_languages()),
+        scoring.recognition_read(),
+        asked,
+        spent,
+        head,
+        dirty,
+        date.today(),
+    )
+    results.keep(record)
+    results.render()
+    cost = "unmeasured" if spent is None else (
+        f"${spent['usd']:.2f}" if spent["usd"] is not None
+        else f"not priced (no rate for {', '.join(spent['unpriced'])})"
+    )
+    return (
+        f"results: kept in {results.RESULTS.relative_to(results.ROOT)} at {head}"
+        f"{' with uncommitted changes' if dirty else ''}, cost {cost}; README.md updated."
+    )
+
+
+def _spent() -> dict | None:
+    """
+    What the run was billed, from the lines the backend log grew by, or None where unmeasured.
+
+    Unmeasured where the log was unreadable at either end, where it is shorter than it began —
+    the container was recreated mid-run, so a count from the start means nothing — or where it
+    grew by no model call at all over a whole run, which is a log line this reads no longer
+    matching rather than a run that cost nothing.
+    """
+    start = _LOG_AT_START[0]
+    if start is None:
+        return None
+    try:
+        grown = ask.log_lines()
+    except (ask.AskError, OSError):
+        return None
+    if len(grown) < start:
+        return None
+    spent = results.cost(grown[start:])
+    return spent if spent["models"] else None

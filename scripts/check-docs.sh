@@ -2177,6 +2177,15 @@ else:
 sys.exit(1 if failed else 0)
 PYEOF
 
+# The README's evaluation scores are rendered from the last line a run kept, so the two are
+# compared by rendering again rather than by quoting either back: a line appended without the
+# section moving, or the section edited by hand, is the drift this catches.
+if python3 eval/results.py check; then
+  ok "README.md's evaluation scores match the last run kept in eval/results.jsonl"
+else
+  bad "README.md's evaluation scores do not match the last run kept in eval/results.jsonl"
+fi
+
 echo
 if   [ "$fail" -ne 0 ];    then echo "CHECKS FAILED"
 elif [ "$skipped" -ne 0 ]; then echo "PASSED, BUT AT LEAST ONE ASSERTION COULD NOT RUN — see SKIP above"

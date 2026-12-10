@@ -398,12 +398,18 @@ class ModelReplyUnreadable(
  * reads are counted separately from fresh input because they are billed at a fraction of the
  * price — collapsing them into one number would make a caching regression invisible, since
  * the total barely moves while the bill does.
+ *
+ * [webSearches] is not a token count and is carried here all the same, because it is billed per
+ * call beside the tokens: a search the open-web shape runs inside its turn is charged by the
+ * search, and a figure that left it out would under-report exactly the calls that cost the most.
+ * Nothing bounds a pass on it, since no pass searches.
  */
 data class TokenUsage(
     val inputTokens: Long,
     val outputTokens: Long,
     val cacheReadTokens: Long = 0,
     val cacheWriteTokens: Long = 0,
+    val webSearches: Long = 0,
 ) {
 
     /**
@@ -419,6 +425,7 @@ data class TokenUsage(
         outputTokens = outputTokens + other.outputTokens,
         cacheReadTokens = cacheReadTokens + other.cacheReadTokens,
         cacheWriteTokens = cacheWriteTokens + other.cacheWriteTokens,
+        webSearches = webSearches + other.webSearches,
     )
 
     companion object {

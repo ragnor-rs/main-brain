@@ -103,6 +103,19 @@ reaches `:domain`, that Telegram types stay inside their adapters, that ingestio
 the derived layer. The end-to-end suite and the evaluation set need a live stack, a real
 Telegram account and a model credential, so they run on a deploy rather than in CI.
 
+## Evaluation scores
+
+A whole run of the evaluation set keeps a line in [`eval/results.jsonl`](eval/results.jsonl): the
+commit, the date, what the run cost as the backend's own log billed it, and each score with the
+number of cases it was taken over, a score nothing graded kept as skipped. The table is rendered
+from the last line by `python3 eval/results.py render`, which the run does itself, and
+`scripts/check-docs.sh` holds the two together. What each reading means is
+[`eval/README.md`](eval/README.md)'s.
+
+<!-- eval-results:start -->
+No run has been kept yet.
+<!-- eval-results:end -->
+
 ## What leaves the machine
 
 The corpus, the entities and the index stay local. Outbound traffic is the model API —

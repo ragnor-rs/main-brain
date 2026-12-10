@@ -3095,6 +3095,7 @@ main-brain/
     ├── harness.py · stack.py        #   Compose profile so nothing it scores is what the bot
     ├── corpus.py                    #   talks to. Seeds a pinned fixture corpus and waits for
     ├── ask.py · scoring.py          #   both derived passes before asking anything.
+    ├── results.py · results.jsonl   # a line per whole run; the README's scores read the last
     ├── fixtures/                    # corpus.json: the records. cases.json: the questions,
     │                                #   and what each one grades
     └── test_*.py                    # retrieval · citations · answers · routing
