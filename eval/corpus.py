@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 
 import psycopg
 
+import ask
 import harness
 
 SOURCE = "TELEGRAM"
@@ -53,9 +54,10 @@ SOURCE = "TELEGRAM"
 # because a day's spend is the sum of the two, and the submission tables are already truncated: half
 # an accounting left behind is worse than none, since a bound read off it would be confidently
 # wrong rather than plainly absent. What that costs is that a reseed forgives the day's recorded
-# spend on this stack. Acceptable only here, and for a stated reason — the daily allowances on the
-# evaluation stack are a backstop against a misconfigured run rather than what bounds one, which is
-# the fixture corpus being finite. On the serving store the same reset would matter.
+# spend on this stack. Acceptable only here, and for a stated reason — the evaluation backend's
+# allowances are sized to one rebuild, which is what a reseed starts, so forgiving the day before it
+# is what lets each rebuild have the allowance it was sized to. On the serving store the same reset
+# would matter.
 TABLES = (
     "ingest_state",
     "commitment_closure",
@@ -381,6 +383,7 @@ def _await_derivation(fixture: dict, verbose: bool, timeout_seconds: int | None 
                         f"eval corpus: {messages} message(s) indexed and recognised, "
                         f"{conversations} conversation(s) recognised"
                     )
+                _await_stages(deadline, verbose)
                 return
             if verbose and marks != last:
                 print(
@@ -420,3 +423,110 @@ def _await_derivation(fixture: dict, verbose: bool, timeout_seconds: int | None 
         f"Behind: {', '.join(behind) or 'nothing — the first read never completed'}. "
         + " ".join(f"For {key}, {blame[key]}." for key in behind)
     )
+
+
+# What the backend's pass-state line is found by, a contract with `PassState` that `PassStateTest`
+# pins on the Kotlin side.
+PASS_STATE = "pass-state"
+
+# The settings that raise the evaluation backend's daily allowances, named in the refusal below.
+ALLOWANCES = ("EVAL_RECOGNITION_INPUT_TOKENS_PER_DAY", "EVAL_RECOGNITION_OUTPUT_TOKENS_PER_DAY")
+
+
+def _await_stages(deadline: float, verbose: bool) -> None:
+    """
+    Wait for a sweep of recognition that owes nothing in any of its stages.
+
+    **The marks say inference has read every message, and the cases read further than that.** A
+    commitment is merged by collapse and closed by closure, both after inference and neither of them
+    marking a record, so a corpus whose marks are complete can still hold commitments no later stage
+    has reached — and a case asked then scores the timing rather than the answer path. The backend
+    says where every stage of a sweep ended on its `pass-state` line, so the wait reads the first
+    sweep written after the marks were seen complete, and each one after it until one owes nothing.
+
+    **A stage the day's allowance stopped fails the run here, before a case is asked.** It owes
+    work no sweep will do until the allowance refreshes, so waiting would spend the whole bound to
+    learn that, and asking would score a partly derived corpus. The snapshot is not recorded, so the
+    next run reseeds — which clears the day's recorded spend on this store along with the corpus.
+
+    **Stopped in two sweeps running, not one.** A sweep is held to the day it began in, so one that
+    spans midnight UTC reports a stage stopped that the next sweep, on a fresh allowance, carries on
+    with; the same stage stopped again a sweep later is stopped on the day that is.
+
+    **The lines are counted against the container that wrote them.** A backend recreated during
+    the wait starts a new log, so the count taken from the old one would skip the new container's
+    first sweeps; a changed container is read from its first line.
+    """
+    counted = ask.container()
+    after = len(ask.log_lines())
+    last = None
+    while time.monotonic() < deadline:
+        running = ask.container()
+        if running != counted:
+            counted, after = running, 0
+        sweeps = [
+            _state(line) for line in ask.log_lines()[after:] if _state(line) is not None
+        ]
+        recognition = [sweep for sweep in sweeps if sweep.get("pass") == "recognition"]
+        if recognition:
+            last = recognition[-1]["stages"]
+            before = {
+                stage["stage"]
+                for stage in (recognition[-2]["stages"] if len(recognition) > 1 else [])
+                if stage["stopped_by_the_day"]
+            }
+            stopped = [s for s in last if s["stopped_by_the_day"] and s["stage"] in before]
+            if stopped:
+                raise CorpusError(
+                    "Recognition stopped on the evaluation backend's daily allowance with work "
+                    "still owed — "
+                    + ", ".join(f"{stage['stage']} owes {stage['owed']}" for stage in stopped)
+                    + " — so no case was asked: they would score a partly derived corpus. Raise "
+                    + " or ".join(ALLOWANCES)
+                    + " in the repository .env and run again; the next run reseeds, and a reseed "
+                    "clears the day's recorded spend on this store."
+                )
+            if all(stage["owed"] == 0 for stage in last):
+                if verbose:
+                    print(
+                        "eval corpus: every recognition stage has caught up — "
+                        + ", ".join(stage["stage"] for stage in last)
+                    )
+                return
+        time.sleep(5)
+    if last is None:
+        # No sweep finished at all, which a slow provider does not cause: a sweep waiting on a
+        # batch still ends and says so. A pass that fails every sweep writes no state line.
+        raise CorpusError(
+            "The marks were complete but no sweep of recognition finished in time, so nothing "
+            "said where its stages stood. A sweep waiting on the provider still ends and writes "
+            "its state, so this is the pass failing: look for `The RECOGNITION pass has now "
+            f"failed` in `docker compose logs {harness.BACKEND_SERVICE}`."
+        )
+    raise CorpusError(
+        "The marks were complete but no sweep of recognition caught up every stage in time: "
+        f"the last one read {last}. A stage still owing work and not stopped by the allowance is "
+        f"waiting on the provider's batch turnaround, so check `docker compose logs "
+        f"{harness.BACKEND_SERVICE}` and raise EVAL_DERIVATION_TIMEOUT_SECONDS rather than "
+        "assuming a regression."
+    )
+
+
+def _state(line: str) -> dict | None:
+    """
+    [line]'s pass-state payload, or None where it is not one.
+
+    **A line that merely contains the marker is not one.** The backend logs an unreadable model
+    reply verbatim, bounded, so a reply carrying the marker's text would otherwise be parsed here
+    and take the wait down with a parse error — the case `ask._is_trace` guards for its own marker.
+    """
+    if PASS_STATE not in line:
+        return None
+    payload = line.split(PASS_STATE, 1)[1].lstrip()
+    if not payload.startswith("{"):
+        return None
+    try:
+        parsed = json.loads(payload)
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) and "stages" in parsed else None

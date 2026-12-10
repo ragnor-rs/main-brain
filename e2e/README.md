@@ -146,3 +146,9 @@ A driver for buttons belongs with whatever first renders one.
 
 **No case for a comment.** Nothing a reader sees moves when only a comment in the bot does, so
 there is no behaviour for a case to observe, and none arrives for it.
+
+**No case for the derived passes' state line.** The backend's `pass-state` line says where each
+stage of a sweep ended, and its one reader is the evaluation set's corpus wait, which holds the
+cases until every recognition stage has caught up. Nothing a reader of the bot is shown moves with
+it, so this suite has nothing to observe; the evaluation set exercises it on every rebuild, and
+`PassStateTest` pins its form.

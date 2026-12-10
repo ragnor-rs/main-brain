@@ -176,8 +176,17 @@ shape that reads what is coming filters on whether a date is ahead of now.
 Records go in; the derived layer is produced by the stack. A span carries an embedding nobody can
 hand-write, and both derived passes are code under test — seeding their output would score the
 answer path against a derived layer this build had no part in making. Rebuilding therefore costs
-one recognition sweep over the fixtures, on top of what asking the cases costs. A run that finds
-the snapshot current spends nothing on it.
+recognition's reading of the fixtures, on top of what asking the cases costs — about half a dollar,
+at batch rates. A run that finds the snapshot current spends nothing on it.
+
+**No case is asked until every stage of recognition has caught up**, not only the first. Inference
+marks every message it reads, but collapse merges what it found and closure closes what later
+turns settled, and neither marks a record — so a corpus whose marks are complete can still hold
+commitments no later stage has reached. The backend writes where each stage of a sweep ended on a
+`pass-state` line, and the wait reads it: a sweep owing nothing in any stage releases the cases,
+and a stage the evaluation backend's daily allowance stopped fails the run at once, naming the
+setting that raises it. The allowance is sized to one measured rebuild with room, and
+`docker-compose.yml` states the measurement.
 
 ## How it sees retrieval
 

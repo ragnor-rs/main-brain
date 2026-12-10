@@ -230,12 +230,16 @@ def derivation_timeout_seconds() -> int:
     classification goes to the batch endpoint, which is allowed an hour for most submissions and up
     to a day for any of them — so a bound picked for a synchronous pass expires while the work is
     still being done, and reports a corpus that was never derived as a corpus that could not be.
-    The fixtures are one submission's worth, so it is one turnaround rather than several.
+    Each stage reads the whole fixture corpus in one submission, but the stages follow one another —
+    inference, then collapse over what it found, then closure over what that left — so a rebuild is
+    several turnarounds in sequence. Each usually comes back in minutes, and a whole rebuild has
+    measured under seven; the default covers that many times over, and is not sized for a provider
+    holding every submission for most of its hour.
 
-    Generous costs nothing on the path that matters: the wait polls and returns as soon as the marks
-    land, so this is the point at which it stops being worth waiting, not an estimate of how long
-    the work takes. It is settable because the one number that cannot be reasoned about from here is
-    how loaded the provider is.
+    Generous costs nothing on the path that matters: the wait polls and returns as soon as every
+    stage has caught up, so this is the point at which it stops being worth waiting, not an estimate
+    of how long the work takes. It is settable because the one number that cannot be reasoned about
+    from here is how loaded the provider is.
     """
     raw = _optional("EVAL_DERIVATION_TIMEOUT_SECONDS", "5400")
     try:

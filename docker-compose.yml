@@ -304,8 +304,9 @@ services:
       RECOGNITION_HORIZON_DAYS: ${EVAL_RECOGNITION_HORIZON_DAYS:-3650}
       # Wide enough that one sweep reads the whole fixture corpus. A stage holds one submission
       # with the provider at a time, so a corpus wider than this is read a batch turnaround at a
-      # time, and the suite's wait for derivation is sized for one. It paces and does not price,
-      # so nothing a run costs moves with it. `scripts/check-docs.sh` holds the fixture under it.
+      # time, and the suite's wait for derivation is sized for one per stage. It paces and does
+      # not price, so nothing a run costs moves with it. `scripts/check-docs.sh` holds the fixture
+      # under it.
       RECOGNITION_MESSAGES_PER_SWEEP: ${EVAL_RECOGNITION_MESSAGES_PER_SWEEP:-64}
       # **On here, against the default, because the suite cannot finish without it.** Only the
       # inference half marks messages as recognised; identity marks conversations and persons.
@@ -314,15 +315,19 @@ services:
       # the failure names the embeddings sidecar, which is not what went wrong. Named here rather
       # than left to `.env`, because Compose passes a service only the variables it lists.
       RECOGNITION_INFERENCE_ENABLED: ${EVAL_RECOGNITION_INFERENCE_ENABLED:-true}
-      # **What bounds this run is the fixture corpus being finite, and not these numbers.** The
-      # evaluation stack sweeps every few seconds against a few dozen pinned records, so a day is
-      # thousands of sweeps here and a daily allowance guards almost nothing: the reading finishes
-      # because it runs out of corpus, long before it runs out of allowance. These are set low
-      # anyway, as a backstop against a misconfigured run that reads something larger than the
-      # fixtures — not as the thing that makes a run cheap. This is the only paid work the
-      # evaluation stack does.
-      RECOGNITION_INPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_INPUT_TOKENS_PER_DAY:-200000}
-      RECOGNITION_OUTPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_OUTPUT_TOKENS_PER_DAY:-50000}
+      # **Sized to one rebuild of the fixture corpus, with room, and measured rather than guessed.**
+      # A rebuild from an empty store spent 54,813 input, 25,878 cache-written and 72,805 output
+      # tokens across every recognition stage, collapse and closure included; the day counts fresh
+      # input and cache writes together, so that is about 81k against the input allowance and 73k
+      # against the output one. Output varies between rebuilds — a model's reading is not the same
+      # length twice — so each allowance sits at several times that reading. A reseed clears the
+      # day's recorded spend on this store along with the corpus, so what an allowance has to cover
+      # is one rebuild, not a day of them. It is still a backstop, against a run that reads
+      # something larger than the fixtures. A stage it stops fails the run before any case is
+      # asked, naming these two settings. They bound recognition alone: the cases are asked of
+      # the answer path, which no daily allowance bounds and `eval/README.md` prices.
+      RECOGNITION_INPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_INPUT_TOKENS_PER_DAY:-400000}
+      RECOGNITION_OUTPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_OUTPUT_TOKENS_PER_DAY:-400000}
       # Off here as it is everywhere, and deliberately so rather than by omission: the fixture
       # corpus names every conversation after the body of work it carries, so the pass would judge
       # each one, reject none, and add its calls to what a scored run costs.
