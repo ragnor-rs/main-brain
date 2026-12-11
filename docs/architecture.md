@@ -2716,6 +2716,32 @@ ago, so the outcome carries the source time up to which the corpus is complete, 
 what each adapter reports. The assistant may answer while ingestion is behind; it may not
 imply a currency it lacks.
 
+### An answer can be watched while it is written
+
+`POST /answer/stream` is the same run as `POST /answer` with somebody watching it, and it
+returns one JSON object per line. Every line before the last is **provisional**: a draft is
+the reply as far as the model has written it, read against the same offer the finished reply
+is read against but not yet through the gate, so a claim in it may be removed and the attempt
+may be rejected and rolled again. The last line carries exactly the response `/answer` gives —
+after validation, after the gate, after attribution — so nothing is shown as final that the
+unstreamed path would not have returned, and a stream whose reply fails validation ends on the
+same answer that path reports.
+
+- **A draft is the whole reply so far, never a delta**, because one more line can change what
+  an earlier one is read as. A caller replaces the draft it holds with each new one, and one
+  that reads slower than the model writes is handed only the latest.
+- **A rejected attempt is withdrawn.** What was drafted from it stands for nothing, and a draft
+  from the retry or the final answer follows.
+- **A request is refused before the stream begins** with the status and key the other answering
+  routes use. Once it has begun, a failure is the last line, carrying the key that status
+  would have carried.
+
+The watcher reaches the one stage that calls the model as a coroutine context element rather
+than as a parameter of every stage, and is absent from every other caller's run, which asks the
+model exactly as it would unwatched. The model port's streamed call hands over the reply's text
+and nothing else; its outcome is the same one the unstreamed call returns, and is still read
+stop reason first. The bot does not ask for a stream.
+
 ## Tech stack
 
 | Concern | Choice | Why |
@@ -3022,6 +3048,7 @@ main-brain/
 │       │   ├── Material.kt                       # everything retrieved, as spans
 │       │   ├── Moment.kt                         # a message's time: one form, one calendar
 │       │   ├── AnswerTrace.kt                    # what an attempt retrieved (SEAM)
+│       │   ├── Unfolding.kt                      # a watcher shown drafts as a reply is written
 │       │   └── shape/               # one package per request shape
 │       │       ├── Shapes.kt                     # the only place naming all five
 │       │       ├── draft/ · status/              # each owns its retrieval,

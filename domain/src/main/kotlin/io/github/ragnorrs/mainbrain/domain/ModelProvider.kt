@@ -37,6 +37,31 @@ interface ModelProvider {
     suspend fun respond(request: ModelRequest): ModelOutcome
 
     /**
+     * [respond], with the reply's text handed to [written] as it is produced.
+     *
+     * **The outcome is the same one [respond] returns, and is the only thing to act on.** What
+     * [written] hears is text in arrival order and nothing else: not whether the reply finished,
+     * was refused or was truncated, which only the stop reason says and which arrives last. Joined,
+     * the pieces are the outcome's text, so a caller that showed them has shown what it will read —
+     * up to the point where the outcome says whether to stand behind it.
+     *
+     * Called on whichever thread the reply arrives on, so [written] must not block.
+     *
+     * By default nothing is handed over before the end, and then the whole text in one piece: an
+     * implementation that cannot stream is still one that answers, and a caller watching it sees
+     * the answer arrive at once rather than see nothing.
+     */
+    suspend fun respond(request: ModelRequest, written: (String) -> Unit): ModelOutcome =
+        respond(request).also { outcome ->
+            when (outcome) {
+                is ModelOutcome.Answered -> written(outcome.text)
+                is ModelOutcome.Truncated -> written(outcome.partial)
+                is ModelOutcome.Paused -> written(outcome.partial)
+                is ModelOutcome.Refused -> Unit
+            }
+        }
+
+    /**
      * Hand over several requests at once, and return the identifier they can be read back by.
      *
      * **Two functions rather than one, because the waiting is the caller's to own.** A single call

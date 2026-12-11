@@ -204,7 +204,12 @@ class Runner(
         val first = attempt(shape, from, entry, freshness)
         return when (val verdict = checked(shape, FIRST, first)) {
             is Verdict.Answered -> finish(verdict.attempt, freshness)
-            is Verdict.Rejected -> reroll(shape, first, freshness)
+            is Verdict.Rejected -> {
+                // Whatever was drafted from the rejected attempt stands for nothing now, whether a
+                // retry follows it or not.
+                currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
+                reroll(shape, first, freshness)
+            }
         }
     }
 
@@ -226,7 +231,10 @@ class Runner(
         } ?: return Answer.InsufficientEvidence(freshness)
         return when (val verdict = checked(shape, RETRY, second)) {
             is Verdict.Answered -> finish(verdict.attempt, freshness)
-            is Verdict.Rejected -> verdict.fault.givenUp(freshness)
+            is Verdict.Rejected -> {
+                currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
+                verdict.fault.givenUp(freshness)
+            }
         }
     }
 

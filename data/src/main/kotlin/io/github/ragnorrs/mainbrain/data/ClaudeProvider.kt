@@ -15,11 +15,13 @@ import com.anthropic.errors.AnthropicInvalidDataException
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicRetryableException
 import com.anthropic.errors.AnthropicServiceException
+import com.anthropic.helpers.MessageAccumulator
 import com.anthropic.models.messages.CacheControlEphemeral
 import com.anthropic.models.messages.ContentBlockParam
 import com.anthropic.models.messages.Message
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
+import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.TextBlockParam
 import com.anthropic.models.messages.ThinkingConfigAdaptive
@@ -42,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.util.Base64
+import java.util.stream.Stream
 
 /**
  * The one implementation of [ModelProvider], and the only file in this build that knows which
@@ -165,9 +168,22 @@ class ClaudeProvider internal constructor(
      * and one that is not, and a total that folded them together would hide whether the
      * breakpoint is working at all.
      */
-    override suspend fun respond(request: ModelRequest): ModelOutcome =
+    override suspend fun respond(request: ModelRequest): ModelOutcome = respondVia(request, ::send)
+
+    /**
+     * [respond], streamed, with each piece of the reply's text handed on as it arrives.
+     *
+     * The same exchange over a different send: a turn that pauses is resumed exactly as it is
+     * unstreamed, and each resumption's text follows the last, so the pieces joined are the text the
+     * outcome carries. Only text is handed on — thinking is not the answer, and neither is a search
+     * the open-web shape ran.
+     */
+    override suspend fun respond(request: ModelRequest, written: (String) -> Unit): ModelOutcome =
+        respondVia(request) { params -> sendStreaming(params, written) }
+
+    private suspend fun respondVia(request: ModelRequest, send: (MessageCreateParams) -> Message): ModelOutcome =
         try {
-            withContext(Dispatchers.IO) { exchange(model, request, continuations, ::send) }
+            withContext(Dispatchers.IO) { exchange(model, request, continuations, send) }
                 .also { outcome -> report(request, outcome.usage, outcome::class.simpleName) }
         } catch (failure: ModelUnavailable) {
             // **A failed call is logged like any other, because it was billed like any other.**
@@ -295,6 +311,22 @@ class ClaudeProvider internal constructor(
                 )
                 Collected.Ready(replies)
             }
+        }
+
+    /**
+     * One request, read as the provider writes it, and the message it adds up to.
+     *
+     * Classified as [send] classifies, so a streamed call fails in the same words an unstreamed
+     * one does: the provider breaking off mid-reply is an unreachable provider, and a body that
+     * does not deserialise is left for the exchange to call unreadable.
+     */
+    private fun sendStreaming(params: MessageCreateParams, written: (String) -> Unit): Message =
+        try {
+            client.messages().createStreaming(params).use { events -> accumulated(events.stream(), written) }
+        } catch (failure: AnthropicInvalidDataException) {
+            throw failure
+        } catch (failure: AnthropicException) {
+            throw unreachable(failure) ?: failure
         }
 
     /** Submit one batch. Blocking, so only ever called from inside the dispatcher hop above. */
@@ -867,6 +899,22 @@ internal fun StopReason.knownOrNull(): StopReason.Known? =
  */
 internal fun Message.prose(): String =
     content().mapNotNull { block -> block.text().orElse(null)?.text() }.joinToString("")
+
+/**
+ * A streamed response added up into the message it describes, its text handed to [written] on the way.
+ *
+ * Only a text delta is handed on, which is the streamed form of what [prose] reads: a thinking delta
+ * is commentary here exactly as a thinking block is there, so the pieces joined are the message's
+ * prose and nothing else.
+ */
+internal fun accumulated(events: Stream<RawMessageStreamEvent>, written: (String) -> Unit): Message {
+    val whole = MessageAccumulator.create()
+    events.forEach { event ->
+        whole.accumulate(event)
+        event.contentBlockDelta().flatMap { it.delta().text() }.ifPresent { written(it.text()) }
+    }
+    return whole.message()
+}
 
 /** Whatever the provider named, which is sometimes nothing. */
 internal fun Message.refusalCategory(): String? =

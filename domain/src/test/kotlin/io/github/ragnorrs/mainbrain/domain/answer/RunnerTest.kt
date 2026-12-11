@@ -16,6 +16,7 @@ import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -505,6 +506,41 @@ class RunnerTest {
         val fault = assertIs<Fault.NothingGrounded>(noticed.reasons.first().second)
         assertEquals(listOf("not a number"), fault.unreadable)
         assertEquals(emptyList(), fault.cited)
+    }
+
+    @Test
+    fun `whatever was drafted from a rejected attempt is withdrawn, once per rejection`(): Unit = runBlocking {
+        // A watcher shown the first attempt as it was written would otherwise keep showing a reply the
+        // gate threw away — through the retry, and past the end of a request that gave up.
+        val retrieve = stage { Progress.Carried(it.copy(retrieved = listOf(span(span("a message"))))) }
+        val generate = stage(spendsModel = true) {
+            Progress.Settled(
+                Answer.Composed(
+                    listOf(Variant("what was agreed", listOf(Claim("they agreed", emptySet(), unoffered = setOf(9))))),
+                ),
+                it,
+            )
+        }
+        var withdrawn = 0
+
+        val answer = withContext(Unfolding(drafted = {}, withdrawn = { withdrawn++ })) {
+            runner(shape(stages = listOf(retrieve, generate))).answer(ask())
+        }
+
+        assertIs<Answer.InsufficientEvidence>(answer)
+        assertEquals(2, withdrawn, "Both attempts were rejected, so both drafts stand for nothing.")
+    }
+
+    @Test
+    fun `an attempt that holds withdraws nothing`(): Unit = runBlocking {
+        val generate = stage(spendsModel = true) { Progress.Settled(composed("what was agreed"), it) }
+        var withdrawn = 0
+
+        withContext(Unfolding(drafted = {}, withdrawn = { withdrawn++ })) {
+            runner(shape(stages = listOf(generate))).answer(ask())
+        }
+
+        assertEquals(0, withdrawn)
     }
 
     @Test

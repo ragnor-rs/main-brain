@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.contract
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
@@ -100,3 +101,41 @@ data class AnswerAccepted(val id: String) {
  */
 @Serializable
 data class Failure(val key: MessageKey)
+
+/**
+ * One line of an answer that is streamed rather than returned whole.
+ *
+ * **Every event but the last is provisional, and the last is the answer.** A [Draft] is the reply as
+ * far as the model has written it, read but not yet checked: a claim in it may be dropped, a variant
+ * may be removed, and the attempt may be rejected and rolled again. [Final] carries exactly the
+ * response the unstreamed route gives for the same request, after every check it applies — so a
+ * caller shows drafts as drafts and replaces them with what [Final] says, which may be that there was
+ * nothing to answer from.
+ *
+ * **A draft is the whole reply so far and never a delta**, so each one replaces the one before it and
+ * a caller that falls behind can skip to the latest. [Withdrawn] says an attempt was rejected: what
+ * was drafted stands for nothing, and a draft from the retry or the final answer follows.
+ *
+ * [Failed] is the error contract for a failure after the stream has begun, when a status code can no
+ * longer say it. A request refused before anything was written is refused as the unstreamed route
+ * refuses it, with a status and a [Failure].
+ */
+@Serializable
+sealed interface AnswerEvent {
+
+    @Serializable
+    @SerialName("draft")
+    data class Draft(val outcome: Outcome) : AnswerEvent
+
+    @Serializable
+    @SerialName("withdrawn")
+    data object Withdrawn : AnswerEvent
+
+    @Serializable
+    @SerialName("final")
+    data class Final(val response: AnswerResponse) : AnswerEvent
+
+    @Serializable
+    @SerialName("failed")
+    data class Failed(val key: MessageKey) : AnswerEvent
+}

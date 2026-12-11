@@ -1,6 +1,7 @@
 package io.github.ragnorrs.mainbrain.backend.presentation
 
 import io.github.ragnorrs.mainbrain.contract.AnswerAccepted
+import io.github.ragnorrs.mainbrain.contract.AnswerEvent
 import io.github.ragnorrs.mainbrain.contract.AnswerRequest
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
 import io.github.ragnorrs.mainbrain.contract.Block
@@ -45,6 +46,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.Stage
 import io.github.ragnorrs.mainbrain.domain.answer.Subject
 import io.github.ragnorrs.mainbrain.domain.answer.SubjectSearch
 import io.github.ragnorrs.mainbrain.domain.answer.Turn
+import io.github.ragnorrs.mainbrain.domain.answer.Unfolding
 import io.github.ragnorrs.mainbrain.domain.answer.Variant
 import io.github.ragnorrs.mainbrain.domain.entity.CandidateMerge
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
@@ -62,8 +64,10 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -71,9 +75,13 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readUTF8Line
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -418,6 +426,108 @@ class ApiTest {
 
         assertEquals(HttpStatusCode.InternalServerError, response.status)
         assertEquals(MessageKey.UNEXPECTED_FAILURE, response.body<Failure>().key)
+    }
+
+    // --- the streamed answer ------------------------------------------------------------------
+
+    @Test
+    fun `a streamed answer ends on the response the unstreamed route gives`(): Unit = testApplication {
+        serving(
+            runner = runnerSettling(
+                Answer.Composed(listOf(variant(claims = 1))),
+                retrieved = listOf(aRetrievedSpan(1)),
+            ),
+        )
+
+        val streamed = streamedAnswerTo("what was agreed")
+
+        assertEquals(AnswerEvent.Final(answerTo("what was agreed")), streamed.last())
+    }
+
+    @Test
+    fun `a draft reaches the wire while the answer is still being written`(): Unit = testApplication {
+        // The property the route exists for, and the one a buffered response would pass every other
+        // case here without: the draft is read *before* the stage is let finish, so a route that held
+        // the body until the end never delivers the first line and the case times out.
+        val release = CompletableDeferred<Unit>()
+        val drafting = object : Stage {
+            override val spendsModel: Boolean get() = true
+
+            override suspend fun apply(exchange: Exchange): Progress {
+                currentCoroutineContext()[Unfolding]?.drafted?.invoke(Answer.Composed(listOf(Variant("half of it"))))
+                release.await()
+                return Progress.Settled(Answer.Composed(listOf(Variant("all of it"))), exchange)
+            }
+        }
+        serving(runner = runnerOver(drafting))
+
+        val events = withTimeout(STREAM_WAIT_MILLIS) {
+            jsonClient().preparePost(ANSWER_STREAM) {
+                header(SECRET_HEADER, SECRET)
+                contentType(ContentType.Application.Json)
+                setBody(AnswerRequest(text = "what was agreed"))
+            }.execute { response ->
+                assertEquals(NDJSON, response.contentType()?.withoutParameters())
+                val body = response.bodyAsChannel()
+                val first = event(requireNotNull(body.readUTF8Line()) { "The stream ended before a draft." })
+                release.complete(Unit)
+                listOf(first) + generateLines(body).map(::event)
+            }
+        }
+
+        assertEquals(AnswerEvent.Draft(Outcome.SendText(listOf(Block.Prose("half of it")))), events.first())
+        val last = assertIs<AnswerEvent.Final>(events.last())
+        assertEquals(Outcome.SendText(listOf(Block.Prose("all of it"))), last.response.outcome)
+    }
+
+    @Test
+    fun `a streamed answer that fails validation ends as the unstreamed route reports it`(): Unit = testApplication {
+        // Two rejected attempts, which the unstreamed route answers in its own words. Whatever was
+        // drafted on the way, the stream ends on that same response and nothing after it.
+        serving(runner = runnerGivingUpUnreadable())
+
+        val streamed = streamedAnswerTo("what was agreed")
+
+        assertEquals(AnswerEvent.Final(answerTo("what was agreed")), streamed.last())
+    }
+
+    @Test
+    fun `a failure once the stream has begun ends on the key a status would have carried`(): Unit = testApplication {
+        serving(
+            runner = runnerSettling(
+                Answer.InsufficientEvidence(),
+                onAsk = { throw ModelUnavailable("The model could not be reached.") },
+            ),
+        )
+
+        assertEquals(listOf(AnswerEvent.Failed(MessageKey.CANNOT_ANSWER_RIGHT_NOW)), streamedAnswerTo("anything"))
+    }
+
+    @Test
+    fun `an unexpected failure mid-stream is not come back later`(): Unit = testApplication {
+        serving(runner = runnerSettling(Answer.InsufficientEvidence(), onAsk = { error("a seam gave way") }))
+
+        assertEquals(listOf(AnswerEvent.Failed(MessageKey.UNEXPECTED_FAILURE)), streamedAnswerTo("anything"))
+    }
+
+    @Test
+    fun `a streamed request is refused as the others are, before anything is written`(): Unit = testApplication {
+        serving(runner = null)
+
+        val unauthorised = jsonClient().post(ANSWER_STREAM) {
+            contentType(ContentType.Application.Json)
+            setBody(AnswerRequest(text = "anything"))
+        }
+        val unanswerable = jsonClient().post(ANSWER_STREAM) {
+            header(SECRET_HEADER, SECRET)
+            contentType(ContentType.Application.Json)
+            setBody(AnswerRequest(text = "anything"))
+        }
+
+        assertEquals(HttpStatusCode.Unauthorized, unauthorised.status)
+        assertEquals(MessageKey.REQUEST_UNAUTHORISED, unauthorised.body<Failure>().key)
+        assertEquals(HttpStatusCode.ServiceUnavailable, unanswerable.status)
+        assertEquals(MessageKey.CANNOT_ANSWER_RIGHT_NOW, unanswerable.body<Failure>().key)
     }
 
     @Test
@@ -1810,6 +1920,24 @@ class ApiTest {
             setBody(AnswerRequest(text = text, subjectName = subjectName))
         }.body()
 
+    /** Ask for a streamed answer, with the secret, and read every event it sent. */
+    private suspend fun ApplicationTestBuilder.streamedAnswerTo(text: String): List<AnswerEvent> {
+        val response = jsonClient().post(ANSWER_STREAM) {
+            header(SECRET_HEADER, SECRET)
+            contentType(ContentType.Application.Json)
+            setBody(AnswerRequest(text = text))
+        }
+        assertEquals(HttpStatusCode.OK, response.status)
+        return response.bodyAsText().lines().filter(String::isNotBlank).map(::event)
+    }
+
+    private fun event(line: String): AnswerEvent = WIRE.decodeFromString(AnswerEvent.serializer(), line)
+
+    /** The rest of a streamed body, line by line, until it ends. */
+    private suspend fun generateLines(body: ByteReadChannel): List<String> = buildList {
+        while (true) add(body.readUTF8Line() ?: break)
+    }.filter(String::isNotBlank)
+
     /**
      * A runner that settles every request with [answer].
      *
@@ -2066,6 +2194,9 @@ class ApiTest {
         const val SETTLE_READS = 100
 
         const val SETTLE_WAIT_MILLIS = 20L
+
+        /** How long a case waits on a stream before calling it held back rather than streamed. */
+        const val STREAM_WAIT_MILLIS = 10_000L
     }
 }
 
