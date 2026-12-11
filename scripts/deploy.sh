@@ -539,8 +539,8 @@ if [[ ${#SERVICES[@]} -gt 0 ]]; then
     deploy, since rebuilding one service says nothing about a merged change to another."
 else
   say "Dev deploy complete. Versions 0.1 and 0.2 run here, so a stack-wide dev deploy from
-    a clean origin/main is what finishes their Merged cards; 1.0 and every later version
-    run on the office machine and wait for production."
+    a clean origin/main is what finishes their Merged cards whose change reaches an image;
+    1.0 and every later version run on the office machine and wait for production."
 fi
 say "This script does not touch the board. The toolkit's deploy role sweeps it, and holds
     the conditions that make the sweep honest."

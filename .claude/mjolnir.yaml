@@ -135,17 +135,29 @@ work_item:
     closed_by: orderer
 
 statuses:
-  # The board's four columns. ⚠️ `Merged` and `Done` are both written by the procedure here and
-  # neither by automation: the host's own project automation does not move them reliably, which
-  # is why this project's bookkeeping sweeps the cards a merge left behind.
+  # The board's four columns. ⚠️ `Merged` and `Done` are written by the toolkit's roles and
+  # neither by automation: the host's own project automation does not move them reliably.
   - { name: "Todo",        role: initial,     writer: procedure }
   - { name: "In Progress", role: in_flight,   writer: procedure }
   - { name: "Merged",      role: code_landed, writer: procedure }
   # ⛔ `Done` means nothing further is required for the change to be doing its job, which for a
   # change serving users is a deploy to the environment its version runs on, and for one
-  # serving the build is the integration branch itself. Both moves are the procedure's, and which
-  # of the two applies is a judgement about what a deploy would change rather than a path test.
-  - { name: "Done",        role: terminal,    writer: procedure }
+  # serving the build is the integration branch itself. The two cases are told apart by the
+  # paths the closing change touched: every path inside the files below is the procedure's move
+  # on merge, and anything else is the deploy role's, made by the sweep of a stack-wide deploy to
+  # the environment the card's version runs on. The list holds only files no image is built
+  # from, so a doubtful path falls to the deploy and waits rather than finishing unshipped.
+  - name: "Done"
+    role: terminal
+    writers:
+      - writer: procedure
+        paths: [".claude/*", ".github/*", ".mjolnir/*", "docs/*", "README.md", "CLAUDE.md",
+                "SECURITY.md", "LICENSE", "scripts/*", "e2e/*", "eval/*", "archtest/*",
+                "*/src/test/*", "embeddings/test_*", "embeddings/requirements-dev.txt",
+                "config/detekt.yml", "ruff.toml", "gradlew", "gradlew.bat", "*.gitignore",
+                "*.dockerignore", ".env.example"]
+      - writer: deploy
+        rest: true
 
 # No reverse edge is ruled here, which is a statement rather than a gap: every writer in
 # `statuses` advances, and a solo build has no batching role that would read an item left in a
