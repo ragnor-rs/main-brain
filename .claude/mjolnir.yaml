@@ -330,23 +330,34 @@ branch_model:
     - name: "project compose stack"
       cap: 1
       subject: tree
+      # The shells' entries take the script after any option and by any path to it.
       claimed_by:
         - command: "./scripts/deploy.sh"
         - command: "bash"
-          args_match: "^(\\./)?(scripts/)?deploy\\.sh( |$)"
+          args_match: "^(-[^ ]+ +)*([^ ]*/)?deploy\\.sh( |$)"
         - command: "sh"
-          args_match: "^(\\./)?(scripts/)?deploy\\.sh( |$)"
+          args_match: "^(-[^ ]+ +)*([^ ]*/)?deploy\\.sh( |$)"
         - command: "zsh"
-          args_match: "^(\\./)?(scripts/)?deploy\\.sh( |$)"
+          args_match: "^(-[^ ]+ +)*([^ ]*/)?deploy\\.sh( |$)"
         - command: "python3"
           args_match: "deploy_run\\.py\"? (.* )?start( |$)"
         - command: "docker"
           args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*compose( +-[^ ]+( +[^- ][^ ]*)?)* +up( |$)"
+      # `-n` reads the script without running it: the shell gate this repository runs.
+      never_claims:
+        - command: "bash"
+          args_match: "^(-[^ ]+ +)*-n( |$)"
+        - command: "sh"
+          args_match: "^(-[^ ]+ +)*-n( |$)"
+        - command: "zsh"
+          args_match: "^(-[^ ]+ +)*-n( |$)"
       probe: "./scripts/stack.sh count"
       probe_timeout: 8
-      # A full deploy holds the slot for most of an hour at worst, so a wait is re-run until it
-      # ends holding the place; each one fits inside a shell call's own ten minutes.
-      wait_up_to: 540
+      # A full deploy holds the slot for most of an hour at worst — the sidecar's and the index's
+      # own bounds in `scripts/deploy.sh` — so a wait is bounded by an hour and run in the
+      # background, its end re-entering the session. A wait that runs out is a stop naming the
+      # holder: the main checkout's stack, which never frees the slot by itself, is the usual one.
+      wait_up_to: 3600
       wait_holds_for: 120
       ttl: 120
 
@@ -457,6 +468,8 @@ test_tiers:
       # interface and says what they saw. The `done:` list above carries that check.
       # ⛔ No `started` either: what starts a person looking is the record the done list keeps,
       # and a machine value here would be a verdict read for a check only a person can answer.
+      # ⚠️ `deploy` means a stack still up: a full deploy from a working tree brings its stack down
+      # when it ends, so a tree is looked at after a selective deploy naming every service.
       needs: [deploy, credential, material]
       selects: "the behaviour the change under review alters, as a reader meets it"
 

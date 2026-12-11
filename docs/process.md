@@ -119,7 +119,8 @@ asking: every other tree of this repository whose stack is up or whose deploy is
 stack therefore holds the slot for as long as it is up, and a deploy the deploy role started
 detached holds it from its first second, though no lease follows it. The asking tree is left
 out, so a redeploy is never held back by its own stack. Because the count sees every holder, a
-refused deploy can wait for the slot rather than only being refused.
+refused deploy can wait for the slot, in line and for up to an hour, rather than only being
+refused; a wait that runs out stops, naming the tree that holds the slot.
 
 **The merge question is answered on the change rather than in the session**, which is what
 makes an answer outlive the window that gave it: the guard reads a recorded answer on the pull
@@ -268,8 +269,9 @@ stack it leaves.
   those is the same path for both. The script checks all of
   it before building and names the fix. A selective deploy runs no suite and needs neither
   library.
-- **What is actually up**, which the caps' leases do not say: a lease is held by a call, not by
-  what is running, so the two disagree in both directions. A stack is identified by its
+- **What is actually up**, which the build cap's leases do not say: a lease is held by a call,
+  not by what is running, so the two disagree in both directions. The stack cap counts what is
+  running, and this is the reading behind it. A stack is identified by its
   `working_dir` label and never by its project name, and a build is the greater of the Gradle
   client count and the busy daemons, never their sum:
 
@@ -283,10 +285,11 @@ stack it leaves.
   the archive: neither is a session's to take down, so a deploy waiting on one says so.
 - **One ingestion session per machine.** `TELEGRAM_SESSION_HOST_PATH` is one path while `.env` is
   one shared file, so whichever `ingest` starts second fails on the session's lock indefinitely
-  while the deploy looks green. The stack cap is what keeps a second one from starting: a
-  worktree's deploy waits while the main checkout's stack is up, and bringing that stack down
-  to test a tree is a person's decision. `INGEST_ENABLED=false` keeps the lock with the stack that ingests;
-  set it for one deploy, never in `.env`, which every tree reads.
+  while the deploy looks green. The stack cap is what keeps a second stack from starting, whether
+  or not it would ingest: a worktree's deploy waits, for up to an hour, while the main checkout's
+  stack is up, and then stops naming it; bringing that stack down to test a tree is a person's
+  decision. `INGEST_ENABLED=false` switches one deployment's ingestion off and is set for one
+  deploy, never in `.env`, which every tree reads.
 - **Read a run by its skip lines, not its exit code.** Three things skip when unconfigured, and
   each names what it wanted: the cases that drive the interface, the cases that ask about a
   subject, and the whole evaluation set when its store password, shared secret or model

@@ -96,6 +96,10 @@ it. By hand:
 MB_E2E_TARGET=dev python3 -m pytest e2e/ -v
 ```
 
+That needs a stack that is still up. The main checkout's stays up after its deploy. A full deploy
+from a working tree brings its stack down when it ends, so a tree's stack is run against by hand
+after a selective deploy naming every service.
+
 Without a configured account the Telegram checks **skip, naming what is missing**. The stack
 checks still run. An unrun check is never reported as a passing one.
 

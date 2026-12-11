@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# The Compose stack a working tree started, for the toolkit's tree removal: the four commands
-# `branch_model.teardown`, `resource_up`, `resources_running` and `resource_stop` in
-# `.claude/mjolnir.yaml` name. The toolkit runs each at the main checkout, with the tree in
-# `MJOLNIR_TREE` and, for `stop`, the stack in `MJOLNIR_RESOURCE`.
+# The Compose stacks of this repository's trees, for the toolkit: the four commands of a tree's
+# removal — `branch_model.teardown`, `resource_up`, `resources_running` and `resource_stop` in
+# `.claude/mjolnir.yaml`, which the toolkit runs at the main checkout with the tree in
+# `MJOLNIR_TREE` and, for `stop`, the stack in `MJOLNIR_RESOURCE` — and the stack cap's probe,
+# `count`, which it runs from the tree a claiming call is made in.
 #
 #   stack.sh down     bring the tree's stacks down              (teardown)
 #   stack.sh up       print each of the tree's stacks still up  (resource_up)
@@ -97,7 +98,10 @@ need_docker() {
 deploying() {
   local pid
   ps ax -o pid=,command= \
-    | awk '{ s = ($2 ~ /(^|\/)(ba|z)?sh$/) ? $3 : $2 } s ~ /(^|\/)scripts\/deploy[.]sh$/ {print $1}' \
+    | awk '{
+        s = $2
+        if (s ~ /(^|\/)(ba|z)?sh$/) { s = ""; for (i = 3; i <= NF; i++) if ($i !~ /^-/) { s = $i; break } }
+      } s ~ /(^|\/)scripts\/deploy[.]sh$/ {print $1}' \
     | while IFS= read -r pid; do
         # A process gone between the listing and this read held nothing, so it is no failure:
         # the script's own subshells come and go throughout a deploy.
