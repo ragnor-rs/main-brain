@@ -51,6 +51,10 @@ internal suspend fun RoutingContext.streamAnswer(runner: Runner?) {
         withdrawn = { events.trySend(AnswerEvent.Withdrawn) },
     )
     call.respondBytesWriter(contentType = NDJSON) {
+        // Written before the model is asked, because the engine abandons a response that has sent no
+        // byte within its write timeout, and a model thinking before its first word outlasts it.
+        writeStringUtf8(WIRE.encodeToString(AnswerEvent.serializer(), AnswerEvent.Begun) + "\n")
+        flush()
         coroutineScope {
             launch(unfolding) {
                 try {

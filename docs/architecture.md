@@ -2720,7 +2720,9 @@ imply a currency it lacks.
 
 `POST /answer/stream` is the same run as `POST /answer` with somebody watching it, and it
 returns one JSON object per line — `AnswerEvent` in `:contract`, which states what a reader may
-rely on. Every line before the last is provisional: drafts of the reply as the model writes it,
+rely on. The first line is written as soon as the request is accepted, because the server
+abandons a response that has sent nothing within its write timeout and the model may think for
+longer than that before its first word. Every line before the last is provisional: drafts of the reply as the model writes it,
 read but not yet through the gate, and a withdrawal when an attempt is rejected. The last line
 carries exactly the response `/answer` gives, so nothing is shown as final that the unstreamed
 path would not have returned, and a stream whose reply fails validation ends on the same answer

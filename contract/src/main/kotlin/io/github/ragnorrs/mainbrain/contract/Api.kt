@@ -116,12 +116,21 @@ data class Failure(val key: MessageKey)
  * a caller that falls behind can skip to the latest. [Withdrawn] says an attempt was rejected: what
  * was drafted stands for nothing, and a draft from the retry or the final answer follows.
  *
+ * [Begun] is the first line, written as soon as the request is accepted: it says the answer is being
+ * worked on, and it commits the response before the model has written anything. A server that sends
+ * no byte for long enough gives up on a response it was never handed, and the model may think for
+ * longer than that before its first word.
+ *
  * [Failed] is the error contract for a failure after the stream has begun, when a status code can no
  * longer say it. A request refused before anything was written is refused as the unstreamed route
  * refuses it, with a status and a [Failure].
  */
 @Serializable
 sealed interface AnswerEvent {
+
+    @Serializable
+    @SerialName("begun")
+    data object Begun : AnswerEvent
 
     @Serializable
     @SerialName("draft")

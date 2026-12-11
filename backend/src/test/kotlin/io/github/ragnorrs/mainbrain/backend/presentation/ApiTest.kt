@@ -70,9 +70,13 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.engine.connector
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.ktor.utils.io.ByteReadChannel
@@ -81,6 +85,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -89,6 +94,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse.BodyHandlers
 import java.time.Instant
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -469,6 +478,7 @@ class ApiTest {
             }.execute { response ->
                 assertEquals(NDJSON, response.contentType()?.withoutParameters())
                 val body = response.bodyAsChannel()
+                assertEquals(AnswerEvent.Begun, nextEvent(body, "The stream never began."))
                 val first = event(requireNotNull(body.readUTF8Line()) { "The stream ended before a draft." })
                 release.complete(Unit)
                 listOf(first) + generateLines(body).map(::event)
@@ -519,6 +529,7 @@ class ApiTest {
                     setBody(AnswerRequest(text = "what was agreed"))
                 }.execute { response ->
                     val body = response.bodyAsChannel()
+                    assertEquals(AnswerEvent.Begun, nextEvent(body, "The stream never began."))
                     val first = event(requireNotNull(body.readUTF8Line()) { "The stream ended before a draft." })
                     drafted.complete(Unit)
                     val second = event(requireNotNull(body.readUTF8Line()) { "The stream ended before a withdrawal." })
@@ -530,6 +541,54 @@ class ApiTest {
             assertEquals(AnswerEvent.Withdrawn, events[1])
             assertEquals(AnswerEvent.Final(answerTo("what was agreed")), events.last())
         }
+
+    @Test
+    fun `a stream silent past the engine's write timeout still reaches its reader`() {
+        // The in-process engine has no write timeout, which is how a route writing nothing until the
+        // model's first word passed every case above and reached no reader on the real one: the engine
+        // gave up on the response before a byte of it was sent. So this case runs on the engine the
+        // backend runs on, with the timeout cut to a second and a stage silent for twice that.
+        val silent = object : Stage {
+            override suspend fun apply(exchange: Exchange): Progress {
+                delay(SILENCE_MILLIS)
+                return Progress.Settled(Answer.Composed(listOf(Variant("after the silence"))), exchange)
+            }
+        }
+        val server = embeddedServer(
+            Netty,
+            configure = {
+                connector { port = 0 }
+                responseWriteTimeoutSeconds = 1
+            },
+        ) {
+            api(
+                secret = SECRET,
+                runner = runnerOver(silent),
+                serving = { true },
+                samplingFloor = SAMPLING_FLOOR,
+                unresolved = { _, _ -> emptyList() },
+            )
+        }.start(wait = false)
+        try {
+            val port = runBlocking { server.engine.resolvedConnectors().first().port }
+            val asked = WIRE.encodeToString(AnswerRequest(text = "what was agreed"))
+            val response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI("http://localhost:$port$ANSWER_STREAM"))
+                    .header(SECRET_HEADER, SECRET)
+                    .header(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+                    .POST(HttpRequest.BodyPublishers.ofString(asked))
+                    .build(),
+                BodyHandlers.ofString(),
+            )
+            val events = response.body().lines().filter(String::isNotBlank).map(::event)
+
+            assertEquals(AnswerEvent.Begun, events.firstOrNull())
+            val last = assertIs<AnswerEvent.Final>(events.last())
+            assertEquals(Outcome.SendText(listOf(Block.Prose("after the silence"))), last.response.outcome)
+        } finally {
+            server.stop(0, 0)
+        }
+    }
 
     @Test
     fun `a failure once the stream has begun ends on the key a status would have carried`(): Unit = testApplication {
@@ -1994,10 +2053,16 @@ class ApiTest {
             setBody(AnswerRequest(text = text))
         }
         assertEquals(HttpStatusCode.OK, response.status)
-        return response.bodyAsText().lines().filter(String::isNotBlank).map(::event)
+        val events = response.bodyAsText().lines().filter(String::isNotBlank).map(::event)
+        assertEquals(AnswerEvent.Begun, events.firstOrNull(), "A stream opens on the line that commits it.")
+        return events.drop(1)
     }
 
     private fun event(line: String): AnswerEvent = WIRE.decodeFromString(AnswerEvent.serializer(), line)
+
+    /** The next line of a streamed body as an event, failing with [missing] where the body ended. */
+    private suspend fun nextEvent(body: ByteReadChannel, missing: String): AnswerEvent =
+        event(requireNotNull(body.readUTF8Line()) { missing })
 
     /** The rest of a streamed body, line by line, until it ends. */
     private suspend fun generateLines(body: ByteReadChannel): List<String> = buildList {
@@ -2263,6 +2328,9 @@ class ApiTest {
 
         /** How long a case waits on a stream before calling it held back rather than streamed. */
         const val STREAM_WAIT_MILLIS = 10_000L
+
+        /** How long the case on the real engine keeps quiet: twice the write timeout it is served with. */
+        const val SILENCE_MILLIS = 2_000L
     }
 }
 
