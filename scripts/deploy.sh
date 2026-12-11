@@ -65,11 +65,11 @@ SIDECAR_READY_SECONDS=720
 # first poll and pays none of it.
 INDEX_DRAIN_SECONDS=1800
 
-# How long to let the evaluation backend pass its healthcheck before the evaluation set is
-# refused. Its healthcheck allows a 60-second start period and five failures ten seconds apart
-# after it, so Compose itself calls the container unhealthy within about two minutes; this is that
-# with room for the store's own healthcheck ahead of it. The wait ends when the backend is healthy,
-# so a store already migrated pays seconds of it.
+# How long to let the evaluation stack come up healthy before the evaluation set is refused. Set
+# well past the point at which `backend-eval`'s own healthcheck in `docker-compose.yml` would have
+# Compose call it unhealthy, so the bound only decides the case that healthcheck never decides: a
+# backend restarting inside its start period. The wait ends when the backend is healthy, so a store
+# already migrated pays seconds of it.
 EVAL_BACKEND_READY_SECONDS=300
 
 die() { printf '\n\033[31merror:\033[0m %s\n\n' "$*" >&2; exit 1; }
@@ -488,10 +488,10 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     # rather than surfacing as every case erroring in setup.
     say "Starting the evaluation stack"
     docker compose --profile eval up -d --build --wait --wait-timeout "$EVAL_BACKEND_READY_SECONDS" \
-      backend-eval || die "the evaluation backend did not pass its healthcheck within
-       ${EVAL_BACKEND_READY_SECONDS}s, so the evaluation set was not run: against a store still
-       being migrated every case errors in setup and nothing is scored. Its own log says why:
-       docker compose --profile eval logs backend-eval."
+      backend-eval || die "the evaluation stack did not come up healthy within
+       ${EVAL_BACKEND_READY_SECONDS}s, so the evaluation set was not run. Compose's own error
+       above says which part failed — the build, a port already taken, the store, or the backend
+       itself — and each service's log says why: docker compose --profile eval logs."
 
     say "Running the evaluation set"
     # The gate is the fixture run. A shell that still exports EVAL_REAL_CASES from a reading
