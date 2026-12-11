@@ -62,4 +62,20 @@ internal interface BackendClient {
 
     /** Ask, and come back with something to say either way. */
     suspend fun answer(request: AnswerRequest): Reached
+
+    /**
+     * A code [person] can sign in to the app with, or what to say instead.
+     *
+     * [person] is the sender identifier the guard admitted, which is what the backend ties the
+     * session to — so only somebody this interface admits can ever hold one.
+     */
+    suspend fun signInCode(person: String): Coded
+}
+
+/** What came of asking for a sign-in code. */
+internal sealed interface Coded {
+
+    data class Issued(val code: String) : Coded
+
+    data class Refused(val key: MessageKey) : Coded
 }

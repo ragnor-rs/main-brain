@@ -49,6 +49,7 @@ fun main() {
             serving = container::serving,
             samplingFloor = container.samplingFloor,
             unresolved = container::unresolved,
+            signIn = container.signIn,
         )
     }
     // Supervised so that a failure escaping the driver cannot cancel the server with it. Keeping

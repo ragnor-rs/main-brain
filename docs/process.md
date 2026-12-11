@@ -292,7 +292,7 @@ stack it leaves.
   it loads gigabytes of weights at startup and must not be restarted for being slow. Read its
   readiness instead, and its log if that stays false:
   `docker compose exec -T embeddings python -c "import urllib.request;print(urllib.request.urlopen('http://localhost:8000/health').read())"`.
-  The backend's health is read from inside its container, since Compose publishes no host port:
+  The backend's health is read from inside its container, since the one port it publishes is the app's:
   `docker compose exec -T backend curl -fsS http://localhost:8080/health`.
 - **Ingestion connected is read in its log**, as a recent sync, not from the process being up.
   Two states read as up, quiet and reading nothing, and the log tells them apart: a deployment

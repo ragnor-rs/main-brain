@@ -25,6 +25,14 @@ internal sealed interface Asked {
      * that is a sentence on its own, which the command list is.
      */
     data class AtTheEdge(val key: BotKey, val arguments: List<BotKey> = emptyList()) : Asked
+
+    /**
+     * A sign-in code for the app, for whoever sent this.
+     *
+     * Its own kind because it is neither of the others: it reaches the backend, but asks nothing of
+     * the answer path, and what it needs is the sender rather than the text.
+     */
+    data object SignInCode : Asked
 }
 
 /**
@@ -71,6 +79,16 @@ internal object Commands {
         "start" to BotKey.HELP,
     )
 
+    /** The word that asks for a sign-in code for the app. */
+    internal const val SIGN_IN = "login"
+
+    /**
+     * Every word this interface offers that the backend does not declare as a [Command].
+     *
+     * What the help text is held to, beside the declared commands.
+     */
+    internal val ownWords: Set<String> = atTheEdge.keys + SIGN_IN
+
     /**
      * Read [text], which is whatever a person sent.
      *
@@ -85,6 +103,8 @@ internal object Commands {
         val edge = command?.let { atTheEdge[it] }
         return when {
             edge != null -> Asked.AtTheEdge(edge)
+
+            command == SIGN_IN -> Asked.SignInCode
 
             // Free text, with no subject separated out. Finding a name in a sentence is work
             // nothing here can do well, and the classifier is what decides which shape this is.

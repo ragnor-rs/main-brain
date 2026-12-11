@@ -40,6 +40,18 @@ def _compose(*args: str) -> str:
     return result.stdout
 
 
+def app_address() -> str:
+    """Where the backend listens for the mobile app, as `host:port`, read from Compose.
+
+    Read rather than configured: unset, `APP_LISTEN` leaves the port to Docker, so the only
+    side that knows it is the one that published it.
+    """
+    published = _compose("port", "backend", "8080").strip().splitlines()
+    if not published:
+        raise StackError("The backend publishes no port for the app, so the app cannot reach it.")
+    return published[0]
+
+
 def states() -> dict[str, str]:
     """
     Each defined service mapped to its container state, with the absent ones included.

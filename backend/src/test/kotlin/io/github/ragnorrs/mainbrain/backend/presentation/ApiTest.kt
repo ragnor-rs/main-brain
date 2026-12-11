@@ -13,6 +13,7 @@ import io.github.ragnorrs.mainbrain.contract.Outcome
 import io.github.ragnorrs.mainbrain.contract.SubjectKind
 import io.github.ragnorrs.mainbrain.contract.SubjectRef
 import io.github.ragnorrs.mainbrain.contract.UnresolvedReport
+import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.data.SidecarUnavailable
 import io.github.ragnorrs.mainbrain.domain.BackfillProgress
 import io.github.ragnorrs.mainbrain.domain.Freshness
@@ -23,6 +24,7 @@ import io.github.ragnorrs.mainbrain.domain.ModelReplyUnreadable
 import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
 import io.github.ragnorrs.mainbrain.domain.Pass
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
+import io.github.ragnorrs.mainbrain.domain.access.SignIn
 import io.github.ragnorrs.mainbrain.domain.answer.Answer
 import io.github.ragnorrs.mainbrain.domain.answer.Candidate
 import io.github.ragnorrs.mainbrain.domain.answer.Channel
@@ -1790,6 +1792,7 @@ class ApiTest {
                     asked += floor to limit
                     unresolved.filter { it.pair.score >= floor }.take(limit)
                 },
+                signIn = SignIn(InMemoryAccessStore(), SecureCredentials()),
             )
         }
     }
