@@ -21,3 +21,6 @@ CREATE TABLE app_session (
     expires_at timestamptz NOT NULL,
     ended_at   timestamptz
 );
+
+-- Every session of one person is ended at once when they sign out everywhere.
+CREATE INDEX app_session_person ON app_session (person) WHERE ended_at IS NULL;

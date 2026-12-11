@@ -298,7 +298,12 @@ no password to set, rotate or leak.
 The backend admits a request carrying either the secret or a live session, and nothing else
 reaches a route but health and the sign-in itself. A session reaches what the secret reaches
 except the route that issues codes, so a client that signed in cannot mint itself another way
-in. Ending one session ends no other, so a lost device is signed out without touching the rest.
+in.
+
+**Who is admitted is asked at every request, not only at sign-in.** The backend reads the bot's own
+allowlist, so a session whose person has been taken off it opens nothing from the next deploy on,
+and no code is issued for them. `/logout` in the bot ends every session its sender holds, on every
+device, which is how a lost device is cut off; nobody else's session is touched.
 
 ## Source ingestion
 
@@ -2994,6 +2999,7 @@ main-brain/
 │       ├── Command.kt               # the commands the backend answers, and what each takes
 │       ├── MessageKey.kt            # localisation codes the backend emits
 │       ├── Outcome.kt               # SendText | SendStatus | SendMenu; Block marks a heading
+│       ├── SignIn.kt                # a code asked for, traded for a session
 │       └── Unresolved.kt            # the advisory read; no interface asks for it
 │
 ├── domain/                          # DOMAIN.                         depends on nothing
@@ -3024,6 +3030,8 @@ main-brain/
 │       │   ├── Span.kt · IndexEntry.kt           # a corpus span plus its embedding
 │       │   ├── Indexer.kt           # one batch of the pass; schedules nothing
 │       │   └── Chunker.kt · IndexRepository.kt   # documents only; messages 1:1
+│       ├── access/                  # signing in to a client off the host
+│       │   └── SignIn.kt            # codes and sessions; AccessStore · Credentials (SEAMs)
 │       ├── answer/
 │       │   ├── Runner.kt · Stage.kt              # machinery; knows no shape (SEAM)
 │       │   ├── Answer.kt                         # what a request ends as; no message key
@@ -3056,6 +3064,7 @@ main-brain/
 │   │   ├── Sql.kt                   # what the record repositories share
 │   │   ├── Jdbc*Repository.kt
 │   │   ├── JdbcExclusion.kt         # the advisory lock, on one pinned session
+│   │   ├── JdbcAccessStore.kt · SecureCredentials.kt   # sign-in, by digest
 │   │   └── ClaudeProvider.kt · SidecarEmbeddingProvider.kt
 │   └── src/main/resources/db/migration/   # Flyway, applied on startup
 │
@@ -3465,15 +3474,18 @@ it.
   rotation path. Telegram session files and API credentials live outside the project
   tree and are never committed: they are the highest-value secrets in the system,
   because possession of either is possession of a live account.
-- The bot↔backend hop is protected by a shared secret header, and so is every other
-  route the backend serves, including the advisory read of unresolved contact pairs —
-  which the bot does not call. Nothing but the health endpoint is open, because whatever
-  reads that one is establishing that the hop works at all.
+- The bot↔backend hop is protected by a shared secret header, and every other route the
+  backend serves takes that secret or a session a person signed in to the app with,
+  including the advisory read of unresolved contact pairs — which the bot does not call.
+  Only the secret can ask for a sign-in code. Two routes are open: health, because whatever
+  reads it is establishing that the hop works at all, and the sign-in itself, which a client
+  with no credential yet has to reach.
 - **The model API key belongs to recognition and to the answer path.** Capture needs
   no model access, so the ingest container — the one holding live session credentials
   — never sees the key, and neither does the bot.
-- No later interface — the MCP server and the mobile app in version 0.2, HubSpot in
-  1.0 — has a credential in this build.
+- The mobile app holds a session and nothing else: no shared secret, and no credential
+  that outlives signing out. No other later interface — the MCP server in version 0.2,
+  HubSpot in 1.0 — has a credential in this build.
 
 ## Operational constraints
 

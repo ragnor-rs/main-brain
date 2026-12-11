@@ -33,7 +33,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.job
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
-import java.security.MessageDigest
 
 /** The header an interface on the host proves itself with. */
 internal const val SECRET_HEADER = "X-Main-Brain-Secret"
@@ -226,7 +225,7 @@ internal fun Application.api(
 
         get(UNRESOLVED) { reportUnresolved(samplingFloor, unresolved) }
 
-        signInRoutes(signIn)
+        signInRoutes(signIn, secret)
     }
 }
 
@@ -432,7 +431,9 @@ internal fun Answer.asLogged(): String = when (this) {
  *
  * **The secret is for interfaces on the host, and a session for a person off it.** A session
  * reaches what the secret reaches except the one route that issues codes, so a client that signed
- * in cannot mint itself a way to sign in again. A secret offered and wrong is refused outright
+ * in cannot mint itself a way to sign in again. That exclusion is read off the raw path here, and
+ * routing reads the decoded one, so the route checks the secret again itself and that second check
+ * is the one that holds. A secret offered and wrong is refused outright
  * rather than falling through to the session, so a misconfigured interface reads as one.
  *
  * Compared with the platform's own constant-time check rather than with `==`. Equality on a
@@ -441,7 +442,6 @@ internal fun Answer.asLogged(): String = when (this) {
  * without thinking about it is the one that gets copied somewhere it is.
  */
 private fun Application.guard(secret: String, signIn: SignIn) {
-    val expected = secret.toByteArray()
     val phase = PipelinePhase("Admission")
     insertPhaseBefore(ApplicationCallPipeline.Call, phase)
     intercept(phase) {
@@ -452,7 +452,7 @@ private fun Application.guard(secret: String, signIn: SignIn) {
         if (path == HEALTH || path == SIGN_IN) return@intercept
         val offered = incoming.request.headers[SECRET_HEADER]
         val admitted = if (offered != null) {
-            MessageDigest.isEqual(offered.toByteArray(), expected)
+            holdsSecret(offered, secret)
         } else {
             val token = bearerToken(incoming.request.headers[HttpHeaders.Authorization])
             path != SIGN_IN_CODE && token != null && signIn.holder(token) != null

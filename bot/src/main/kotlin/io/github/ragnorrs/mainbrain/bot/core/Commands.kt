@@ -33,6 +33,9 @@ internal sealed interface Asked {
      * the answer path, and what it needs is the sender rather than the text.
      */
     data object SignInCode : Asked
+
+    /** Every app session of whoever sent this, ended — how a lost device is cut off. */
+    data object SignOutEverywhere : Asked
 }
 
 /**
@@ -82,12 +85,15 @@ internal object Commands {
     /** The word that asks for a sign-in code for the app. */
     internal const val SIGN_IN = "login"
 
+    /** The word that ends every app session of the sender. */
+    internal const val SIGN_OUT = "logout"
+
     /**
      * Every word this interface offers that the backend does not declare as a [Command].
      *
      * What the help text is held to, beside the declared commands.
      */
-    internal val ownWords: Set<String> = atTheEdge.keys + SIGN_IN
+    internal val ownWords: Set<String> = atTheEdge.keys + SIGN_IN + SIGN_OUT
 
     /**
      * Read [text], which is whatever a person sent.
@@ -105,6 +111,8 @@ internal object Commands {
             edge != null -> Asked.AtTheEdge(edge)
 
             command == SIGN_IN -> Asked.SignInCode
+
+            command == SIGN_OUT -> Asked.SignOutEverywhere
 
             // Free text, with no subject separated out. Finding a name in a sentence is work
             // nothing here can do well, and the classifier is what decides which shape this is.

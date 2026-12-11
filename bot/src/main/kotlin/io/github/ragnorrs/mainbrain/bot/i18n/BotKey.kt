@@ -56,6 +56,9 @@ internal enum class BotKey {
      */
     SIGN_IN_CODE,
 
+    /** Every app session of the sender has ended, on every device. */
+    SIGNED_OUT_EVERYWHERE,
+
     /**
      * The header above one of several drafts, taking the variant's number.
      *

@@ -50,6 +50,16 @@ class JdbcAccessStore(private val database: Database) : AccessStore {
         }
     }
 
+    override suspend fun endSessionsOf(person: Person, at: Instant): Int = database.transaction { connection ->
+        connection.prepareStatement(END_SESSIONS_OF).use { statement ->
+            statement.bind {
+                instant(at)
+                string(person.value)
+            }
+            statement.executeUpdate()
+        }
+    }
+
     private suspend fun insert(sql: String, digest: String, person: Person, expiresAt: Instant) {
         database.transaction { connection ->
             connection.prepareStatement(sql).use { statement ->
@@ -86,6 +96,10 @@ class JdbcAccessStore(private val database: Database) : AccessStore {
 
         val END_SESSION = """
             UPDATE app_session SET ended_at = ? WHERE digest = ? AND ended_at IS NULL
+        """.trimIndent()
+
+        val END_SESSIONS_OF = """
+            UPDATE app_session SET ended_at = ? WHERE person = ? AND ended_at IS NULL
         """.trimIndent()
     }
 }

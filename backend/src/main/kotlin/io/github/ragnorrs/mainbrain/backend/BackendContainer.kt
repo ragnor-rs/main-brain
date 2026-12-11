@@ -129,7 +129,11 @@ internal class BackendContainer private constructor(
         pairs.unresolved(floor, limit)
 
     /** Signing a person in to a client off the host, against codes and sessions kept in the store. */
-    val signIn: SignIn = SignIn(JdbcAccessStore(database), SecureCredentials())
+    val signIn: SignIn = SignIn(
+        store = JdbcAccessStore(database),
+        credentials = SecureCredentials(),
+        admitted = { it.value in config.admitted },
+    )
 
     /**
      * The model for the request a person is waiting on, or null when this process holds no

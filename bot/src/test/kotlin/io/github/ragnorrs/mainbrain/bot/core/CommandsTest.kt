@@ -149,6 +149,11 @@ class CommandsTest {
     }
 
     @Test
+    fun `logout asks for every app session to end`() {
+        assertEquals(Asked.SignOutEverywhere, Commands.read("/logout"))
+    }
+
+    @Test
     fun `help and start are answered here rather than sent on`() {
         assertEquals(BotKey.HELP, assertIs<Asked.AtTheEdge>(Commands.read("/help")).key)
         assertEquals(BotKey.HELP, assertIs<Asked.AtTheEdge>(Commands.read("/start")).key)

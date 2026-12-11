@@ -77,6 +77,34 @@ class HandlerTest {
     }
 
     @Test
+    fun `logout ends the admitted sender's sessions everywhere and says so`() {
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)))
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/logout")) }
+
+        assertEquals(listOf(SENDER), backend.signedOutFor)
+        assertEquals(
+            listOf(catalogue.text(BotKey.SIGNED_OUT_EVERYWHERE, null)),
+            messaging.sent.map { it.second.body },
+        )
+    }
+
+    @Test
+    fun `a logout the backend refused is said like any refusal`() {
+        val backend = ScriptedBackend(
+            Reached.Answered(answerOf(anAnswer)),
+            signedOut = MessageKey.CANNOT_ANSWER_RIGHT_NOW,
+        )
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/logout")) }
+
+        assertEquals(
+            listOf(catalogue.text(MessageKey.CANNOT_ANSWER_RIGHT_NOW, null)),
+            messaging.sent.map { it.second.body },
+        )
+    }
+
+    @Test
     fun `a sender who is not admitted gets no sign-in code`() {
         val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)))
         val messaging = RecordingMessaging()
@@ -390,11 +418,14 @@ class HandlerTest {
     private class ScriptedBackend(
         private val reached: Reached,
         private val coded: Coded = Coded.Issued("ABCD2345"),
+        private val signedOut: MessageKey? = null,
     ) : BackendClient {
 
         val asked = mutableListOf<AnswerRequest>()
 
         val codesFor = mutableListOf<String>()
+
+        val signedOutFor = mutableListOf<String>()
 
         override suspend fun answer(request: AnswerRequest): Reached {
             asked += request
@@ -404,6 +435,11 @@ class HandlerTest {
         override suspend fun signInCode(person: String): Coded {
             codesFor += person
             return coded
+        }
+
+        override suspend fun signOutEverywhere(person: String): MessageKey? {
+            signedOutFor += person
+            return signedOut
         }
     }
 

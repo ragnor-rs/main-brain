@@ -17,6 +17,13 @@ data class SignInCodeRequest(val person: String)
 @Serializable
 data class SignInCode(val code: String, val expiresAt: String)
 
+/**
+ * An interface that admits [person] asking for every app session they hold to end — how a lost
+ * device is cut off. Sent with the shared secret, as a code request is.
+ */
+@Serializable
+data class SignOutEverywhereRequest(val person: String)
+
 /** A client off the host trading a code for a session. Sent with no credential at all. */
 @Serializable
 data class SignInRequest(val code: String)

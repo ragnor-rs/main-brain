@@ -76,6 +76,16 @@ internal class Handler(
                 is Coded.Issued -> listOf(Reply(catalogue.text(BotKey.SIGN_IN_CODE, message.locale, coded.code)))
                 is Coded.Refused -> listOf(Reply(catalogue.text(coded.key, message.locale)))
             }
+
+            Asked.SignOutEverywhere -> {
+                val refused = backend.signOutEverywhere(message.sender.value)
+                val text = if (refused == null) {
+                    catalogue.text(BotKey.SIGNED_OUT_EVERYWHERE, message.locale)
+                } else {
+                    catalogue.text(refused, message.locale)
+                }
+                listOf(Reply(text))
+            }
         }
 
     private companion object {

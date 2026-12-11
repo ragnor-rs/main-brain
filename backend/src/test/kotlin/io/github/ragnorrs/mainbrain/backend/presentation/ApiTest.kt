@@ -1792,7 +1792,7 @@ class ApiTest {
                     asked += floor to limit
                     unresolved.filter { it.pair.score >= floor }.take(limit)
                 },
-                signIn = SignIn(InMemoryAccessStore(), SecureCredentials()),
+                signIn = SignIn(InMemoryAccessStore(), SecureCredentials(), admitted = { false }),
             )
         }
     }

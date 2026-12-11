@@ -409,6 +409,27 @@ class HttpBackendClientTest {
         )
     }
 
+    @Test
+    fun `signing out everywhere is asked with the secret, and a refusal is its key`() {
+        val seen = mutableListOf<HttpRequestData>()
+        val done = clientSubmitting { request ->
+            seen += request
+            respond(content = "", status = HttpStatusCode.NoContent)
+        }
+        val refused = clientSubmitting {
+            respond(
+                content = json.encodeToString(Failure(MessageKey.REQUEST_UNAUTHORISED)),
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf("Content-Type", ContentType.Application.Json.toString()),
+            )
+        }
+
+        assertEquals(null, runBlocking { done.signOutEverywhere("421") })
+        assertEquals("/sign-out/everywhere", seen.single().url.encodedPath)
+        assertEquals(SECRET, seen.single().headers["X-Main-Brain-Secret"])
+        assertEquals(MessageKey.REQUEST_UNAUTHORISED, runBlocking { refused.signOutEverywhere("421") })
+    }
+
     /** A finished answer, as the surface serves one. */
     private fun MockRequestHandleScope.answered(
         response: AnswerResponse = AnswerResponse(Outcome.SendText(listOf(Block.Prose("fine"))), Freshness()),

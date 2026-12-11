@@ -188,6 +188,9 @@ services:
       # included, so one unset secret would make the whole stack uninspectable. `scripts/deploy.sh`
       # carries the precondition that catches it before anything is built.
       BACKEND_SECRET: ${BACKEND_SECRET:-}
+      # The bot's allowlist, read here too: a session in the app admits nothing once its person
+      # is off this list, so taking somebody off it ends their app access on the next deploy.
+      ALLOWED_TELEGRAM_IDS: ${ALLOWED_TELEGRAM_IDS:-}
     ports:
       # The mobile app's way in, and the one port the serving stack publishes. Bound to the address
       # `APP_LISTEN` names -- the host's address on the local network, with a port -- and to the

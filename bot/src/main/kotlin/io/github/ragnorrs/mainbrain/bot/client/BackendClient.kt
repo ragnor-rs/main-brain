@@ -70,6 +70,9 @@ internal interface BackendClient {
      * session to — so only somebody this interface admits can ever hold one.
      */
     suspend fun signInCode(person: String): Coded
+
+    /** End every app session [person] holds, on every device; `null` when that was done. */
+    suspend fun signOutEverywhere(person: String): MessageKey?
 }
 
 /** What came of asking for a sign-in code. */

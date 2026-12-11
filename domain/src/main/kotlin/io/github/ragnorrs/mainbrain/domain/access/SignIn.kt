@@ -53,6 +53,9 @@ interface AccessStore {
 
     /** End the session [digest], returning whether there was a live one to end. */
     suspend fun endSession(digest: String, at: Instant): Boolean
+
+    /** End every live session [person] holds, returning how many there were. */
+    suspend fun endSessionsOf(person: Person, at: Instant): Int
 }
 
 /**
@@ -86,15 +89,22 @@ interface Credentials {
  * bits — and what keeps it safe is that it lives minutes and dies on first use. The session is never
  * typed, so it is long and random, and signing out ends it on the server rather than only in the
  * client.
+ *
+ * **Who is admitted is asked at every use, not only at sign-in.** [admitted] is the same set the
+ * interface issuing codes admits by, so a person taken off it holds a session that admits nothing
+ * from then on, and no code is issued for them; and a person can end every session they hold at
+ * once, which is how a lost device is cut off.
  */
 class SignIn(
     private val store: AccessStore,
     private val credentials: Credentials,
+    private val admitted: (Person) -> Boolean,
     private val clock: () -> Instant = Instant::now,
 ) {
 
-    /** Issue a code for [person], which the interface that asked hands to them. */
-    suspend fun code(person: Person): IssuedCode {
+    /** Issue a code for [person], or `null` when they are not admitted. */
+    suspend fun code(person: Person): IssuedCode? {
+        if (!admitted(person)) return null
         val code = credentials.code()
         val expiresAt = clock().plus(CODE_LIFETIME)
         store.keepCode(credentials.digest(code), person, expiresAt)
@@ -114,13 +124,18 @@ class SignIn(
             ?.let { store.redeemCode(credentials.digest(it), clock()) }
             ?.let { person -> session(person) }
 
-    /** Whose live session [token] is, or `null`. */
+    /** Whose live session [token] is, or `null` — including where its person is no longer admitted. */
     suspend fun holder(token: String): Person? =
-        token.takeIf { it.isNotBlank() }?.let { store.sessionHolder(credentials.digest(it), clock()) }
+        token.takeIf { it.isNotBlank() }
+            ?.let { store.sessionHolder(credentials.digest(it), clock()) }
+            ?.takeIf(admitted)
 
     /** End the session [token], returning whether there was a live one to end. */
     suspend fun signOut(token: String): Boolean =
         token.isNotBlank() && store.endSession(credentials.digest(token), clock())
+
+    /** End every session [person] holds, on every device, returning how many there were. */
+    suspend fun signOutEverywhere(person: Person): Int = store.endSessionsOf(person, clock())
 
     private suspend fun session(person: Person): IssuedSession {
         val token = credentials.token()

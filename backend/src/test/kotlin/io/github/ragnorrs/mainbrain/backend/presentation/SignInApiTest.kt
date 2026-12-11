@@ -5,6 +5,7 @@ import io.github.ragnorrs.mainbrain.contract.MessageKey
 import io.github.ragnorrs.mainbrain.contract.SignInCode
 import io.github.ragnorrs.mainbrain.contract.SignInCodeRequest
 import io.github.ragnorrs.mainbrain.contract.SignInRequest
+import io.github.ragnorrs.mainbrain.contract.SignOutEverywhereRequest
 import io.github.ragnorrs.mainbrain.contract.SignedIn
 import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.domain.access.AccessStore
@@ -13,6 +14,7 @@ import io.github.ragnorrs.mainbrain.domain.access.SignIn
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -111,6 +113,83 @@ class SignInApiTest {
     }
 
     @Test
+    fun `a session cannot reach the code route by spelling its path another way`(): Unit = testApplication {
+        serving()
+        val client = jsonClient()
+        val token = signedIn(client)
+
+        listOf("/sign-in/%63ode", "/sign-in/code/", "/sign-in/./code", "/SIGN-IN/code").forEach { spelled ->
+            val response = client.post(spelled) {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(SignInCodeRequest(PERSON))
+            }
+            assertFalse(response.status == HttpStatusCode.OK) {
+                "A session was issued a code at $spelled, so a client that signed in can sign itself in again."
+            }
+        }
+    }
+
+    @Test
+    fun `nobody the backend does not admit is issued a code`(): Unit = testApplication {
+        serving()
+
+        val response = jsonClient().post(SIGN_IN_CODE) {
+            header(SECRET_HEADER, SECRET)
+            contentType(ContentType.Application.Json)
+            setBody(SignInCodeRequest("999"))
+        }
+
+        assertEquals(HttpStatusCode.Forbidden, response.status)
+        assertEquals(MessageKey.REQUEST_UNAUTHORISED, response.body<Failure>().key)
+    }
+
+    @Test
+    fun `a person taken off the allowlist holds a session that opens nothing`(): Unit = testApplication {
+        serving()
+        val client = jsonClient()
+        val token = signedIn(client)
+
+        admitted -= PERSON
+
+        assertEquals(HttpStatusCode.Unauthorized, client.get(UNRESOLVED) { bearerAuth(token) }.status)
+    }
+
+    @Test
+    fun `signing out everywhere ends every session of that person and nobody else's`(): Unit = testApplication {
+        serving()
+        val client = jsonClient()
+        val lost = signedIn(client)
+        val kept = signedIn(client)
+        val other = signedIn(client, OTHER)
+
+        val response = signOutEverywhere(client, PERSON) { header(SECRET_HEADER, SECRET) }
+
+        assertEquals(HttpStatusCode.NoContent, response.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get(UNRESOLVED) { bearerAuth(lost) }.status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get(UNRESOLVED) { bearerAuth(kept) }.status)
+        assertEquals(HttpStatusCode.OK, client.get(UNRESOLVED) { bearerAuth(other) }.status)
+    }
+
+    @Test
+    fun `only the secret can sign a person out everywhere, however the path is spelled`(): Unit = testApplication {
+        serving()
+        val client = jsonClient()
+        val token = signedIn(client)
+        val victim = signedIn(client, OTHER)
+
+        listOf(SIGN_OUT_EVERYWHERE, "/sign-out/%65verywhere").forEach { spelled ->
+            val response = client.post(spelled) {
+                bearerAuth(token)
+                contentType(ContentType.Application.Json)
+                setBody(SignOutEverywhereRequest(OTHER))
+            }
+            assertEquals(HttpStatusCode.Unauthorized, response.status) { "A session signed somebody out at $spelled." }
+        }
+        assertEquals(HttpStatusCode.OK, client.get(UNRESOLVED) { bearerAuth(victim) }.status)
+    }
+
+    @Test
     fun `a wrong secret is refused even beside a live session`(): Unit = testApplication {
         serving()
         val client = jsonClient()
@@ -157,6 +236,9 @@ class SignInApiTest {
         assertEquals(null, bearerToken(null))
     }
 
+    /** Who the backend admits, which a case may change while the application runs. */
+    private val admitted = mutableSetOf(PERSON, OTHER)
+
     private fun ApplicationTestBuilder.serving(store: InMemoryAccessStore = InMemoryAccessStore()) {
         application {
             api(
@@ -165,18 +247,18 @@ class SignInApiTest {
                 serving = { true },
                 samplingFloor = 0.5,
                 unresolved = { _, _ -> emptyList() },
-                signIn = SignIn(store, SecureCredentials()),
+                signIn = SignIn(store, SecureCredentials(), admitted = { it.value in admitted }),
             )
         }
     }
 
     private fun ApplicationTestBuilder.jsonClient() = createClient { install(ContentNegotiation) { json() } }
 
-    private suspend fun codeFor(client: HttpClient): String =
+    private suspend fun codeFor(client: HttpClient, person: String = PERSON): String =
         client.post(SIGN_IN_CODE) {
             header(SECRET_HEADER, SECRET)
             contentType(ContentType.Application.Json)
-            setBody(SignInCodeRequest(PERSON))
+            setBody(SignInCodeRequest(person))
         }.body<SignInCode>().code
 
     private suspend fun redeem(client: HttpClient, code: String) =
@@ -185,13 +267,23 @@ class SignInApiTest {
             setBody(SignInRequest(code))
         }
 
-    private suspend fun signedIn(client: HttpClient): String = redeem(client, codeFor(client)).body<SignedIn>().token
+    private suspend fun signedIn(client: HttpClient, person: String = PERSON): String =
+        redeem(client, codeFor(client, person)).body<SignedIn>().token
+
+    private suspend fun signOutEverywhere(client: HttpClient, person: String, block: HttpRequestBuilder.() -> Unit) =
+        client.post(SIGN_OUT_EVERYWHERE) {
+            block()
+            contentType(ContentType.Application.Json)
+            setBody(SignOutEverywhereRequest(person))
+        }
 
     private companion object {
 
         const val SECRET = "a-secret"
 
         const val PERSON = "421"
+
+        const val OTHER = "422"
     }
 }
 
@@ -220,4 +312,7 @@ internal class InMemoryAccessStore : AccessStore {
 
     override suspend fun endSession(digest: String, at: Instant): Boolean =
         sessions[digest]?.takeIf { it.closedAt == null }?.also { it.closedAt = at } != null
+
+    override suspend fun endSessionsOf(person: Person, at: Instant): Int =
+        sessions.values.filter { it.person == person && it.closedAt == null }.onEach { it.closedAt = at }.size
 }

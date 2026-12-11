@@ -20,7 +20,7 @@ import urllib.request
 
 import pytest
 
-from conversation import emphasis
+from conversation import ask, emphasis
 from stack import app_address
 
 
@@ -69,6 +69,22 @@ def test_a_code_from_the_bot_signs_the_app_in_and_signing_out_ends_it(telegram_a
 
     status, refused = _call("GET", "/unresolved?limit=1", token=token)
     assert status == 401, f"A session still opened a route after signing out: {status} {refused}"
+
+
+@pytest.mark.telegram
+@pytest.mark.stack
+def test_logout_in_the_bot_ends_the_app_session_from_another_device(telegram_account):
+    replies = emphasis(telegram_account, "/login")
+    assert len(replies) == 1 and replies[0], f"/login delivered no code set off: {replies}"
+    status, signed_in = _call("POST", "/sign-in", {"code": replies[0][0]})
+    assert status == 200, f"The code the bot delivered was refused: {status} {signed_in}"
+    token = signed_in["token"]
+
+    said = ask(telegram_account, "/logout")
+    assert said, "/logout was answered with nothing."
+
+    status, _ = _call("GET", "/unresolved?limit=1", token=token)
+    assert status == 401, f"A session still opened a route after /logout in the bot: {status}"
 
 
 @pytest.mark.stack

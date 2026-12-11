@@ -53,6 +53,25 @@ class AccessStoreTest {
     }
 
     @Test
+    fun `ending every session of one person ends theirs and nobody else's`(): Unit = runBlocking {
+        val leaving = Person("leaving-" + digest())
+        val staying = Person("staying-" + digest())
+        val first = digest()
+        val second = digest()
+        val other = digest()
+        store.keepSession(first, leaving, now.plus(30, ChronoUnit.DAYS))
+        store.keepSession(second, leaving, now.plus(30, ChronoUnit.DAYS))
+        store.keepSession(other, staying, now.plus(30, ChronoUnit.DAYS))
+
+        assertEquals(2, store.endSessionsOf(leaving, now))
+
+        assertNull(store.sessionHolder(first, now))
+        assertNull(store.sessionHolder(second, now))
+        assertEquals(staying, store.sessionHolder(other, now))
+        assertEquals(0, store.endSessionsOf(leaving, now)) { "Nothing is left to end." }
+    }
+
+    @Test
     fun `a session has a holder until it expires or is ended`(): Unit = runBlocking {
         val kept = digest()
         val ended = digest()

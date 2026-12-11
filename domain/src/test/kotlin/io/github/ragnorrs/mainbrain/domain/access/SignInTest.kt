@@ -16,13 +16,15 @@ class SignInTest {
 
     private val store = InMemoryAccessStore()
 
-    private val signIn = SignIn(store, CountingCredentials(), clock = { now })
-
     private val person = Person("421")
+
+    private val admitted = mutableSetOf(person, Person("422"))
+
+    private val signIn = SignIn(store, CountingCredentials(), admitted = { it in admitted }, clock = { now })
 
     @Test
     fun `a code is traded once for a session that names its person`(): Unit = runBlocking {
-        val issued = signIn.code(person)
+        val issued = assertNotNull(signIn.code(person))
 
         val session = assertNotNull(signIn.redeem(issued.code))
 
@@ -35,7 +37,7 @@ class SignInTest {
 
     @Test
     fun `a code is read the way a person types it`(): Unit = runBlocking {
-        val issued = signIn.code(person)
+        val issued = assertNotNull(signIn.code(person))
         val typed = issued.code.lowercase().chunked(4).joinToString("-")
 
         assertNotNull(signIn.redeem(typed))
@@ -43,7 +45,7 @@ class SignInTest {
 
     @Test
     fun `a code past its lifetime is refused`(): Unit = runBlocking {
-        val issued = signIn.code(person)
+        val issued = assertNotNull(signIn.code(person))
         now = now.plus(SignIn.CODE_LIFETIME)
 
         assertNull(signIn.redeem(issued.code))
@@ -58,7 +60,7 @@ class SignInTest {
 
     @Test
     fun `the store keeps digests and never the code or the token`(): Unit = runBlocking {
-        val issued = signIn.code(person)
+        val issued = assertNotNull(signIn.code(person))
         val session = assertNotNull(signIn.redeem(issued.code))
 
         assertFalse(issued.code in store.codes.keys)
@@ -67,8 +69,8 @@ class SignInTest {
 
     @Test
     fun `a session past its lifetime, or signed out, has no holder`(): Unit = runBlocking {
-        val first = assertNotNull(signIn.redeem(signIn.code(person).code))
-        val second = assertNotNull(signIn.redeem(signIn.code(person).code))
+        val first = assertNotNull(signIn.redeem(assertNotNull(signIn.code(person)).code))
+        val second = assertNotNull(signIn.redeem(assertNotNull(signIn.code(person)).code))
         assertNotEquals(first.token, second.token)
 
         assertTrue(signIn.signOut(first.token))
@@ -80,6 +82,34 @@ class SignInTest {
 
         now = now.plus(SignIn.SESSION_LIFETIME)
         assertNull(signIn.holder(second.token))
+    }
+
+    @Test
+    fun `nobody outside the admitted set is issued a code`(): Unit = runBlocking {
+        assertNull(signIn.code(Person("999")))
+        assertTrue(store.codes.isEmpty())
+    }
+
+    @Test
+    fun `a person taken off the admitted set holds a session that admits nothing`(): Unit = runBlocking {
+        val session = assertNotNull(signIn.redeem(assertNotNull(signIn.code(person)).code))
+
+        admitted -= person
+
+        assertNull(signIn.holder(session.token))
+    }
+
+    @Test
+    fun `signing out everywhere ends every session of that person and nobody else's`(): Unit = runBlocking {
+        val first = assertNotNull(signIn.redeem(assertNotNull(signIn.code(person)).code))
+        val second = assertNotNull(signIn.redeem(assertNotNull(signIn.code(person)).code))
+        val other = assertNotNull(signIn.redeem(assertNotNull(signIn.code(Person("422"))).code))
+
+        assertEquals(2, signIn.signOutEverywhere(person))
+
+        assertNull(signIn.holder(first.token))
+        assertNull(signIn.holder(second.token))
+        assertEquals(Person("422"), signIn.holder(other.token))
     }
 
     @Test
@@ -131,4 +161,7 @@ class InMemoryAccessStore : AccessStore {
 
     override suspend fun endSession(digest: String, at: Instant): Boolean =
         sessions[digest]?.takeIf { it.closedAt == null }?.also { it.closedAt = at } != null
+
+    override suspend fun endSessionsOf(person: Person, at: Instant): Int =
+        sessions.values.filter { it.person == person && it.closedAt == null }.onEach { it.closedAt = at }.size
 }
