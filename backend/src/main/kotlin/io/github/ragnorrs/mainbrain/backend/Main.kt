@@ -50,6 +50,7 @@ fun main() {
             serving = container::serving,
             samplingFloor = container.samplingFloor,
             unresolved = container::unresolved,
+            signIn = container.signIn,
         )
         reads(container.reads)
     }

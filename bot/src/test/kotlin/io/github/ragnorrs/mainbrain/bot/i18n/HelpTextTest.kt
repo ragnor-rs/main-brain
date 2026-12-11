@@ -52,10 +52,10 @@ class HelpTextTest {
     @Test
     fun `every command this interface answers itself is listed`() {
         assertFalse(
-            Commands.atTheEdge.isEmpty(),
+            Commands.ownWords.isEmpty(),
             "This asserts nothing unless the interface answers some command itself.",
         )
-        Commands.atTheEdge.keys.forEach { word ->
+        Commands.ownWords.forEach { word ->
             assertTrue(
                 "/$word" in help,
                 "The help text does not mention /$word, which this interface answers out of its " +
@@ -142,7 +142,7 @@ class HelpTextTest {
         // indistinguishable from the prose describing it is not a list. Asserted through `bold`
         // rather than against a tag spelled here, so the one declaration of the vocabulary is what
         // this reads too.
-        val words = Command.entries.map { it.word } + Commands.atTheEdge.keys
+        val words = Command.entries.map { it.word } + Commands.ownWords
         assertFalse(
             words.isEmpty(),
             "No command is declared anywhere, so this iterates nothing and passes vacuously.",
@@ -171,7 +171,7 @@ class HelpTextTest {
         // emphasised has none, so what the list may set off is the token a reader acts on and
         // nothing else. Without this, emphasis added to a description passes the case above while
         // taking away exactly what it was added for.
-        val words = (Command.entries.map { it.word } + Commands.atTheEdge.keys).map { "/$it" }
+        val words = (Command.entries.map { it.word } + Commands.ownWords).map { "/$it" }
         assertFalse(
             words.isEmpty(),
             "No command is declared anywhere, so every emphasised run would read as stray and " +
@@ -245,7 +245,7 @@ class HelpTextTest {
             "The unknown-command entry is its argument and nothing else, so the reply says only " +
                 "what the command list says and a reader is not told they mistyped. Entry: $entry",
         )
-        val words = Command.entries.map { it.word } + Commands.atTheEdge.keys
+        val words = Command.entries.map { it.word } + Commands.ownWords
         assertFalse(
             words.isEmpty(),
             "No command is declared anywhere, so this iterates nothing and passes vacuously.",
@@ -265,7 +265,7 @@ class HelpTextTest {
         // The forward half: the entry taking an argument says nothing about what reaches a reader.
         // Filled the way the handler fills it, so what this reads is the message as sent.
         val delivered = Catalogue.loaded().text(BotKey.UNKNOWN_COMMAND, null, listOf(BotKey.HELP))
-        val words = Command.entries.map { it.word } + Commands.atTheEdge.keys
+        val words = Command.entries.map { it.word } + Commands.ownWords
         assertFalse(
             words.isEmpty(),
             "No command is declared anywhere, so this iterates nothing and passes vacuously.",

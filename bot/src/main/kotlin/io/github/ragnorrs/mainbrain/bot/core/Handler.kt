@@ -1,6 +1,7 @@
 package io.github.ragnorrs.mainbrain.bot.core
 
 import io.github.ragnorrs.mainbrain.bot.client.BackendClient
+import io.github.ragnorrs.mainbrain.bot.client.Coded
 import io.github.ragnorrs.mainbrain.bot.client.Reached
 import io.github.ragnorrs.mainbrain.bot.i18n.BotKey
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
@@ -67,6 +68,23 @@ internal class Handler(
                 // from this interface's own vocabulary, because the backend never says this and
                 // another interface waiting differently would word it differently.
                 Reached.Overran -> listOf(Reply(catalogue.text(BotKey.ANSWER_OVERRAN, message.locale)))
+            }
+
+            // For the sender the guard has just admitted, which is what ties the app's session to
+            // somebody this interface would answer.
+            Asked.SignInCode -> when (val coded = backend.signInCode(message.sender.value)) {
+                is Coded.Issued -> listOf(Reply(catalogue.text(BotKey.SIGN_IN_CODE, message.locale, coded.code)))
+                is Coded.Refused -> listOf(Reply(catalogue.text(coded.key, message.locale)))
+            }
+
+            Asked.SignOutEverywhere -> {
+                val refused = backend.signOutEverywhere(message.sender.value)
+                val text = if (refused == null) {
+                    catalogue.text(BotKey.SIGNED_OUT_EVERYWHERE, message.locale)
+                } else {
+                    catalogue.text(refused, message.locale)
+                }
+                listOf(Reply(text))
             }
         }
 

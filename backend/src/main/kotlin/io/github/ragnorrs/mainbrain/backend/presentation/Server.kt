@@ -6,6 +6,7 @@ import io.github.ragnorrs.mainbrain.contract.MessageKey
 import io.github.ragnorrs.mainbrain.contract.UnresolvedReport
 import io.github.ragnorrs.mainbrain.domain.EmbeddingsUnavailable
 import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
+import io.github.ragnorrs.mainbrain.domain.access.SignIn
 import io.github.ragnorrs.mainbrain.domain.answer.Answer
 import io.github.ragnorrs.mainbrain.domain.answer.Request
 import io.github.ragnorrs.mainbrain.domain.answer.Runner
@@ -32,12 +33,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.job
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
-import java.security.MessageDigest
 
-/** The header the one authorised caller proves itself with. */
+/** The header an interface on the host proves itself with. */
 internal const val SECRET_HEADER = "X-Main-Brain-Secret"
 
-/** The only open route. */
+/** One of the two open routes; [SIGN_IN] is the other. */
 internal const val HEALTH = "/health"
 
 /**
@@ -101,13 +101,18 @@ private val log = LoggerFactory.getLogger("io.github.ragnorrs.mainbrain.backend.
  * and not to a route, and the reader is a port. A deployment with no store to read them from is not
  * a state this build has — the store is the one dependency without which the backend does nothing —
  * so neither is nullable.
+ *
+ * [signIn] is how a client off the host comes to be admitted without holding the secret, and is not
+ * nullable for the same reason: it keeps its codes and sessions in the store.
  */
+@Suppress("LongParameterList") // One collaborator per thing the surface serves.
 internal fun Application.api(
     secret: String,
     runner: Runner?,
     serving: suspend () -> Boolean,
     samplingFloor: Double,
     unresolved: suspend (Double, Int) -> List<UnresolvedPair>,
+    signIn: SignIn,
 ) {
     install(ContentNegotiation) {
         json(
@@ -177,7 +182,7 @@ internal fun Application.api(
         }
     }
 
-    guardWithSecret(secret)
+    guard(secret, signIn)
 
     // Supervised and parented to the application, for the work an answer asked for separately runs
     // in: a failure there must not cancel the server, and a server that stops must cancel the work
@@ -188,7 +193,7 @@ internal fun Application.api(
         /**
          * Whether the backend is serving, which is not whether the process is alive.
          *
-         * Open, and the only route that is: whatever reads it is the thing establishing that the
+         * Open, as sign-in is: whatever reads it is the thing establishing that the
          * hop works, so requiring the secret would make an unconfigured deployment look like a
          * broken one.
          *
@@ -219,6 +224,8 @@ internal fun Application.api(
         answerAsync(runner, answering)
 
         get(UNRESOLVED) { reportUnresolved(samplingFloor, unresolved) }
+
+        signInRoutes(signIn, secret)
     }
 }
 
@@ -414,35 +421,49 @@ internal fun Answer.asLogged(): String = when (this) {
 }
 
 /**
- * Refuse anything that does not carry the shared secret, before it reaches a route.
+ * Refuse anything that carries neither the shared secret nor a live session, before it reaches a
+ * route.
  *
  * **At the pipeline rather than inside each handler**, because the property wanted is that
- * nothing is reachable without it — and a check written once per route is a check the next route
- * omits. The health route is exempt by name, which is the one exemption and is stated in one
- * place.
+ * nothing is reachable without one — and a check written once per route is a check the next route
+ * omits. Two routes are exempt by name, and both are stated here: health, and the sign-in a client
+ * with no credential yet has to be able to reach.
+ *
+ * **The secret is for interfaces on the host, and a session for a person off it.** A session
+ * reaches what the secret reaches except the one route that issues codes, so a client that signed
+ * in cannot mint itself a way to sign in again. That exclusion is read off the raw path here, and
+ * routing reads the decoded one, so the route checks the secret again itself and that second check
+ * is the one that holds. A secret offered and wrong is refused outright
+ * rather than falling through to the session, so a misconfigured interface reads as one.
  *
  * Compared with the platform's own constant-time check rather than with `==`. Equality on a
  * string stops at the first differing byte, which is a timing signal; the difference is not
  * measurable across the network this secret is sent over, but the version of this written
  * without thinking about it is the one that gets copied somewhere it is.
  */
-private fun Application.guardWithSecret(secret: String) {
-    val expected = secret.toByteArray()
-    val phase = PipelinePhase("SharedSecret")
+private fun Application.guard(secret: String, signIn: SignIn) {
+    val phase = PipelinePhase("Admission")
     insertPhaseBefore(ApplicationCallPipeline.Call, phase)
     intercept(phase) {
         // `context` rather than `call`: the pipeline's subject is what is being intercepted, and
         // the call is the context it runs in.
         val incoming = context
-        if (incoming.request.path() == HEALTH) return@intercept
+        val path = incoming.request.path()
+        if (path == HEALTH || path == SIGN_IN) return@intercept
         val offered = incoming.request.headers[SECRET_HEADER]
-        if (offered == null || !MessageDigest.isEqual(offered.toByteArray(), expected)) {
+        val admitted = if (offered != null) {
+            holdsSecret(offered, secret)
+        } else {
+            val token = bearerToken(incoming.request.headers[HttpHeaders.Authorization])
+            path != SIGN_IN_CODE && token != null && signIn.holder(token) != null
+        }
+        if (!admitted) {
             // Not logged with the offered value. A near-miss is worth seeing and the value is
             // somebody's attempt at a credential, which does not belong in a log file.
             log.warn(
-                "Refused a request to {} carrying {} shared secret.",
-                incoming.request.path(),
-                if (offered == null) "no" else "the wrong",
+                "Refused a request to {} carrying {}.",
+                path,
+                if (offered != null) "the wrong shared secret" else "no shared secret and no live session",
             )
             incoming.respond(HttpStatusCode.Unauthorized, Failure(MessageKey.REQUEST_UNAUTHORISED))
             finish()

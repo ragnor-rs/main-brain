@@ -143,6 +143,17 @@ class CommandsTest {
     }
 
     @Test
+    fun `login asks for a sign-in code, however it is addressed`() {
+        assertEquals(Asked.SignInCode, Commands.read("/login"))
+        assertEquals(Asked.SignInCode, Commands.read("/LOGIN@some_bot"))
+    }
+
+    @Test
+    fun `logout asks for every app session to end`() {
+        assertEquals(Asked.SignOutEverywhere, Commands.read("/logout"))
+    }
+
+    @Test
     fun `help and start are answered here rather than sent on`() {
         assertEquals(BotKey.HELP, assertIs<Asked.AtTheEdge>(Commands.read("/help")).key)
         assertEquals(BotKey.HELP, assertIs<Asked.AtTheEdge>(Commands.read("/start")).key)

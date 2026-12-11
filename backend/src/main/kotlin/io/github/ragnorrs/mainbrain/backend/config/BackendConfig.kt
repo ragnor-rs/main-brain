@@ -72,6 +72,15 @@ internal data class BackendConfig(
      * stated where it bites: see `Assemble.written`.
      */
     val zone: ZoneId,
+    /**
+     * Who may hold a session in the app: the identifiers the bot admits, read from the same
+     * variable the bot reads, so the two cannot drift apart.
+     *
+     * **Read on every request rather than at sign-in only**, so a person taken off the list holds a
+     * session that admits nothing from the next deploy on. Unset or empty admits nobody, which is
+     * what a stack with no bot configured should do for an app it does not serve.
+     */
+    val admitted: Set<String> = emptySet(),
 ) {
 
     /**
@@ -140,6 +149,9 @@ internal data class BackendConfig(
                 perRequest = env.tokens("ANSWER_MAX_TOKENS_PER_REQUEST") ?: Budget.DEFAULT_CEILING,
             ),
             zone = env.zone("CORPUS_TIME_ZONE"),
+            admitted = env.optional("ALLOWED_TELEGRAM_IDS")
+                ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
+                .orEmpty(),
         )
 
         /**

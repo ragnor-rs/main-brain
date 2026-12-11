@@ -1,9 +1,11 @@
 # Five containers on one machine. The count is a consequence of recognition and indexing
 # running inside the backend as scheduled passes rather than as processes of their own.
 #
-# No serving service publishes a host port. Everything that talks to anything does so on the
-# Compose network, and reaching a service from outside is `docker compose exec` — which is a
-# deliberate obstacle, because the one machine this runs on sits on a residential connection.
+# One serving service publishes a host port: the backend, for the mobile app, on the address
+# `APP_LISTEN` names and on the loopback address when nothing is named. Everything else talks on
+# the Compose network, and reaching another service from outside is `docker compose exec` —
+# which is a deliberate obstacle, because the one machine this runs on sits on a residential
+# connection.
 #
 # The two under the `eval` profile are the exception, and they are not part of the serving
 # stack: the evaluation set runs as host `pytest`, so it reaches its own backend and its own
@@ -186,6 +188,16 @@ services:
       # included, so one unset secret would make the whole stack uninspectable. `scripts/deploy.sh`
       # carries the precondition that catches it before anything is built.
       BACKEND_SECRET: ${BACKEND_SECRET:-}
+      # The bot's allowlist, read here too: a session in the app admits nothing once its person
+      # is off this list, so taking somebody off it ends their app access on the next deploy.
+      ALLOWED_TELEGRAM_IDS: ${ALLOWED_TELEGRAM_IDS:-}
+    ports:
+      # The mobile app's way in, and the one port the serving stack publishes. Bound to the address
+      # `APP_LISTEN` names -- the host's address on the local network, with a port -- and to the
+      # loopback address on a port Docker picks when nothing is named, so a worktree's stack
+      # publishes nothing off the machine and no two stacks contend for one port. Nothing reaches
+      # a route through it without the shared secret or a session somebody signed in to.
+      - "${APP_LISTEN:-127.0.0.1:}:8080"
     healthcheck:
       # `curl` rather than a probe of our own: the JRE image carries it, so this costs no layer
       # and no second process type. The route answers 200 only when the store answers, so a

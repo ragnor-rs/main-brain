@@ -6,6 +6,7 @@ import io.github.ragnorrs.mainbrain.backend.config.PassConfig
 import io.github.ragnorrs.mainbrain.backend.presentation.Reads
 import io.github.ragnorrs.mainbrain.data.ClaudeProvider
 import io.github.ragnorrs.mainbrain.data.Database
+import io.github.ragnorrs.mainbrain.data.JdbcAccessStore
 import io.github.ragnorrs.mainbrain.data.JdbcAdmissionRepository
 import io.github.ragnorrs.mainbrain.data.JdbcClientRepository
 import io.github.ragnorrs.mainbrain.data.JdbcClosureRepository
@@ -28,6 +29,7 @@ import io.github.ragnorrs.mainbrain.data.JdbcStatementRepository
 import io.github.ragnorrs.mainbrain.data.JdbcSubjectSearch
 import io.github.ragnorrs.mainbrain.data.JdbcSubmissionRepository
 import io.github.ragnorrs.mainbrain.data.JdbcUnresolvedPairs
+import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.data.SidecarEmbeddingProvider
 import io.github.ragnorrs.mainbrain.domain.DerivationStateRepository
 import io.github.ragnorrs.mainbrain.domain.Deriver
@@ -36,6 +38,7 @@ import io.github.ragnorrs.mainbrain.domain.IngestStateRepository
 import io.github.ragnorrs.mainbrain.domain.ModelOutcome
 import io.github.ragnorrs.mainbrain.domain.ModelProvider
 import io.github.ragnorrs.mainbrain.domain.SubmissionRepository
+import io.github.ragnorrs.mainbrain.domain.access.SignIn
 import io.github.ragnorrs.mainbrain.domain.answer.CitationCheck
 import io.github.ragnorrs.mainbrain.domain.answer.Fault
 import io.github.ragnorrs.mainbrain.domain.answer.Lookup
@@ -126,6 +129,13 @@ internal class BackendContainer private constructor(
 
     suspend fun unresolved(floor: Double, limit: Int): List<UnresolvedPair> =
         pairs.unresolved(floor, limit)
+
+    /** Signing a person in to a client off the host, against codes and sessions kept in the store. */
+    val signIn: SignIn = SignIn(
+        store = JdbcAccessStore(database),
+        credentials = SecureCredentials(),
+        admitted = { it.value in config.admitted },
+    )
 
     /**
      * The model for the request a person is waiting on, or null when this process holds no

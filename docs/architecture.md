@@ -252,12 +252,14 @@ on the machine itself, out of band.
 ### What version 0.2 adds at the edge
 
 The five containers above are the deployed stack, and version 0.2 adds no source to it. It
-adds two ways in, and with them the first listeners the serving stack has off the host: they
-bind the private network's interface and no other, so a device somebody enrolled reaches
-them and nothing on the host is reachable from the public internet.
+adds two ways in, and with them the first listeners the serving stack has off the host, and
+neither is reachable from the public internet. The app reaches the backend over the local
+network the host is on: the backend publishes its port on the address `APP_LISTEN` names and on
+no other, and the loopback address when nothing is named. The MCP server binds the private
+network's interface and no other, so only a device somebody enrolled reaches it.
 
 ```
-┌───────────────── private network — enrolled devices only ─────────────────┐
+┌──────────────── off the host — never the public internet ─────────────────┐
 │                                                                           │
 │  ┌──────────────┐  MCP, streamable  ┌──────────────┐  HTTP                │
 │  │ model client │─────  HTTP  ─────▶│ mcp (Go)     │─ (shared ─┐          │
@@ -276,11 +278,32 @@ them and nothing on the host is reachable from the public internet.
 | Arrives with 0.2 | Responsibility |
 |---|---|
 | **mcp** | The MCP server: a Go process of its own, and a sixth container once it is built. It turns a tool call from a model client into a read against the backend and the response into a tool result, and holds nothing else — it calls the backend and never the store, shares no domain code, and mirrors the `:contract` wire types. It reads and never writes, and it renders nothing: outcomes and their message keys go to the client, which composes the prose. |
-| **mobile app** | A second interface beside the bot, on Android, iOS and the web. Like the bot it reaches the backend and nothing else; unlike the bot it runs on a device off the host, so it holds no shared secret and a person signs in. Its web build is served from the host the stack runs on and from nowhere public, so an answer never crosses third-party infrastructure on its way to a reader. |
+| **mobile app** | A second interface beside the bot, on Android, iOS and the web. Like the bot it reaches the backend and nothing else; unlike the bot it runs on a device off the host, so it holds no shared secret and a person signs in, as below. Its web build is served from the host the stack runs on and from nowhere public, so an answer never crosses third-party infrastructure on its way to a reader. |
 
 Both stand where the bot stands — presentations over the backend, speaking `:contract`
 wire types and no domain type — so neither can answer differently from the bot by
 bypassing a stage.
+
+**A person signs in to the app through the bot, and so only somebody the bot admits can.**
+`/login` in the bot asks the backend, with the shared secret, for a code tied to the sender the
+bot's allowlist admitted, and the bot hands it back. The app trades the code at `POST /sign-in`
+for a session and presents it as a bearer token from then on; `POST /sign-out` ends it. There is
+no password to set, rotate or leak.
+
+| | Lives | Kept as |
+|---|---|---|
+| **Code** | Five minutes, and one use | A digest; eight characters from an alphabet with no look-alikes, since it is typed by hand |
+| **Session** | Thirty days, or until signed out | A digest; long and random, since it is never typed |
+
+The backend admits a request carrying either the secret or a live session, and nothing else
+reaches a route but health and the sign-in itself. A session reaches what the secret reaches
+except the route that issues codes, so a client that signed in cannot mint itself another way
+in.
+
+**Who is admitted is asked at every request, not only at sign-in.** The backend reads the bot's own
+allowlist, so a session whose person has been taken off it opens nothing from the next deploy on,
+and no code is issued for them. `/logout` in the bot ends every session its sender holds, on every
+device, which is how a lost device is cut off; nobody else's session is touched.
 
 ## Source ingestion
 
@@ -2976,6 +2999,7 @@ main-brain/
 │       ├── Command.kt               # the commands the backend answers, and what each takes
 │       ├── MessageKey.kt            # localisation codes the backend emits
 │       ├── Outcome.kt               # SendText | SendStatus | SendMenu; Block marks a heading
+│       ├── SignIn.kt                # a code asked for, traded for a session
 │       └── Unresolved.kt            # the advisory read; no interface asks for it
 │
 ├── domain/                          # DOMAIN.                         depends on nothing
@@ -3006,6 +3030,8 @@ main-brain/
 │       │   ├── Span.kt · IndexEntry.kt           # a corpus span plus its embedding
 │       │   ├── Indexer.kt           # one batch of the pass; schedules nothing
 │       │   └── Chunker.kt · IndexRepository.kt   # documents only; messages 1:1
+│       ├── access/                  # signing in to a client off the host
+│       │   └── SignIn.kt            # codes and sessions; AccessStore · Credentials (SEAMs)
 │       ├── answer/
 │       │   ├── Runner.kt · Stage.kt              # machinery; knows no shape (SEAM)
 │       │   ├── Answer.kt                         # what a request ends as; no message key
@@ -3038,6 +3064,7 @@ main-brain/
 │   │   ├── Sql.kt                   # what the record repositories share
 │   │   ├── Jdbc*Repository.kt
 │   │   ├── JdbcExclusion.kt         # the advisory lock, on one pinned session
+│   │   ├── JdbcAccessStore.kt · SecureCredentials.kt   # sign-in, by digest
 │   │   └── ClaudeProvider.kt · SidecarEmbeddingProvider.kt
 │   └── src/main/resources/db/migration/   # Flyway, applied on startup
 │
@@ -3354,7 +3381,7 @@ The first is that it has a stack of its own, behind the `eval` Compose profile: 
 a store the suite seeds, and `backend-eval`, the same backend image pointed at it. Neither
 starts on an ordinary `up` and neither is in the container table above, because neither is part
 of what the bot talks to. Both publish a port on the loopback address, which is how a host
-process reaches `/answer` at all while the serving backend publishes none. The same checks can
+process reaches `/answer` at all while the serving backend publishes only the app's listener. The same checks can
 also be pointed at the serving corpus, as a dated reading rather than a gate: the cases then
 live outside the repository and are asked inside the serving backend's own container, so still
 no port is published — `eval/README.md` states the method. Two services rather
@@ -3447,15 +3474,18 @@ it.
   rotation path. Telegram session files and API credentials live outside the project
   tree and are never committed: they are the highest-value secrets in the system,
   because possession of either is possession of a live account.
-- The bot↔backend hop is protected by a shared secret header, and so is every other
-  route the backend serves, including the advisory read of unresolved contact pairs —
-  which the bot does not call. Nothing but the health endpoint is open, because whatever
-  reads that one is establishing that the hop works at all.
+- The bot↔backend hop is protected by a shared secret header, and every other route the
+  backend serves takes that secret or a session a person signed in to the app with,
+  including the advisory read of unresolved contact pairs — which the bot does not call.
+  Only the secret can ask for a sign-in code. Two routes are open: health, because whatever
+  reads it is establishing that the hop works at all, and the sign-in itself, which a client
+  with no credential yet has to reach.
 - **The model API key belongs to recognition and to the answer path.** Capture needs
   no model access, so the ingest container — the one holding live session credentials
   — never sees the key, and neither does the bot.
-- No later interface — the MCP server and the mobile app in version 0.2, HubSpot in
-  1.0 — has a credential in this build.
+- The mobile app holds a session and nothing else: no shared secret, and no credential
+  that outlives signing out. No other later interface — the MCP server in version 0.2,
+  HubSpot in 1.0 — has a credential in this build.
 
 ## Operational constraints
 
