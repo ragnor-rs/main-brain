@@ -7,9 +7,11 @@ import io.github.ragnorrs.mainbrain.contract.EntityView
 import io.github.ragnorrs.mainbrain.contract.Failure
 import io.github.ragnorrs.mainbrain.contract.MessageKey
 import io.github.ragnorrs.mainbrain.contract.SearchResult
+import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.domain.Embedding
 import io.github.ragnorrs.mainbrain.domain.EmbeddingKind
 import io.github.ragnorrs.mainbrain.domain.EmbeddingProvider
+import io.github.ragnorrs.mainbrain.domain.access.SignIn
 import io.github.ragnorrs.mainbrain.domain.answer.Channel
 import io.github.ragnorrs.mainbrain.domain.answer.Citation
 import io.github.ragnorrs.mainbrain.domain.answer.Closed
@@ -396,6 +398,7 @@ class ReadsTest {
                 serving = { true },
                 samplingFloor = 0.0,
                 unresolved = { _, _ -> emptyList() },
+                signIn = SignIn(InMemoryAccessStore(), SecureCredentials(), admitted = { false }),
             )
             reads(
                 Reads(
