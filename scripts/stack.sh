@@ -99,8 +99,11 @@ deploying() {
   ps ax -o pid=,command= \
     | awk '{ s = ($2 ~ /(^|\/)(ba|z)?sh$/) ? $3 : $2 } s ~ /(^|\/)scripts\/deploy[.]sh$/ {print $1}' \
     | while IFS= read -r pid; do
-        lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'
+        # A process gone between the listing and this read held nothing, so it is no failure:
+        # the script's own subshells come and go throughout a deploy.
+        { lsof -a -p "$pid" -d cwd -Fn 2>/dev/null || true; } | sed -n 's/^n//p'
       done
+  return 0
 }
 
 # How many trees other than the calling one hold the slot, as one number.
