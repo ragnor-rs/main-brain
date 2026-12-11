@@ -24,13 +24,11 @@ goes stale the moment work starts.
 
 **`Done` means nothing further is required for the change to be doing its job.**
 
-**The test is what the change is for, not which files it touches.** A change that
-serves users is doing its job once it is running where its version runs, so its card
-waits in `Merged` until a deploy to that environment. A change that serves the build —
-documentation, a CI workflow, the module graph, an architecture rule, a deploy
-script — is doing its job the moment it is on `main`, because that is where CI and the
-issue loop read it from. Its card belongs in `Done`, and the bookkeeping pass is what puts it
-there.
+A change that serves users is doing its job once it is running where its version runs, so
+its card waits in `Merged` until a deploy to that environment. A change that serves the build —
+documentation, a CI workflow, the module graph, an architecture rule, a deploy script — is
+doing its job the moment it is on `main`, because that is where CI and the issue loop read it
+from. Its card belongs in `Done`, and the bookkeeping pass is what puts it there.
 
 **Which environment that is follows the version.** Versions 0.1 and 0.2 run on the
 dev stack — one personal archive on the developer's machine — so a stack-wide dev
@@ -38,14 +36,14 @@ deploy is what puts a 0.1 or 0.2 change where it does its job, and its card is
 `Done` once that deploy succeeds. Every later version runs on the office
 machine, so its cards wait for production.
 
-File paths are a decent first approximation of that and a bad rule on their own. A
-scaffold is the case that breaks them: it ships Gradle modules, images and a Compose
-file, so by path it looks deployable, but deploying it would start processes that do
-nothing. Nothing is waiting on a deploy, so nothing is left.
-
-⚠️ **The question to ask is what a deploy to that card's environment would change.** If
-the answer is "nothing anyone could observe", the card is `Done` on merge. A migration, a
-service with behaviour, an image whose contents changed — all answer otherwise and wait.
+**The board tells the two apart by the paths the closing change touched.** `Done` has two
+writers in `.claude/mjolnir.yaml`: the procedure, for a change whose every path is one of the
+build's own files, and the deploy role, for everything else. The toolkit states a status's
+writers by path and by nothing finer, so a change the path rule misreads waits for the next
+stack-wide dev deploy rather than moving on merge. A scaffold is that case: it adds Gradle
+modules, images and a Compose file, so by path it is deployable, though deploying it starts
+processes that do nothing. The cost is a card that stays in `Merged` until a dev deploy, which a
+session runs freely.
 
 ⚠️ **A card that waits for production cannot leave `Merged` yet.** `scripts/deploy.sh`
 refuses `prod` and the remote path is version 1.0, so a later version's card stays
@@ -207,10 +205,9 @@ configuration they read:
   somebody decides to act on them.
 - **A prerequisite is a `blocked_by` edge and never a text mention**, because the edge is what
   the readiness gate reads and prose is what it cannot.
-- **Which end state a change earns is decided where its diff and its intent are both in
-  view**, which is the finishing pass: if a deploy to the environment its version runs on
-  would change nothing anyone could observe, the card is `Done` on merge; otherwise it waits
-  for that deploy. See "Work tracking" above.
+- **Which end state a change earns is read off the paths it touched**: a change inside the
+  build's own files is `Done` on merge, and any other waits for a deploy to the environment its
+  version runs on. See "Work tracking" above.
 - **A test plan item has to be mechanically checkable**, and a box is ticked once its check has
   passed. For a documentation change that means greps and scripts against the actual files; a
   check worth keeping is added to `scripts/check-docs.sh` rather than left in a plan that is
@@ -247,7 +244,8 @@ by how often it runs.
 
 A successful stack-wide deploy then sweeps the `Merged` cards of the version that
 environment serves — dev finishes versions 0.1 and 0.2, production finishes 1.0 and every version after it — and
-nothing else finishes a card that waits on a deploy. The sweep requires HEAD to have
+nothing else finishes a card that waits on a deploy. A card whose change is inside the build's
+own files is not the deploy's to move, and the sweep reports it for the bookkeeping pass. The sweep requires HEAD to have
 been `origin/main` with a clean tree, because neither environment ships a commit: dev
 builds the images from the working tree, and the remote path rsyncs it. From a feature
 branch, a dirty tree, or a `main` left behind by a merge nobody has pulled, what is live
