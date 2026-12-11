@@ -569,6 +569,7 @@ class ApiTest {
                 serving = { true },
                 samplingFloor = SAMPLING_FLOOR,
                 unresolved = { _, _ -> emptyList() },
+                signIn = SignIn(InMemoryAccessStore(), SecureCredentials(), admitted = { false }),
             )
         }.start(wait = false)
         try {
