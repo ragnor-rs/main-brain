@@ -5,6 +5,7 @@ import io.github.ragnorrs.mainbrain.domain.ModelProvider
 import io.github.ragnorrs.mainbrain.domain.ModelRequest
 import io.github.ragnorrs.mainbrain.domain.index.Span
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
+import kotlinx.coroutines.currentCoroutineContext
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -337,15 +338,32 @@ class Generate(
                     "assembly before generation, and one that does not has nothing to send.",
             )
 
-        val outcome = model.respond(
-            ModelRequest(
-                system = assembled.system,
-                prompt = assembled.prompt,
-                maxTokens = minOf(sizing.ceiling, exchange.budget.remaining),
-                effort = sizing.effort,
-                openWeb = openWeb,
-            ),
+        val request = ModelRequest(
+            system = assembled.system,
+            prompt = assembled.prompt,
+            maxTokens = minOf(sizing.ceiling, exchange.budget.remaining),
+            effort = sizing.effort,
+            openWeb = openWeb,
         )
+        // Watched only where somebody asked to watch, so a caller that did not is asked exactly as
+        // before. A draft is read against the same offer the finished reply is read against below,
+        // so what is shown while the reply is written is what the reply will be read as.
+        val watching = currentCoroutineContext()[Unfolding]
+        val outcome = if (watching == null) {
+            model.respond(request)
+        } else {
+            val sofar = StringBuilder()
+            model.respond(request) { written ->
+                sofar.append(written)
+                // A draft is a courtesy to whoever is watching, and the model call it is read from is
+                // the request's answer: a draft that fails to read or to show is skipped, never let
+                // through to end the call part-way and cost the answer it was a preview of.
+                runCatching {
+                    val variants = Reply.read(sofar.toString(), assembled.offer)
+                    if (variants.isNotEmpty()) watching.drafted(Answer.Composed(variants))
+                }
+            }
+        }
         // Charged whatever happened. A refusal and a truncation are both billed for what they
         // read, so an outcome that produced nothing readable still moves the budget — and a retry
         // that did not see that spend would be the doubling the bound exists to prevent.

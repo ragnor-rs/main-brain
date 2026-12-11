@@ -2739,6 +2739,26 @@ ago, so the outcome carries the source time up to which the corpus is complete, 
 what each adapter reports. The assistant may answer while ingestion is behind; it may not
 imply a currency it lacks.
 
+### An answer can be watched while it is written
+
+`POST /answer/stream` is the same run as `POST /answer` with somebody watching it, and it
+returns one JSON object per line — `AnswerEvent` in `:contract`, which states what a reader may
+rely on. The first line is written as soon as the request is accepted, because the server
+abandons a response that has sent nothing within its write timeout and the model may think for
+longer than that before its first word. Every line before the last is provisional: drafts of the reply as the model writes it,
+read but not yet through the gate, and a withdrawal when an attempt is rejected. The last line
+carries exactly the response `/answer` gives, so nothing is shown as final that the unstreamed
+path would not have returned, and a stream whose reply fails validation ends on the same answer
+that path reports. A draft is shown only once it holds as many alternatives as the shape
+promises, the count that decides whether an answer renders as a reply or as a choice.
+
+The watcher reaches the one stage that calls the model as a coroutine context element rather
+than as a parameter of every stage, and is absent from every other caller's run, which asks the
+model exactly as it would unwatched; a draft that fails is skipped rather than allowed to end the
+call. The model port's streamed call hands over the reply's text and nothing else, its outcome is
+the one the unstreamed call returns, and a provider breaking off mid-stream is unreachable as a
+refused call is. The bot does not ask for a stream.
+
 ## Tech stack
 
 | Concern | Choice | Why |
@@ -3048,6 +3068,7 @@ main-brain/
 │       │   ├── Material.kt                       # everything retrieved, as spans
 │       │   ├── Moment.kt                         # a message's time: one form, one calendar
 │       │   ├── AnswerTrace.kt                    # what an attempt retrieved (SEAM)
+│       │   ├── Unfolding.kt                      # a watcher shown drafts as a reply is written
 │       │   └── shape/               # one package per request shape
 │       │       ├── Shapes.kt                     # the only place naming all five
 │       │       ├── draft/ · status/              # each owns its retrieval,

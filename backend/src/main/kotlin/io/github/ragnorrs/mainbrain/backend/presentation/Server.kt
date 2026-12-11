@@ -45,7 +45,9 @@ internal const val HEALTH = "/health"
  *
  * Kept as it is because it is what the evaluation set reads, and what any caller willing to hold a
  * request for the duration wants. The interface shipped here is not such a caller and asks at
- * [ANSWER_ASYNC] instead — the same work in two parts, for the reason `AnswerAccepted` gives.
+ * [ANSWER_ASYNC] instead — the same work in two parts, for the reason `AnswerAccepted` gives. A
+ * caller that shows an answer while it is written asks at [ANSWER_STREAM], which ends on this same
+ * response.
  */
 internal const val ANSWER = "/answer"
 
@@ -77,6 +79,22 @@ private const val UNRESOLVED_PAGE = 50
 private const val UNRESOLVED_PAGE_MAX = 1_000
 
 private val log = LoggerFactory.getLogger("io.github.ragnorrs.mainbrain.backend.presentation")
+
+/**
+ * How every body this surface writes is encoded, negotiated or streamed.
+ *
+ * One value rather than one per route, because a streamed answer is written line by line outside the
+ * negotiation plugin, and an encoder configured twice is two encoders that can come to disagree.
+ */
+internal val WIRE = Json {
+    // The two processes are versioned together and deployed separately, so a field added on one side
+    // must not break a reader that has not been rebuilt.
+    ignoreUnknownKeys = true
+    // A null field is absent rather than written as `null`. What keeps the empty lists beside it off
+    // the wire is a different setting — `encodeDefaults`, which is already false — so anyone turning
+    // that on should not read this line as a reason they need not.
+    explicitNulls = false
+}
 
 /**
  * The surface the bot reaches, and the whole of what this process serves.
@@ -114,20 +132,7 @@ internal fun Application.api(
     unresolved: suspend (Double, Int) -> List<UnresolvedPair>,
     signIn: SignIn,
 ) {
-    install(ContentNegotiation) {
-        json(
-            Json {
-                // The two processes are versioned together and deployed separately, so a field
-                // added on one side must not break a reader that has not been rebuilt.
-                ignoreUnknownKeys = true
-                // A null field is absent rather than written as `null`. What keeps the empty
-                // lists beside it off the wire is a different setting — `encodeDefaults`, which
-                // is already false — so anyone turning that on should not read this line as a
-                // reason they need not.
-                explicitNulls = false
-            },
-        )
-    }
+    install(ContentNegotiation) { json(WIRE) }
 
     install(StatusPages) {
         // A body the caller can read without a human in the loop. Ktor's own default is a
@@ -222,6 +227,9 @@ internal fun Application.api(
         // The same answer, asked for and collected separately — see `AnswerAccepted` for why one
         // shape needs that.
         answerAsync(runner, answering)
+
+        // The same answer again, shown as it is written — see `AnswerEvent`.
+        post(ANSWER_STREAM) { streamAnswer(runner) }
 
         get(UNRESOLVED) { reportUnresolved(samplingFloor, unresolved) }
 

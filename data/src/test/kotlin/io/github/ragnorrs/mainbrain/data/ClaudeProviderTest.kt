@@ -1,20 +1,34 @@
 package io.github.ragnorrs.mainbrain.data
 
+import com.anthropic.core.JsonValue
+import com.anthropic.core.http.Headers
 import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicInvalidDataException
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicRetryableException
+import com.anthropic.errors.SseException
 import com.anthropic.models.ErrorObject
 import com.anthropic.models.ErrorResponse
 import com.anthropic.models.InvalidRequestError
 import com.anthropic.models.messages.Message
 import com.anthropic.models.messages.MessageCreateParams
+import com.anthropic.models.messages.MessageDeltaUsage
 import com.anthropic.models.messages.OutputConfig
+import com.anthropic.models.messages.RawContentBlockDelta
+import com.anthropic.models.messages.RawContentBlockDeltaEvent
+import com.anthropic.models.messages.RawContentBlockStartEvent
+import com.anthropic.models.messages.RawContentBlockStopEvent
+import com.anthropic.models.messages.RawMessageDeltaEvent
+import com.anthropic.models.messages.RawMessageStartEvent
+import com.anthropic.models.messages.RawMessageStopEvent
+import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.models.messages.RefusalStopDetails
 import com.anthropic.models.messages.ServerToolUsage
 import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.TextBlock
+import com.anthropic.models.messages.TextDelta
 import com.anthropic.models.messages.ThinkingBlock
+import com.anthropic.models.messages.ThinkingDelta
 import com.anthropic.models.messages.Usage
 import com.anthropic.models.messages.batches.MessageBatchCanceledResult
 import com.anthropic.models.messages.batches.MessageBatchErroredResult
@@ -36,6 +50,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertInstanceOf
 import org.junit.jupiter.api.assertThrows
+import java.util.stream.Stream
 
 /**
  * What a stop reason means, what a resumed turn adds up to, and what goes on the wire.
@@ -285,6 +300,91 @@ class ClaudeProviderTest {
         assertEquals("the answer", message.prose())
     }
 
+    // ---- a streamed response ---------------------------------------------------------------
+
+    @Test
+    fun `a streamed reply hands on its text as it arrives and adds up to the message`() {
+        // Thinking first, as the model writes it, then the answer in two pieces. What is handed on
+        // is the answer's pieces alone, and what they join to is what the unstreamed reading of the
+        // same message calls its prose — so a watcher is shown exactly what will be read.
+        val pieces = mutableListOf<String>()
+
+        val message = accumulated(
+            Stream.of(
+                started(),
+                RawMessageStreamEvent.ofContentBlockStart(
+                    RawContentBlockStartEvent.builder()
+                        .index(0)
+                        .contentBlock(ThinkingBlock.builder().thinking("").signature("").build())
+                        .build(),
+                ),
+                delta(0, RawContentBlockDelta.ofThinking(ThinkingDelta.builder().thinking("deliberating").build())),
+                RawMessageStreamEvent.ofContentBlockStop(RawContentBlockStopEvent.builder().index(0).build()),
+                RawMessageStreamEvent.ofContentBlockStart(
+                    RawContentBlockStartEvent.builder()
+                        .index(1)
+                        .contentBlock(TextBlock.builder().text("").citations(listOf()).build())
+                        .build(),
+                ),
+                delta(1, RawContentBlockDelta.ofText(TextDelta.builder().text("the ans").build())),
+                delta(1, RawContentBlockDelta.ofText(TextDelta.builder().text("wer").build())),
+                RawMessageStreamEvent.ofContentBlockStop(RawContentBlockStopEvent.builder().index(1).build()),
+                ended(),
+                RawMessageStreamEvent.ofMessageStop(RawMessageStopEvent.builder().build()),
+            ),
+            pieces::add,
+        )
+
+        assertEquals(listOf("the ans", "wer"), pieces)
+        assertEquals("the answer", message.prose())
+        assertEquals(ModelOutcome.Answered("the answer", spent), message.mapped())
+    }
+
+    /** The opening event of a streamed response: a message with nothing in it yet. */
+    private fun started() = RawMessageStreamEvent.ofMessageStart(
+        RawMessageStartEvent.builder()
+            .message(
+                Message.builder()
+                    .id("msg_test")
+                    .model(ClaudeProvider.ANSWERING)
+                    .content(listOf())
+                    .stopReason(null)
+                    .stopSequence(null)
+                    .stopDetails(null)
+                    .container(null)
+                    .usage(usage(output = 0))
+                    .build(),
+            )
+            .build(),
+    )
+
+    /** The event saying a streamed response finished its turn. */
+    private fun ended() = RawMessageStreamEvent.ofMessageDelta(
+        RawMessageDeltaEvent.builder()
+            .delta(
+                RawMessageDeltaEvent.Delta.builder()
+                    .stopReason(StopReason.END_TURN)
+                    .stopSequence(null)
+                    .stopDetails(null)
+                    .container(null)
+                    .build(),
+            )
+            .usage(
+                MessageDeltaUsage.builder()
+                    .inputTokens(null)
+                    .outputTokens(20)
+                    .cacheReadInputTokens(null)
+                    .cacheCreationInputTokens(null)
+                    .outputTokensDetails(null)
+                    .serverToolUse(null)
+                    .build(),
+            )
+            .build(),
+    )
+
+    private fun delta(index: Long, delta: RawContentBlockDelta) =
+        RawMessageStreamEvent.ofContentBlockDelta(RawContentBlockDeltaEvent.builder().index(index).delta(delta).build())
+
     // ---- the exchange, across more than one response ---------------------------------------
 
     @Test
@@ -526,6 +626,19 @@ class ClaudeProviderTest {
         assertTrue(unreachable(AnthropicIoException("connection reset")) is ModelUnavailable)
         assertTrue(unreachable(AnthropicRetryableException("transient")) is ModelUnavailable)
         assertNull(unreachable(AnthropicException("the request was malformed")))
+    }
+
+    @Test
+    fun `a streamed reply the provider broke off is unreachable, as a refused call is`() {
+        // The error arrives inside a stream that opened with a success, so it carries that status:
+        // read by status it would cross the port as the provider's own type and read as a defect.
+        val brokenOff = SseException.builder()
+            .statusCode(200)
+            .headers(Headers.builder().build())
+            .body(JsonValue.from(mapOf("type" to "error", "error" to mapOf("type" to "overloaded_error"))))
+            .build()
+
+        assertInstanceOf<ModelUnavailable>(unreachable(brokenOff))
     }
 
     @Test

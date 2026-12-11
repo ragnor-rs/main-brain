@@ -15,7 +15,9 @@ import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -505,6 +507,66 @@ class RunnerTest {
         val fault = assertIs<Fault.NothingGrounded>(noticed.reasons.first().second)
         assertEquals(listOf("not a number"), fault.unreadable)
         assertEquals(emptyList(), fault.cited)
+    }
+
+    @Test
+    fun `whatever was drafted from a rejected attempt is withdrawn, once per rejection`(): Unit = runBlocking {
+        // A watcher shown the first attempt as it was written would otherwise keep showing a reply the
+        // gate threw away — through the retry, and past the end of a request that gave up.
+        val retrieve = stage { Progress.Carried(it.copy(retrieved = listOf(span(span("a message"))))) }
+        val generate = stage(spendsModel = true) {
+            Progress.Settled(
+                Answer.Composed(
+                    listOf(Variant("what was agreed", listOf(Claim("they agreed", emptySet(), unoffered = setOf(9))))),
+                ),
+                it,
+            )
+        }
+        var withdrawn = 0
+
+        val answer = withContext(Unfolding(drafted = {}, withdrawn = { withdrawn++ })) {
+            runner(shape(stages = listOf(retrieve, generate))).answer(ask())
+        }
+
+        assertIs<Answer.InsufficientEvidence>(answer)
+        assertEquals(2, withdrawn, "Both attempts were rejected, so both drafts stand for nothing.")
+    }
+
+    @Test
+    fun `a draft is shown only once it holds as many alternatives as the shape promises`(): Unit = runBlocking {
+        // A drafting shape's reply read after its first alternative is one variant, which renders as
+        // a reply rather than a choice — with the assertions beside it folded into text somebody is
+        // about to copy. So it is held back until it is a choice, as a finished answer is.
+        val drafting = object : Stage {
+            override val spendsModel: Boolean get() = true
+
+            override suspend fun apply(exchange: Exchange): Progress {
+                val watching = currentCoroutineContext()[Unfolding]
+                watching?.drafted?.invoke(Answer.Composed(listOf(Variant("the first"))))
+                watching?.drafted?.invoke(Answer.Composed(listOf(Variant("the first"), Variant("the second"))))
+                return Progress.Settled(Answer.Composed(listOf(Variant("the first"), Variant("the second"))), exchange)
+            }
+        }
+        val shown = mutableListOf<Int>()
+
+        withContext(Unfolding(drafted = { shown += it.variants.size })) {
+            val retrieve = stage { Progress.Carried(it.copy(retrieved = listOf(span(span("a message"))))) }
+            runner(shape(variants = 2..3, stages = listOf(retrieve, drafting))).answer(ask())
+        }
+
+        assertEquals(listOf(2), shown)
+    }
+
+    @Test
+    fun `an attempt that holds withdraws nothing`(): Unit = runBlocking {
+        val generate = stage(spendsModel = true) { Progress.Settled(composed("what was agreed"), it) }
+        var withdrawn = 0
+
+        withContext(Unfolding(drafted = {}, withdrawn = { withdrawn++ })) {
+            runner(shape(stages = listOf(generate))).answer(ask())
+        }
+
+        assertEquals(0, withdrawn)
     }
 
     @Test

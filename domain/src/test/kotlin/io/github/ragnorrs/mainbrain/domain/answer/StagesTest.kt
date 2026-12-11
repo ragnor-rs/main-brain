@@ -1,8 +1,12 @@
 package io.github.ragnorrs.mainbrain.domain.answer
 
+import io.github.ragnorrs.mainbrain.domain.Collected
 import io.github.ragnorrs.mainbrain.domain.Effort
 import io.github.ragnorrs.mainbrain.domain.FakeModelProvider
 import io.github.ragnorrs.mainbrain.domain.ModelOutcome
+import io.github.ragnorrs.mainbrain.domain.ModelProvider
+import io.github.ragnorrs.mainbrain.domain.ModelRequest
+import io.github.ragnorrs.mainbrain.domain.SubmissionId
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.index.Span
@@ -11,6 +15,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -275,6 +280,69 @@ class StagesTest {
                     "so the reply was read against a numbering the prompt never used.",
             )
         }
+
+    @Test
+    fun `a watched reply is drafted as it is written and settles as the unwatched one does`(): Unit = runBlocking {
+        // The two properties a stream rests on, asserted together because each is cheap to have
+        // alone: drafts that grow while the model writes, and a settled answer the watching did not
+        // change. Read against the same assembled exchange, so the only difference is the watcher.
+        val reply = "[VARIANT]\nThe account.\n[CLAIM] they agreed << 1\n[CLAIM] they signed << 2"
+        val assembly = assertIs<Progress.Carried>(
+            Assemble("Instruction.", 1..1, FakeGrouping())
+                .apply(exchange().copy(retrieved = listOf(span("42", "first"), span("43", "second")))),
+        )
+        val drafts = mutableListOf<Answer.Composed>()
+
+        val watched = withContext(Unfolding(drafted = { drafts += it })) {
+            settled(Generate(Piecewise(reply)).apply(assembly.exchange))
+        }
+        val unwatched = settled(Generate(Piecewise(reply)).apply(assembly.exchange))
+
+        assertEquals(unwatched, watched)
+        assertTrue(drafts.size > 1, "The reply arrived in pieces and was drafted ${drafts.size} time(s).")
+        assertEquals(watched, drafts.last(), "The last draft is the whole reply, read as it settles.")
+        assertTrue(
+            drafts.first().variants.single().claims.size < drafts.last().variants.single().claims.size,
+            "An early draft already held every claim, so nothing was drafted while being written.",
+        )
+    }
+
+    @Test
+    fun `a draft that fails to show does not cost the answer it was a preview of`(): Unit = runBlocking {
+        val reply = "[VARIANT]\nThe account.\n[CLAIM] they agreed << 1"
+        val assembly = assertIs<Progress.Carried>(
+            Assemble("Instruction.", 1..1, FakeGrouping())
+                .apply(exchange().copy(retrieved = listOf(span("42", "first")))),
+        )
+
+        val watched = withContext(Unfolding(drafted = { error("a watcher that fails on every draft") })) {
+            settled(Generate(Piecewise(reply)).apply(assembly.exchange))
+        }
+
+        assertEquals(settled(Generate(Piecewise(reply)).apply(assembly.exchange)), watched)
+    }
+
+    @Test
+    fun `an unwatched reply is asked for whole, exactly as before`(): Unit = runBlocking {
+        // What keeps every other caller's path unchanged: nobody asked to watch, so the streamed call
+        // is never made.
+        val model = Piecewise("[VARIANT]\nThe account.")
+
+        Generate(model).apply(assembled())
+
+        assertEquals(listOf("whole"), model.asked)
+    }
+
+    @Test
+    fun `a provider that cannot stream is still watched, and drafts the whole reply at once`(): Unit = runBlocking {
+        // The port's default: the fake implements only the unstreamed call.
+        val model = FakeModelProvider(listOf(FakeModelProvider.Reply.of("[VARIANT]\nThe account.")))
+        val drafts = mutableListOf<Answer.Composed>()
+
+        withContext(Unfolding(drafted = { drafts += it })) { Generate(model).apply(assembled()) }
+
+        assertEquals(listOf("The account."), drafts.map { it.variants.single().prose })
+    }
 
     @Test
     fun `a reply citing a number that was never offered keeps the answer and loses the claim`(): Unit = runBlocking {
@@ -744,6 +812,36 @@ class StagesTest {
     }
 
     // --- doubles and fixtures -------------------------------------------------------------
+
+    /**
+     * A provider that answers [text] whole, or line by line when it is watched, and records which.
+     *
+     * Its own rather than [FakeModelProvider]'s, which implements only the unstreamed call on purpose:
+     * that one is what proves the port's default, and this is what proves a provider that streams.
+     */
+    private class Piecewise(private val text: String) : ModelProvider {
+
+        val asked = mutableListOf<String>()
+
+        override fun version(): String = "piecewise"
+
+        override suspend fun respond(request: ModelRequest): ModelOutcome {
+            asked += "whole"
+            return ModelOutcome.Answered(text, TokenUsage.NONE)
+        }
+
+        override suspend fun respond(request: ModelRequest, written: (String) -> Unit): ModelOutcome {
+            asked += "streamed"
+            text.split("\n").forEachIndexed { at, line -> written(if (at == 0) line else "\n$line") }
+            return ModelOutcome.Answered(text, TokenUsage.NONE)
+        }
+
+        override suspend fun submit(requests: Map<String, ModelRequest>): SubmissionId =
+            error("Generation asks one call at a time.")
+
+        override suspend fun collect(submission: SubmissionId): Collected =
+            error("Generation asks one call at a time.")
+    }
 
     private companion object {
 

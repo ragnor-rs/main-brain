@@ -8,6 +8,7 @@ import io.github.ragnorrs.mainbrain.domain.record.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /**
  * The machinery every request shape runs on.
@@ -201,10 +202,15 @@ class Runner(
      * a per-request bound exists to prevent.
      */
     private suspend fun drive(shape: Shape, from: Int, entry: Exchange, freshness: CorpusFreshness): Answer {
-        val first = attempt(shape, from, entry, freshness)
+        val first = watched(shape) { attempt(shape, from, entry, freshness) }
         return when (val verdict = checked(shape, FIRST, first)) {
             is Verdict.Answered -> finish(verdict.attempt, freshness)
-            is Verdict.Rejected -> reroll(shape, first, freshness)
+            is Verdict.Rejected -> {
+                // Whatever was drafted from the rejected attempt stands for nothing now, whether a
+                // retry follows it or not.
+                currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
+                reroll(shape, first, freshness)
+            }
         }
     }
 
@@ -222,11 +228,14 @@ class Runner(
      */
     private suspend fun reroll(shape: Shape, first: Attempt, freshness: CorpusFreshness): Answer {
         val second = first.resume?.let {
-            attempt(shape, it.index, it.exchange.copy(budget = first.exchange.budget), freshness)
+            watched(shape) { attempt(shape, it.index, it.exchange.copy(budget = first.exchange.budget), freshness) }
         } ?: return Answer.InsufficientEvidence(freshness)
         return when (val verdict = checked(shape, RETRY, second)) {
             is Verdict.Answered -> finish(verdict.attempt, freshness)
-            is Verdict.Rejected -> verdict.fault.givenUp(freshness)
+            is Verdict.Rejected -> {
+                currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
+                verdict.fault.givenUp(freshness)
+            }
         }
     }
 
@@ -1183,6 +1192,17 @@ private fun Answer.Composed.unreadable(): Set<String> =
  * every claim resting on one, so this cannot drop a surviving citation — what it does is leave the
  * dependency on that ordering visible rather than invent a date for a span nothing read.
  */
+/**
+ * [run], with whoever is watching shown only drafts [shape] could answer with.
+ *
+ * The runner's, because it is what holds a finished answer to the shape's promised count, and a draft
+ * is held to the same promise for the reason [Unfolding.promising] gives.
+ */
+private suspend fun <T> watched(shape: Shape, run: suspend () -> T): T {
+    val watching = currentCoroutineContext()[Unfolding] ?: return run()
+    return withContext(watching.promising(shape.variants)) { run() }
+}
+
 /**
  * Let a real cancellation keep travelling, where a store failure is swallowed.
  *

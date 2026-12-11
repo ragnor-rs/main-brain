@@ -160,6 +160,11 @@ cases until every recognition stage has caught up. Nothing a reader of the bot i
 it, so this suite has nothing to observe; the evaluation set exercises it on every rebuild, and
 `PassStateTest` pins its form.
 
+**No case for a streamed answer yet.** `POST /answer/stream` has no reader on the bot, which asks
+for whole answers, so nothing a reader of the bot is shown moves with it and this suite has nothing
+to observe. Its case arrives with the mobile app, the first interface that shows an answer while it
+is written. Until then `ApiTest` holds the route in-process.
+
 **No case for a change to a unit test alone.** A change that touches only a test under `src/test`
 moves nothing a reader of the bot is shown, so this suite has nothing to observe; the test it
 touches is the check, and CI runs it.
