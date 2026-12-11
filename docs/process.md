@@ -101,7 +101,7 @@ project knows — the Compose stack a tree started — the facet names a project
 | Rule | What happens |
 |---|---|
 | At most two Gradle builds | the call is **refused** while every place is held; what unblocks it is a place coming back — a holder finishing, or its lease expiring |
-| At most one project Compose stack | same cap, same refusal |
+| At most one project Compose stack, the main checkout's included | refused while another tree's stack is up or another tree's deploy is in flight; the refusal names a wait that holds a place in line, served in the order the waits arrived |
 | A merge of any pull request | refused until the change itself carries a recorded approval of the merge, given in answer to the ask put immediately before it |
 | A gate CI has already run green on this commit | declined locally, in its canonical form only, with `MB_LOCAL_GATE` as the one escape |
 | A command that spends | refused outright: the deploy, and the evaluation set |
@@ -109,10 +109,17 @@ project knows — the Compose stack a tree started — the facet names a project
 | At every session start | a tree whose branch has landed is reaped the same way, and a stack whose tree is gone is brought down |
 | Entering a working tree | the toolkit reads its untracked private file and person map from the primary checkout, where the tree carries neither |
 
-**A place on a cap is held by a lease rather than by a count of what is running**, so a build
-or a stack started outside a guarded call is in neither count, and a lease outliving the call
-that took it pins the cap until it expires. Refusal rather than a queue is what the lease buys
-in exchange: there is no slot to wait for when the count cannot see everything that holds one.
+**The build cap is held by a lease rather than by a count of what is running**, so a build
+started outside a guarded call is not in its count, and a lease outliving the call that took it
+pins the cap until it expires. Refusal rather than a queue is what the lease buys in exchange:
+there is no slot to wait for when the count cannot see everything that holds one.
+
+**The stack cap is held by what is running**, counted by `scripts/stack.sh count` from the tree
+asking: every other tree of this repository whose stack is up or whose deploy is in flight. A
+stack therefore holds the slot for as long as it is up, and a deploy the deploy role started
+detached holds it from its first second, though no lease follows it. The asking tree is left
+out, so a redeploy is never held back by its own stack. Because the count sees every holder, a
+refused deploy can wait for the slot rather than only being refused.
 
 **The merge question is answered on the change rather than in the session**, which is what
 makes an answer outlive the window that gave it: the guard reads a recorded answer on the pull
@@ -158,7 +165,9 @@ it, so a checkout that wants it current pulls it by hand.
 
 ⚠️ **A dev deploy writes `Done` to that shared board, so only the primary checkout sweeps.**
 The dev stack is per checkout — see below — so a deploy in a worktree brings up a Compose
-project of its own, and that stack is nobody's afterwards. Retiring a merged worktree takes
+project of its own, and that stack is nobody's afterwards. A full deploy from a worktree brings
+its stack down once its suites have given their verdict, or once it stops short of them, so
+the slot frees without waiting for the merge; a selective one leaves its stack up. Retiring a merged worktree takes
 its containers down first and then removes the directory, so what outlives it is the volume
 holding that stack's store, which `docker volume rm` is for once the data is not wanted.
 A card marked `Done` would then point at a stack that happens to exist rather than at
@@ -274,7 +283,9 @@ stack it leaves.
   the archive: neither is a session's to take down, so a deploy waiting on one says so.
 - **One ingestion session per machine.** `TELEGRAM_SESSION_HOST_PATH` is one path while `.env` is
   one shared file, so whichever `ingest` starts second fails on the session's lock indefinitely
-  while the deploy looks green. `INGEST_ENABLED=false` keeps the lock with the stack that ingests;
+  while the deploy looks green. The stack cap is what keeps a second one from starting: a
+  worktree's deploy waits while the main checkout's stack is up, and bringing that stack down
+  to test a tree is a person's decision. `INGEST_ENABLED=false` keeps the lock with the stack that ingests;
   set it for one deploy, never in `.env`, which every tree reads.
 - **Read a run by its skip lines, not its exit code.** Three things skip when unconfigured, and
   each names what it wanted: the cases that drive the interface, the cases that ask about a

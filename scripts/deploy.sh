@@ -10,7 +10,8 @@
 #   ./scripts/deploy.sh --env dev [--eval] [--all | --backend --bot --ingest --postgres --embeddings]
 #
 # A full dev deploy is: build the fat jars, build the images, bring the stack up, wait for the
-# index pass to catch up with the corpus, then run the end-to-end suite. If the index has not
+# index pass to catch up with the corpus, then run the end-to-end suite — and, from a working tree
+# rather than the main checkout, bring the stack down again once it ends. If the index has not
 # caught up in time the suite still runs, less the tests that need material to answer from
 # — so a stack that came up broken still fails rather than passing in silence. A selective one
 # (--bot, --backend, ...) builds and starts only what was asked and runs no suite at all — they
@@ -258,6 +259,25 @@ docker volume create mainbrain-embeddings-models >/dev/null || die "could not cr
 # no service arguments means every service.
 say "Building images"
 docker compose build ${SERVICES[@]+"${SERVICES[@]}"}
+
+# **A full deploy from a working tree gives the stack slot back when it ends.** One stack of this
+# project runs at a time, because every stack's ingest reaches for the one Telegram session, and the
+# stack cap in `.claude/mjolnir.yaml` counts a tree as holding the slot for as long as its stack is
+# up. Once the suites have given their verdict — or the deploy stopped short of them — the tree's
+# stack has nothing left to say, so it comes down then rather than when the item merges, and the
+# next tree in line starts. Containers only: its volumes are kept, as on every teardown. The main
+# checkout's stack serves the corpus and is never brought down here, and a selective deploy keeps
+# its stack, since it ran no suite.
+release_slot() {
+  local status=$?
+  say "Bringing this tree's stack down to give the stack slot back (its volumes are kept)"
+  docker compose --profile eval down || printf 'could not bring the stack down; it still holds the
+    slot until: docker compose --profile eval down\n' >&2
+  exit "$status"
+}
+if [[ ${#SERVICES[@]} -eq 0 && "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
+  trap release_slot EXIT
+fi
 
 say "Starting the stack"
 docker compose up -d ${SERVICES[@]+"${SERVICES[@]}"}

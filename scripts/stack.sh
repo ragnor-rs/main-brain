@@ -8,6 +8,14 @@
 #   stack.sh up       print each of the tree's stacks still up  (resource_up)
 #   stack.sh list     print every tree's running stack          (resources_running)
 #   stack.sh stop     bring one stack down                      (resource_stop)
+#   stack.sh count    print how many other trees hold the slot  (the stack cap's `probe`)
+#
+# `count` is what the stack cap in `branch_model.exclusive_resources` compares against its cap of
+# one, run from the tree a claiming call is made in. A tree of this repository holds the slot while
+# its stack is up — the main checkout's included, since every stack's ingest reaches for the one
+# Telegram session — or while a deploy is in flight from it, since the deploy role starts the
+# script detached and no lease follows it. The calling tree is left out, so a redeploy is never
+# held back by its own stack.
 #
 # A stack is identified by its containers' `working_dir` label, never by a name derived from the
 # directory: a deploy may override the project name, and a stack nobody can name cannot be dropped.
@@ -82,7 +90,43 @@ need_docker() {
   have_docker || fail "Docker is unreachable, so what the tree still holds is unknown; the tree is kept."
 }
 
+# Every tree of this repository a deploy is running from, one directory per line: the script's own
+# processes, placed by their working directory, which the script sets to its tree's root. Only a
+# process that is the script — run directly or by a shell — and not one that names it, such as a
+# search through it.
+deploying() {
+  local pid
+  ps ax -o pid=,command= \
+    | awk '{ s = ($2 ~ /(^|\/)(ba|z)?sh$/) ? $3 : $2 } s ~ /(^|\/)scripts\/deploy[.]sh$/ {print $1}' \
+    | while IFS= read -r pid; do
+        lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p'
+      done
+}
+
+# How many trees other than the calling one hold the slot, as one number.
+count() {
+  local root self listing
+  root=$(main_checkout) || fail "not inside a repository, so the main checkout is unknown."
+  root=$(cd "$root" && pwd -P)
+  self=$(git rev-parse --show-toplevel 2>/dev/null) || fail "not inside a tree, so the caller is unknown."
+  self=$(cd "$self" && pwd -P)
+  listing=$(running) || fail "could not list the running containers."
+  {
+    printf '%s\n' "$listing" | cut -f1 | while IFS= read -r dir; do
+      [[ -n $dir ]] || continue
+      (cd "$dir" 2>/dev/null && pwd -P) || printf '%s\n' "$dir"
+    done
+    deploying
+  } | awk -v r="$root" -v s="$self" -v m="$root$WORKTREE_MARK" \
+      '$0 != s && ($0 == r || index($0, m) == 1) {print}' \
+    | sort -u | wc -l | tr -d ' '
+}
+
 case "${1:-}" in
+  count)
+    need_docker
+    count
+    ;;
   down)
     need_tree
     need_docker
@@ -113,6 +157,6 @@ case "${1:-}" in
     drop "$MJOLNIR_RESOURCE" "$root"
     ;;
   *)
-    fail "usage: stack.sh down|up|list|stop"
+    fail "usage: stack.sh down|up|list|stop|count"
     ;;
 esac

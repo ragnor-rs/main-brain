@@ -310,8 +310,8 @@ branch_model:
   # until the next session opens.
   prune_on_merge: true
   regenerable: []
-  # The two caps, with their own ticket lifetimes. ⚠️ `probe` is null for both, so the leases are
-  # the whole of the count (§ 10): a build or a stack started outside a guarded call is not in it.
+  # The two caps, with their own ticket lifetimes. ⚠️ The build's `probe` is null, so its leases are
+  # the whole of its count (§ 10): a build started outside a guarded call is not in it.
   exclusive_resources:
     - name: "gradle build"
       cap: 2
@@ -319,11 +319,35 @@ branch_model:
       claimed_by: "./gradlew"
       probe: null
       ttl: 1740
+    # One stack at a time, the main checkout's included: every stack's ingest reaches for the one
+    # Telegram session, and the second to start fails on its lock while its deploy looks green. The
+    # probe counts the other trees holding the slot — a stack up, or a deploy in flight — so a
+    # stack holds it for as long as it is up, and a deploy the deploy role started detached, which
+    # no lease follows, holds it from its first second. A full deploy from a working tree brings
+    # its stack down when it ends, which is what frees the slot; the main checkout's stays up.
+    # ⛔ The deploy role's start is listed, not only the script: the role reaches the script through
+    # the toolkit's runner, so the call it makes names no claiming command of its own.
     - name: "project compose stack"
       cap: 1
       subject: tree
-      claimed_by: "docker compose up"
-      probe: null
+      claimed_by:
+        - command: "./scripts/deploy.sh"
+        - command: "bash"
+          args_match: "^(\\./)?(scripts/)?deploy\\.sh( |$)"
+        - command: "sh"
+          args_match: "^(\\./)?(scripts/)?deploy\\.sh( |$)"
+        - command: "zsh"
+          args_match: "^(\\./)?(scripts/)?deploy\\.sh( |$)"
+        - command: "python3"
+          args_match: "deploy_run\\.py\"? (.* )?start( |$)"
+        - command: "docker"
+          args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*compose( +-[^ ]+( +[^- ][^ ]*)?)* +up( |$)"
+      probe: "./scripts/stack.sh count"
+      probe_timeout: 8
+      # A full deploy holds the slot for most of an hour at worst, so a wait is re-run until it
+      # ends holding the place; each one fits inside a shell call's own ten minutes.
+      wait_up_to: 540
+      wait_holds_for: 120
       ttl: 120
 
 context:
