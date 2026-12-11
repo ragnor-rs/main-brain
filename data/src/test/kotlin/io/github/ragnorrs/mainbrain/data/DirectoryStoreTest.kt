@@ -63,6 +63,16 @@ class DirectoryStoreTest {
     }
 
     @Test
+    fun `consecutive pages of humans neither repeat nor skip one`(): Unit = runBlocking {
+        contacts.upsert(List(3) { Contact(EntityId.mint(), StoreRig.externalId("paged"), null) })
+
+        val whole = directory.humans(WHOLE_PAGE).map { it.head }
+        val paged = (whole.indices step 2).flatMap { start -> directory.humans(2, start).map { it.head } }
+
+        assertEquals(whole, paged)
+    }
+
+    @Test
     fun `a client judged a thematic track is withheld, and an unjudged one is listed`(): Unit = runBlocking {
         val track = Client(EntityId.mint(), StoreRig.externalId("track"), "A Thematic Track")
         val work = Client(EntityId.mint(), StoreRig.externalId("work"), "A Body Of Work")

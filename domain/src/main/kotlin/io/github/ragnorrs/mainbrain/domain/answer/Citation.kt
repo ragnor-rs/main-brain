@@ -41,10 +41,10 @@ object Citation {
      *
      * **The inverse of [render], which is what keeps the form on the wire resolvable rather than
      * merely unique.** A cited claim leaves carrying these strings so that whatever renders it can
-     * be handed the material a finding rests on; reading one back is how that is done, and no
-     * interface in this build does it yet — the bot shows the prose and nothing else. So this has no
-     * caller outside the round trip asserted over the pair, and that assertion is what holds the two
-     * halves in step until one arrives.
+     * be handed the material a finding rests on; reading one back is how that is done. The backend's
+     * read of a conversation by its identifier is the caller: a model client holding a finding's
+     * conversation, or a search hit's, asks for it in this form. The round trip asserted over the
+     * pair is what holds the two halves in step.
      *
      * Null rather than an exception, because what it reads arrived from outside: a string that is not
      * an identifier is a question with an answer, and throwing would make the caller's error path

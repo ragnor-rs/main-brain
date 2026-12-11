@@ -21,9 +21,12 @@ package io.github.ragnorrs.mainbrain.domain.entity
  */
 interface Directory {
 
-    /** Up to [limit] humans, each as the cluster its accounts form, ordered by the head's name. */
-    suspend fun humans(limit: Int): List<Cluster>
+    /**
+     * Up to [limit] humans after the first [offset], each as the cluster its accounts form, ordered
+     * by the head's name.
+     */
+    suspend fun humans(limit: Int, offset: Int = 0): List<Cluster>
 
-    /** Up to [limit] admitted clients, ordered by name. */
-    suspend fun clients(limit: Int): List<Client>
+    /** Up to [limit] admitted clients after the first [offset], ordered by name. */
+    suspend fun clients(limit: Int, offset: Int = 0): List<Client>
 }

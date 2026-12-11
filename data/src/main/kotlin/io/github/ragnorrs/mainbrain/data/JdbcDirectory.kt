@@ -14,9 +14,12 @@ import io.github.ragnorrs.mainbrain.domain.entity.Directory
  */
 class JdbcDirectory(private val database: Database) : Directory {
 
-    override suspend fun humans(limit: Int): List<Cluster> = database.query { connection ->
+    override suspend fun humans(limit: Int, offset: Int): List<Cluster> = database.query { connection ->
         val heads = connection.prepareStatement(HEADS).use { statement ->
-            statement.bind { int(limit) }
+            statement.bind {
+                int(limit)
+                int(offset)
+            }
             statement.executeQuery().use { rows -> rows.collect { requireNotNull(it.entityId("id")) } }
         }
         val membership = connection.clustersOf(heads)
@@ -27,9 +30,12 @@ class JdbcDirectory(private val database: Database) : Directory {
         heads.map { head -> Cluster(head = head, members = members[head].orEmpty()) }
     }
 
-    override suspend fun clients(limit: Int): List<Client> = database.query { connection ->
+    override suspend fun clients(limit: Int, offset: Int): List<Client> = database.query { connection ->
         connection.prepareStatement(CLIENTS).use { statement ->
-            statement.bind { int(limit) }
+            statement.bind {
+                int(limit)
+                int(offset)
+            }
             statement.executeQuery().use { rows -> rows.collect { it.toClient() } }
         }
     }
@@ -40,7 +46,7 @@ class JdbcDirectory(private val database: Database) : Directory {
             FROM contact c
             WHERE NOT EXISTS (SELECT 1 FROM merge_link l WHERE l.merged = c.id)
             ORDER BY c.display_name NULLS LAST, c.id
-            LIMIT ?
+            LIMIT ? OFFSET ?
         """.trimIndent()
 
         val CONTACTS = """
@@ -54,7 +60,7 @@ class JdbcDirectory(private val database: Database) : Directory {
             SELECT c.id, c.record_source, c.record_native_id, c.name
             FROM admitted_client c
             ORDER BY c.name, c.id
-            LIMIT ?
+            LIMIT ? OFFSET ?
         """.trimIndent()
     }
 }

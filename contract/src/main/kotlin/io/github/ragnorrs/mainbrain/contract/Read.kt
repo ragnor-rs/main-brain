@@ -71,13 +71,17 @@ data class Validity(val from: String, val until: String? = null)
 /**
  * A contact a finding names, as an identifier and the corpus's name for it.
  *
- * [name] is absent where neither the account nor any other account of the same human carries one.
+ * [name] is absent where neither the account nor the head its human is merged under carries one.
  * A client asked to say who should render the absence rather than invent a name.
  */
 @Serializable
 data class Party(val id: String, val name: String? = null)
 
-/** A page of one kind of entity, and whether the store holds more than it returned. */
+/**
+ * A page of one kind of entity, and whether the store holds more than it returned.
+ *
+ * [more] is answered by asking again with the offset moved past this page.
+ */
 @Serializable
 data class EntityPage(val items: List<EntityView>, val more: Boolean)
 
@@ -95,8 +99,10 @@ sealed interface EntityView {
     /**
      * Something somebody said would be done.
      *
-     * [validity] opens where the commitment was first stated and closes where the corpus records it
-     * discharged — [closedBy] is that message — and stays open otherwise. **Open is not outstanding**:
+     * [validity] opens where the commitment was first stated and closes at the time of [closedBy], the
+     * message the corpus records as discharging it, and stays open where there is none. The two
+     * always agree; a closing message said no later than the first statement closes the window at
+     * its own time all the same. **Open is not outstanding**:
      * a promise kept in silence leaves no closing message, so an open window says only that nothing
      * recorded closed it.
      *
@@ -161,8 +167,9 @@ sealed interface EntityView {
      * One human, however many accounts they wrote from.
      *
      * [records] is every person record behind them, as span identifiers; [statements] is what is
-     * recorded as holding about them, each with its own window. A contact has no window of its own:
-     * a person does not begin or stop being one.
+     * recorded as holding about them, most recently stated first, each with its own window.
+     * [moreStatements] says the store holds older ones than these, which `/entities/statements` pages
+     * through. A contact has no window of its own: a person does not begin or stop being one.
      */
     @Serializable
     @SerialName("contact")
@@ -172,6 +179,7 @@ sealed interface EntityView {
         override val derivation: Derivation,
         val records: List<String>,
         val statements: List<StatementView> = emptyList(),
+        val moreStatements: Boolean = false,
     ) : EntityView
 
     /**

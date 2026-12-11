@@ -8,7 +8,6 @@ import io.github.ragnorrs.mainbrain.contract.MessageKey
 import io.github.ragnorrs.mainbrain.contract.MessageView
 import io.github.ragnorrs.mainbrain.contract.SearchHit
 import io.github.ragnorrs.mainbrain.contract.SearchResult
-import io.github.ragnorrs.mainbrain.domain.answer.Channel
 import io.github.ragnorrs.mainbrain.domain.answer.Citation
 import io.github.ragnorrs.mainbrain.domain.answer.Horizon
 import io.github.ragnorrs.mainbrain.domain.answer.Lookup
@@ -17,6 +16,9 @@ import io.github.ragnorrs.mainbrain.domain.answer.Retrieval
 import io.github.ragnorrs.mainbrain.domain.entity.Directory
 import io.github.ragnorrs.mainbrain.domain.entity.Event
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
+import io.github.ragnorrs.mainbrain.domain.record.Conversation
+import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
+import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
@@ -48,12 +50,17 @@ internal const val SEARCH = "/index/search"
  * [lookup] is nullable for the reason the runner is: a deployment with no embeddings sidecar cannot
  * rank, and says so as *cannot answer right now* rather than by having no route.
  *
+ * [conversation] is the record a conversation identifier names, or `null` where the corpus holds
+ * none — a function rather than the record port, which also writes. It is what tells a conversation
+ * nobody holds from one holding no message this surface may show.
+ *
  * [clock] places the event windows. A parameter so the suite can stand at a fixed instant.
  */
 internal class Reads(
     val retrieval: Retrieval,
     val directory: Directory,
     val lookup: Lookup?,
+    val conversation: suspend (ExternalId) -> Conversation?,
     val clock: Clock = Clock.systemUTC(),
 )
 
@@ -82,6 +89,10 @@ internal fun Application.reads(reads: Reads) {
  * The identifier is a span identifier naming a conversation, which is how every other route here
  * writes one; a string that is not one, or names another kind of record, is malformed. One more
  * message than asked for is read so the reply can say whether there was anything before the page.
+ *
+ * **Not found means the corpus holds no such conversation**, read off the record rather than off the
+ * messages: a conversation whose messages were all withdrawn, or that has none, is held, and comes
+ * back with no messages. [name] is the one somebody chose, so a direct exchange carries none.
  */
 private suspend fun RoutingContext.readConversation(reads: Reads) {
     val named = call.request.queryParameters["id"]
@@ -91,18 +102,16 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
     if (named == null || limit == null) {
         return call.respond(HttpStatusCode.BadRequest, Failure(MessageKey.REQUEST_MALFORMED))
     }
+    val held = reads.conversation(named.record)
+        ?: return call.respond(HttpStatusCode.NotFound, Failure(MessageKey.RECORD_NOT_FOUND))
     val read = reads.retrieval.recentMessages(listOf(named.record), limit + 1)
-    if (read.isEmpty()) {
-        return call.respond(HttpStatusCode.NotFound, Failure(MessageKey.RECORD_NOT_FOUND))
-    }
     val page = read.takeLast(limit)
-    val turns = reads.retrieval.turnsOf(page.map { it.externalId })
-    val room = turns.values.firstNotNullOfOrNull { it.channel as? Channel.Room }
+    val turns = if (page.isEmpty()) emptyMap() else reads.retrieval.turnsOf(page.map { it.externalId })
     log.info("Read {} message(s) of a conversation.", page.size)
     call.respond(
         ConversationRead(
             id = Citation.render(named),
-            name = room?.name,
+            name = held.name.takeIf { held.kind != ConversationKind.DIRECT },
             messages = page.map { message ->
                 MessageView(
                     id = Citation.render(SpanId(RecordKind.MESSAGE, message.externalId)),
@@ -117,24 +126,34 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
 }
 
 /**
- * One kind of entity across the whole corpus.
+ * One kind of entity across the whole corpus, a page at a time.
  *
- * The kind is the path's last segment. Events also take `when` — `ahead`, `past` or `undated`, the
- * three reads the answer path makes — and `days`, the reach of a dated window from now; the other
- * kinds take neither. Anything this does not recognise is malformed rather than defaulted, so a
- * misspelt parameter is not answered as a read the caller did not ask for.
+ * The kind is the path's last segment. Every kind takes `limit` and `offset`, which walk the whole
+ * of it: the order is total in the store, so consecutive pages neither repeat nor skip a row.
+ * Events also take `when` — `ahead`, `past` or `undated`, the three reads the answer path makes —
+ * and a dated window takes `days`, its reach from now.
+ *
+ * **A parameter this kind does not take is malformed, and so is a value it cannot use**, rather than
+ * either being ignored: a misspelt name answered as the default read is a read the caller did not
+ * ask for, and nothing in the reply would say so.
  */
 private suspend fun RoutingContext.readEntities(reads: Reads) {
-    val limit = pageAsked(call.request.queryParameters["limit"], ENTITY_PAGE, ENTITY_PAGE_MAX)
+    val kind = call.parameters["kind"]
+    val query = call.request.queryParameters
+    val limit = pageAsked(query["limit"], ENTITY_PAGE, ENTITY_PAGE_MAX)
+    val offset = offsetAsked(query["offset"])
+    val takes = if (kind == EVENTS) EVENT_PARAMETERS else PAGE_PARAMETERS
     val views = EntityViews(reads.retrieval)
-    val page: EntityPage? = when (limit) {
-        null -> null
-        else -> when (call.parameters["kind"]) {
-            "commitments" -> views.commitments(reads.retrieval.commitmentsOf(Reach.Everything, limit + 1), limit)
-            "events" -> events(reads, limit)?.let { views.events(it, limit) }
-            "statements" -> views.statements(reads.retrieval.statementsOf(Reach.Everything, limit + 1), limit)
-            "contacts" -> views.humans(reads.directory.humans(limit + 1), limit)
-            "clients" -> views.clients(reads.directory.clients(limit + 1), limit)
+    val page: EntityPage? = if (limit == null || offset == null || !takes.containsAll(query.names())) {
+        null
+    } else {
+        val wanted = limit + 1
+        when (kind) {
+            "commitments" -> views.commitments(reads.retrieval.commitmentsOf(Reach.Everything, wanted, offset), limit)
+            EVENTS -> events(reads, wanted, offset)?.let { views.events(it, limit) }
+            "statements" -> views.statements(reads.retrieval.statementsOf(Reach.Everything, wanted, offset), limit)
+            "contacts" -> views.humans(reads.directory.humans(wanted, offset), limit)
+            "clients" -> views.clients(reads.directory.clients(wanted, offset), limit)
             else -> null
         }
     }
@@ -145,15 +164,22 @@ private suspend fun RoutingContext.readEntities(reads: Reads) {
     call.respond(page)
 }
 
-/** The events `when` and `days` ask for, one more than [limit], or `null` when either is refused. */
-private suspend fun RoutingContext.events(reads: Reads, limit: Int): List<Event>? {
-    val days = pageAsked(call.request.queryParameters["days"], EVENT_DAYS, EVENT_DAYS_MAX) ?: return null
+/**
+ * The events `when` and `days` ask for, [wanted] of them after [offset], or `null` when refused.
+ *
+ * `days` is a dated window's reach, so it is refused on the undated read rather than ignored there.
+ */
+private suspend fun RoutingContext.events(reads: Reads, wanted: Int, offset: Int): List<Event>? {
+    val query = call.request.queryParameters
+    val asked = query["when"] ?: AHEAD
+    val days = pageAsked(query["days"], EVENT_DAYS, EVENT_DAYS_MAX)
     val now = reads.clock.instant()
-    val reach = Duration.ofDays(days.toLong())
-    return when (call.request.queryParameters["when"] ?: AHEAD) {
-        AHEAD -> reads.retrieval.eventsAhead(Reach.Everything, Horizon(now, now + reach), limit + 1)
-        PAST -> reads.retrieval.eventsPast(Reach.Everything, Horizon(now - reach, now), limit + 1)
-        UNDATED -> reads.retrieval.eventsUndated(Reach.Everything, limit + 1)
+    val reach = days?.let { Duration.ofDays(it.toLong()) }
+    return when {
+        asked == UNDATED && query["days"] == null -> reads.retrieval.eventsUndated(Reach.Everything, wanted, offset)
+        reach == null -> null
+        asked == AHEAD -> reads.retrieval.eventsAhead(Reach.Everything, Horizon(now, now + reach), wanted, offset)
+        asked == PAST -> reads.retrieval.eventsPast(Reach.Everything, Horizon(now - reach, now), wanted, offset)
         else -> null
     }
 }
@@ -208,6 +234,10 @@ private suspend fun RoutingContext.search(reads: Reads) {
 private fun pageAsked(raw: String?, standard: Int, max: Int): Int? =
     if (raw == null) standard else raw.toIntOrNull()?.takeIf { it in 1..max }
 
+/** Where a page starts, `0` when the caller named nowhere, or `null` when it is refused. */
+private fun offsetAsked(raw: String?): Int? =
+    if (raw == null) 0 else raw.toIntOrNull()?.takeIf { it in 0..OFFSET_MAX }
+
 /** Messages of one conversation per read, when the caller names no bound. */
 private const val CONVERSATION_PAGE = 50
 private const val CONVERSATION_PAGE_MAX = 500
@@ -223,6 +253,22 @@ private const val EVENT_DAYS_MAX = 3_650
 /** Spans per search, when the caller names no bound. */
 private const val SEARCH_PAGE = 10
 private const val SEARCH_PAGE_MAX = 100
+
+/**
+ * The furthest a page may start.
+ *
+ * Far past any corpus this build holds, and low enough that the one more row read past a page can
+ * never wrap: the store adds nothing to it, but the bound keeps the request's arithmetic honest.
+ */
+private const val OFFSET_MAX = 10_000_000
+
+private const val EVENTS = "events"
+
+/** What every entity kind takes. */
+private val PAGE_PARAMETERS = setOf("limit", "offset")
+
+/** What events take beside a page. */
+private val EVENT_PARAMETERS = PAGE_PARAMETERS + setOf("when", "days")
 
 private const val AHEAD = "ahead"
 private const val PAST = "past"

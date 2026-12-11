@@ -1965,15 +1965,15 @@ class ApiTest {
 
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int) = refuse()
 
-        override suspend fun commitmentsOf(reach: Reach, limit: Int) = refuse()
+        override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int) = refuse()
 
-        override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int) = refuse()
+        override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int, offset: Int) = refuse()
 
-        override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int) = refuse()
+        override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int, offset: Int) = refuse()
 
-        override suspend fun eventsUndated(reach: Reach, limit: Int) = refuse()
+        override suspend fun eventsUndated(reach: Reach, limit: Int, offset: Int) = refuse()
 
-        override suspend fun statementsOf(reach: Reach, limit: Int) = refuse()
+        override suspend fun statementsOf(reach: Reach, limit: Int, offset: Int) = refuse()
 
         override suspend fun namesOf(parties: List<EntityId>) = refuse()
 

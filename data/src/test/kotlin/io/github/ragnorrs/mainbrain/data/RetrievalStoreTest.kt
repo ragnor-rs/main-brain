@@ -362,6 +362,21 @@ class RetrievalStoreTest {
     }
 
     @Test
+    fun `consecutive pages of commitments neither repeat nor skip one, ties included`(): Unit = runBlocking {
+        // Five promises said at one instant, so only the identifier orders them. Without it an
+        // offset is applied to an order the planner may choose afresh on every call.
+        val stated = EntityId.mint()
+        val written = (1..5).map { commitment("paged promise $it", statedBy = stated) }
+        commitments.upsert(written)
+
+        val reach = Reach.ByContacts(listOf(stated))
+        val pages = listOf(0, 2, 4).map { retrieval.commitmentsOf(reach, limit = 2, offset = it) }
+
+        assertEquals(listOf(2, 2, 1), pages.map { it.size })
+        assertEquals(written.map { it.claim }.toSet(), pages.flatten().map { it.claim }.toSet())
+    }
+
+    @Test
     fun `events are filtered on when they happen, not on when they were mentioned`(): Unit = runBlocking {
         // A date read out of a message two years ago can be next week. Filtering on the mention
         // would miss it while surfacing every passing reference made recently.

@@ -34,13 +34,15 @@ import io.github.ragnorrs.mainbrain.contract.Validity as WireValidity
  *
  * **Commitments and events carry a window the domain does not store, derived from their evidence.**
  * It opens at the first span that stated the thing; a commitment's closes at the message the corpus
- * records as discharging it, and stays open otherwise. Every commitment and event is a model's
+ * records as discharging it — always that message's time, so the window and `closedBy` never
+ * disagree — and stays open otherwise. Every commitment and event is a model's
  * reading of a message, so each is [Derivation.INFERRED]; a contact is read off a person record and a
  * client off a conversation's name, so both are [Derivation.LABELLED].
  *
- * Each read is one round trip per page rather than per row, except the statements behind a page of
- * humans: those are read per human, so that one person with a long record cannot starve the rest of
- * the page of theirs.
+ * Each kind is a fixed handful of round trips per page rather than per row, except a page of humans:
+ * each human's statements are read on their own, with the authors and names behind them, so that
+ * one person with a long record cannot starve the rest of the page of theirs. That is three store
+ * reads per human, which is the cost of the bound being per person.
  */
 internal class EntityViews(private val retrieval: Retrieval) {
 
@@ -57,10 +59,7 @@ internal class EntityViews(private val retrieval: Retrieval) {
                 conversation = conversationId(commitment.conversation),
                 hedged = commitment.hedged,
                 derivation = Derivation.INFERRED,
-                validity = WireValidity(
-                    from = from.toString(),
-                    until = closed?.sourceTime?.takeIf { it > from }?.toString(),
-                ),
+                validity = WireValidity(from = from.toString(), until = closed?.sourceTime?.toString()),
                 evidence = commitment.evidence.cited(authors),
                 due = commitment.due?.toString(),
                 statedBy = commitment.statedBy?.let(parties::getValue),
@@ -94,14 +93,18 @@ internal class EntityViews(private val retrieval: Retrieval) {
     suspend fun humans(read: List<Cluster>, limit: Int): EntityPage = read.paged(limit) { page ->
         val names = retrieval.namesOf(page.map { it.head })
         page.map { human ->
+            val held = retrieval.statementsOf(Reach.ByContacts(listOf(human.head)), STATEMENTS_PER_HUMAN + 1)
             EntityView.ContactView(
                 id = human.head.value.toString(),
-                name = names[human.head],
+                // The head's name, or its human's through the merge, and failing both any account of
+                // theirs that carries one: the cluster is in hand, so a member's name costs nothing.
+                name = names[human.head] ?: human.members.sortedBy { it.id }.firstNotNullOfOrNull { member ->
+                    member.displayName?.takeIf { it.isNotBlank() }
+                },
                 derivation = Derivation.LABELLED,
                 records = human.members.map { Citation.render(SpanId(RecordKind.PERSON, it.record)) }.sorted(),
-                statements = statementViews(
-                    retrieval.statementsOf(Reach.ByContacts(listOf(human.head)), STATEMENTS_PER_HUMAN),
-                ),
+                statements = statementViews(held.take(STATEMENTS_PER_HUMAN)),
+                moreStatements = held.size > STATEMENTS_PER_HUMAN,
             )
         }
     }

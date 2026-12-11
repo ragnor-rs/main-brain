@@ -36,6 +36,8 @@ import io.github.ragnorrs.mainbrain.domain.index.IndexEntry
 import io.github.ragnorrs.mainbrain.domain.index.IndexRepository
 import io.github.ragnorrs.mainbrain.domain.index.Span
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
+import io.github.ragnorrs.mainbrain.domain.record.Conversation
+import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
@@ -84,12 +86,9 @@ class ReadsTest {
         val corpus = Corpus()
         serving(corpus)
 
-        for (route in listOf(
-            "$CONVERSATION?id=${Citation.render(SpanId(RecordKind.CONVERSATION, ROOM))}",
-            "/entities/commitments",
-            "/entities/contacts",
-            "$SEARCH?q=anything",
-        )) {
+        val routes = listOf("$CONVERSATION?id=${conversationId(ROOM)}", "$SEARCH?q=anything") +
+            listOf("commitments", "events", "statements", "contacts", "clients").map { "/entities/$it" }
+        for (route in routes) {
             val response = jsonClient().get(route)
             assertEquals(HttpStatusCode.Unauthorized, response.status, route)
             assertEquals(MessageKey.REQUEST_UNAUTHORISED, response.body<Failure>().key, route)
@@ -280,6 +279,88 @@ class ReadsTest {
         }
     }
 
+    @Test
+    fun `a parameter the kind does not take is refused, rather than answered as the default read`(): Unit =
+        testApplication {
+            val corpus = Corpus()
+            serving(corpus)
+
+            val refused = listOf(
+                asked("/entities/events") { parameter("wehn", "past") },
+                asked("/entities/commitments") { parameter("days", 7) },
+                asked("/entities/events") {
+                    parameter("when", "undated")
+                    parameter("days", 7)
+                },
+                asked("/entities/commitments") { parameter("offset", -1) },
+            )
+            val undated = asked("/entities/events") { parameter("when", "undated") }
+
+            for (response in refused) {
+                assertEquals(HttpStatusCode.BadRequest, response.status)
+                assertEquals(MessageKey.REQUEST_MALFORMED, response.body<Failure>().key)
+            }
+            assertEquals(HttpStatusCode.OK, undated.status)
+            assertTrue(corpus.horizons.isEmpty(), "A refused event read reached the store.")
+        }
+
+    @Test
+    fun `a page starts where the caller asks, so every row of a kind is reachable`(): Unit = testApplication {
+        val corpus = Corpus()
+        serving(corpus)
+
+        asked("/entities/commitments") { parameter("offset", 500) }
+        asked("/entities/contacts") { parameter("offset", 3) }
+        asked("/entities/commitments")
+
+        assertEquals(listOf(500, 3, 0), corpus.offsets)
+    }
+
+    @Test
+    fun `a commitment closed by a message no later than its statement keeps the two fields agreeing`(): Unit =
+        testApplication {
+            serving(Corpus())
+
+            val atOnce = asked("/entities/commitments").body<EntityPage>().items
+                .filterIsInstance<EntityView.CommitmentView>().single { it.id == AT_ONCE.value.toString() }
+
+            assertEquals(atOnce.closedBy?.sourceTime, atOnce.validity.until)
+            assertEquals(STATED.toString(), atOnce.validity.until)
+        }
+
+    @Test
+    fun `a conversation the corpus holds with nothing to show is found, and comes back empty`(): Unit =
+        testApplication {
+            serving(Corpus())
+
+            val quiet = asked(CONVERSATION) { parameter("id", conversationId(QUIET_ROOM)) }
+
+            assertEquals(HttpStatusCode.OK, quiet.status)
+            val read = quiet.body<ConversationRead>()
+            assertTrue(read.messages.isEmpty())
+            assertEquals("A Quiet Room", read.name)
+            assertFalse(read.more)
+        }
+
+    @Test
+    fun `a contact's statements say when the store holds more than were returned`(): Unit = testApplication {
+        serving(Corpus(statements = 25))
+
+        val contact = assertIs<EntityView.ContactView>(asked("/entities/contacts").body<EntityPage>().items.single())
+
+        assertEquals(20, contact.statements.size)
+        assertTrue(contact.moreStatements)
+    }
+
+    @Test
+    fun `a human whose head carries no name takes an account's that does`(): Unit = testApplication {
+        serving(Corpus(humanNamed = false))
+
+        val contact = assertIs<EntityView.ContactView>(asked("/entities/contacts").body<EntityPage>().items.single())
+
+        assertEquals("An Account", contact.name)
+    }
+
     // --- the index ----------------------------------------------------------------------------
 
     @Test
@@ -321,6 +402,7 @@ class ReadsTest {
                     retrieval = corpus,
                     directory = corpus,
                     lookup = if (lookup) Lookup(corpus, corpus) else null,
+                    conversation = corpus::conversation,
                     clock = Clock.fixed(NOW, ZoneOffset.UTC),
                 ),
             )
@@ -340,14 +422,21 @@ class ReadsTest {
     }
 
     /**
-     * One small corpus behind every port the routes read: a room of two messages, one human with two
-     * accounts, a commitment closed and one not, an event, a statement whose value changed, a client.
+     * One small corpus behind every port the routes read: a room of two messages and a room holding
+     * none, one human with two accounts, a commitment closed later, one closed at the instant it was
+     * stated and one not closed, an event, a statement whose value changed, a client.
      *
-     * [reads] counts every read, so the secret's case can assert none was made.
+     * [reads] counts every read, so the secret's case can assert none was made. [offsets] records
+     * where each paged read was asked to start, and [statements] and [humanNamed] shape the two
+     * cases that need a longer record or an unnamed head.
      */
-    private class Corpus : Retrieval, Directory, EmbeddingProvider, IndexRepository {
+    private class Corpus(
+        private val statements: Int = 2,
+        private val humanNamed: Boolean = true,
+    ) : Retrieval, Directory, EmbeddingProvider, IndexRepository {
         var reads = 0
         val horizons = mutableListOf<Horizon>()
+        val offsets = mutableListOf<Int>()
 
         private val messages = listOf(
             Message(externalId = said(1), sourceTime = STATED, author = PERSON, text = "a first line"),
@@ -360,6 +449,17 @@ class ReadsTest {
         private val first = Evidence(SpanId(RecordKind.MESSAGE, said(1)), STATED)
         private val second = Evidence(SpanId(RecordKind.MESSAGE, said(2)), LATER)
 
+        /** The records the corpus holds, which the route is handed as its existence read. */
+        suspend fun conversation(id: ExternalId): Conversation? {
+            reads++
+            return when (id) {
+                ROOM -> Conversation(externalId = ROOM, kind = ConversationKind.GROUP, name = "A Room")
+                QUIET_ROOM ->
+                    Conversation(externalId = QUIET_ROOM, kind = ConversationKind.GROUP, name = "A Quiet Room")
+                else -> null
+            }
+        }
+
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int): List<Message> {
             reads++
             return if (ROOM in conversations) messages.takeLast(perConversation) else emptyList()
@@ -370,67 +470,85 @@ class ReadsTest {
             return turns.filterKeys { it in messages }
         }
 
-        override suspend fun commitmentsOf(reach: Reach, limit: Int): List<Commitment> {
+        override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int): List<Commitment> {
             reads++
+            offsets += offset
             assertEquals(Reach.Everything, reach)
             return listOf(
                 Commitment(CLOSED, "a thing promised and done", ROOM, setOf(first), hedged = false, statedBy = WRITER),
                 Commitment(OPEN, "a thing promised", ROOM, setOf(second), hedged = true),
+                Commitment(AT_ONCE, "a thing promised and done at once", ROOM, setOf(second), hedged = false),
             ).take(limit)
         }
 
         override suspend fun closuresOf(commitments: List<EntityId>): List<Closed> {
             reads++
-            return if (CLOSED in commitments) listOf(Closed(CLOSED, messages[1])) else emptyList()
+            return listOfNotNull(
+                Closed(CLOSED, messages[1]).takeIf { CLOSED in commitments },
+                Closed(AT_ONCE, messages[0]).takeIf { AT_ONCE in commitments },
+            )
         }
 
-        override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int): List<Event> {
+        override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int, offset: Int): List<Event> {
+            reads++
             horizons += horizon
             return listOf(
                 Event(EntityId.mint(), "a meeting", ROOM, setOf(first), hedged = false, occursAt = LATER),
             )
         }
 
-        override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int): List<Event> {
+        override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int, offset: Int): List<Event> {
+            reads++
             horizons += horizon
             return emptyList()
         }
 
-        override suspend fun eventsUndated(reach: Reach, limit: Int): List<Event> =
-            listOf(Event(EntityId.mint(), "a meeting at no stated time", ROOM, setOf(first), hedged = true))
+        override suspend fun eventsUndated(reach: Reach, limit: Int, offset: Int): List<Event> {
+            reads++
+            return listOf(Event(EntityId.mint(), "a meeting at no stated time", ROOM, setOf(first), hedged = true))
+        }
 
-        override suspend fun statementsOf(reach: Reach, limit: Int): List<Statement> {
+        override suspend fun statementsOf(reach: Reach, limit: Int, offset: Int): List<Statement> {
             reads++
             val employer = Predicate.of("works at")
             val earlier = Validity(STATED, LATER)
-            return listOf(
+            val changed = listOf(
                 Statement(WRITER, employer, "an earlier employer", earlier, Origin.LABELLED, setOf(first)),
                 Statement(WRITER, employer, "a later employer", Validity(LATER), Origin.INFERRED, setOf(second)),
             )
+            val more = List((statements - changed.size).coerceAtLeast(0)) {
+                Statement(WRITER, Predicate.of("knows"), "a fact $it", Validity(STATED), Origin.INFERRED, setOf(first))
+            }
+            return (changed + more).take(limit)
         }
 
-        override suspend fun namesOf(parties: List<EntityId>): Map<EntityId, String> =
-            mapOf(WRITER to "A Name").filterKeys { it in parties }
-
-        override suspend fun humans(limit: Int): List<Cluster> {
+        override suspend fun namesOf(parties: List<EntityId>): Map<EntityId, String> {
             reads++
-            return listOf(
-                Cluster(
-                    head = WRITER,
-                    members = listOf(Contact(WRITER, PERSON, "A Name"), Contact(EntityId.mint(), OTHER_ACCOUNT, null)),
-                ),
-            )
+            return if (humanNamed) mapOf(WRITER to "A Name").filterKeys { it in parties } else emptyMap()
         }
 
-        override suspend fun clients(limit: Int): List<Client> = listOf(Client(EntityId.mint(), ROOM, "A Client"))
+        override suspend fun humans(limit: Int, offset: Int): List<Cluster> {
+            reads++
+            offsets += offset
+            val head = Contact(WRITER, PERSON, "A Name".takeIf { humanNamed })
+            val other = Contact(EntityId.mint(), OTHER_ACCOUNT, "An Account")
+            return listOf(Cluster(head = WRITER, members = listOf(head, other)))
+        }
+
+        override suspend fun clients(limit: Int, offset: Int): List<Client> {
+            reads++
+            return listOf(Client(EntityId.mint(), ROOM, "A Client"))
+        }
 
         override suspend fun embed(kind: EmbeddingKind, texts: List<String>): List<Embedding> {
             reads++
             return texts.map { Embedding(dense = listOf(1f)) }
         }
 
-        override suspend fun search(query: Embedding, limit: Int): List<Hit> =
-            listOf(Hit(Span(SpanId(RecordKind.MESSAGE, said(1)), "a first line", STATED), score = 1.0))
+        override suspend fun search(query: Embedding, limit: Int): List<Hit> {
+            reads++
+            return listOf(Hit(Span(SpanId(RecordKind.MESSAGE, said(1)), "a first line", STATED), score = 1.0))
+        }
 
         override suspend fun version(): String = "a version"
 
@@ -451,13 +569,17 @@ class ReadsTest {
         val LATER: Instant = Instant.parse("2026-03-01T00:00:00Z")
 
         val ROOM = ExternalId(Source.TELEGRAM, "a-room")
+        val QUIET_ROOM = ExternalId(Source.TELEGRAM, "a-quiet-room")
         val PERSON = ExternalId(Source.TELEGRAM, "a-person")
         val OTHER_ACCOUNT = ExternalId(Source.TELEGRAM, "another-account")
 
         val WRITER = EntityId.mint()
         val CLOSED = EntityId.mint()
         val OPEN = EntityId.mint()
+        val AT_ONCE = EntityId.mint()
 
         fun said(n: Int) = ExternalId(Source.TELEGRAM, "a-room-message-$n")
+
+        fun conversationId(id: ExternalId) = Citation.render(SpanId(RecordKind.CONVERSATION, id))
     }
 }
