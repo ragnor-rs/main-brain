@@ -220,9 +220,9 @@ def ready(configured):
         pytest.skip(
             f"The evaluation stack is not up — {', '.join(absent)} is not running, so nothing "
             "was scored in this run. Bring it up with "
-            "`docker compose --profile eval up -d --build backend-eval`, which a full dev deploy "
-            "does for you. Answered at once rather than waited out: a container that does not "
-            "exist is never going to load its weights."
+            "`docker compose --profile eval up -d --build --wait backend-eval`, which a full dev "
+            "deploy does for you. Answered at once rather than waited out: a container that does "
+            "not exist is never going to load its weights."
         )
     latency = stack.await_embeddings()
     if latency is None:

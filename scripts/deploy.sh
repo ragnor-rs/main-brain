@@ -65,6 +65,13 @@ SIDECAR_READY_SECONDS=720
 # first poll and pays none of it.
 INDEX_DRAIN_SECONDS=1800
 
+# How long to let the evaluation backend pass its healthcheck before the evaluation set is
+# refused. Its healthcheck allows a 60-second start period and five failures ten seconds apart
+# after it, so Compose itself calls the container unhealthy within about two minutes; this is that
+# with room for the store's own healthcheck ahead of it. The wait ends when the backend is healthy,
+# so a store already migrated pays seconds of it.
+EVAL_BACKEND_READY_SECONDS=300
+
 die() { printf '\n\033[31merror:\033[0m %s\n\n' "$*" >&2; exit 1; }
 say() { printf '\n\033[36m==>\033[0m %s\n' "$*"; }
 
@@ -472,8 +479,19 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     # `image:`, so its tag is its own rather than the serving backend's. Started without `--build`
     # it comes up on whatever image a previous deploy left behind — which is a gate reporting
     # green on code it never ran, the failure that makes every other number here meaningless.
+    #
+    # **`--wait`, and it is load-bearing too.** The backend applies its migrations before it
+    # listens, so its healthcheck passing is what says the schema exists. Without the wait the
+    # suite starts while a fresh store is still being migrated, and whether it scores anything
+    # rests on the suite's own wait before its reseed. With it, the deploy does not start the suite
+    # until the schema is whole, and a backend that never comes up stops here with its reason
+    # rather than surfacing as every case erroring in setup.
     say "Starting the evaluation stack"
-    docker compose --profile eval up -d --build backend-eval
+    docker compose --profile eval up -d --build --wait --wait-timeout "$EVAL_BACKEND_READY_SECONDS" \
+      backend-eval || die "the evaluation backend did not pass its healthcheck within
+       ${EVAL_BACKEND_READY_SECONDS}s, so the evaluation set was not run: against a store still
+       being migrated every case errors in setup and nothing is scored. Its own log says why:
+       docker compose --profile eval logs backend-eval."
 
     say "Running the evaluation set"
     # The gate is the fixture run. A shell that still exports EVAL_REAL_CASES from a reading

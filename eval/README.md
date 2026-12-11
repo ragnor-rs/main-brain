@@ -6,11 +6,14 @@ quietly make answers worse.
 
 ```
 pip install -r eval/requirements.txt
-docker compose --profile eval up -d --build backend-eval
+docker compose --profile eval up -d --build --wait backend-eval
 MB_E2E_TARGET=dev python3 -m pytest eval/ -v -rs
 ```
 
 A full `./scripts/deploy.sh --env dev` does all three. There is nothing to run by hand after one.
+The `--wait` returns only once the backend reports healthy, which it does after migrating its store,
+so the third line starts against a whole schema, and a backend that never comes up is reported by
+the second line rather than in the suite's setup.
 
 ## Three scores, kept apart
 
