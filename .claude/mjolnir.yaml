@@ -310,8 +310,8 @@ branch_model:
   # until the next session opens.
   prune_on_merge: true
   regenerable: []
-  # The two caps, with their own ticket lifetimes. ⚠️ `probe` is null for both, so the leases are
-  # the whole of the count (§ 10): a build or a stack started outside a guarded call is not in it.
+  # The two caps, with their own ticket lifetimes. ⚠️ The build's `probe` is null, so its leases are
+  # the whole of its count (§ 10): a build started outside a guarded call is not in it.
   exclusive_resources:
     - name: "gradle build"
       cap: 2
@@ -319,11 +319,46 @@ branch_model:
       claimed_by: "./gradlew"
       probe: null
       ttl: 1740
+    # One stack at a time, the main checkout's included: every stack's ingest reaches for the one
+    # Telegram session, and the second to start fails on its lock while its deploy looks green. The
+    # probe counts the other trees holding the slot — a stack up, or a deploy in flight — so a
+    # stack holds it for as long as it is up, and a deploy the deploy role started detached, which
+    # no lease follows, holds it from its first second. A full deploy from a working tree brings
+    # its stack down when it ends, which is what frees the slot; the main checkout's stays up.
+    # ⛔ The deploy role's start is listed, not only the script: the role reaches the script through
+    # the toolkit's runner, so the call it makes names no claiming command of its own.
     - name: "project compose stack"
       cap: 1
       subject: tree
-      claimed_by: "docker compose up"
-      probe: null
+      # The shells' entries take the script after any option and by any path to it.
+      claimed_by:
+        - command: "./scripts/deploy.sh"
+        - command: "bash"
+          args_match: "^(-[^ ]+ +)*([^ ]*/)?deploy\\.sh( |$)"
+        - command: "sh"
+          args_match: "^(-[^ ]+ +)*([^ ]*/)?deploy\\.sh( |$)"
+        - command: "zsh"
+          args_match: "^(-[^ ]+ +)*([^ ]*/)?deploy\\.sh( |$)"
+        - command: "python3"
+          args_match: "deploy_run\\.py\"? (.* )?start( |$)"
+        - command: "docker"
+          args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*compose( +-[^ ]+( +[^- ][^ ]*)?)* +up( |$)"
+      # `-n` reads the script without running it: the shell gate this repository runs.
+      never_claims:
+        - command: "bash"
+          args_match: "^(-[^ ]+ +)*-n( |$)"
+        - command: "sh"
+          args_match: "^(-[^ ]+ +)*-n( |$)"
+        - command: "zsh"
+          args_match: "^(-[^ ]+ +)*-n( |$)"
+      probe: "./scripts/stack.sh count"
+      probe_timeout: 8
+      # A full deploy holds the slot for most of an hour at worst — the sidecar's and the index's
+      # own bounds in `scripts/deploy.sh` — so a wait is bounded by an hour and run in the
+      # background, its end re-entering the session. A wait that runs out is a stop naming the
+      # holder: the main checkout's stack, which never frees the slot by itself, is the usual one.
+      wait_up_to: 3600
+      wait_holds_for: 120
       ttl: 120
 
 context:
@@ -433,6 +468,8 @@ test_tiers:
       # interface and says what they saw. The `done:` list above carries that check.
       # ⛔ No `started` either: what starts a person looking is the record the done list keeps,
       # and a machine value here would be a verdict read for a check only a person can answer.
+      # ⚠️ `deploy` means a stack still up: a full deploy from a working tree brings its stack down
+      # when it ends, so a tree is looked at after a selective deploy naming every service.
       needs: [deploy, credential, material]
       selects: "the behaviour the change under review alters, as a reader meets it"
 
