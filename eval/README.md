@@ -6,11 +6,15 @@ quietly make answers worse.
 
 ```
 pip install -r eval/requirements.txt
-docker compose --profile eval up -d --build backend-eval
+docker compose --profile eval up -d --build --wait --wait-timeout 300 backend-eval
 MB_E2E_TARGET=dev python3 -m pytest eval/ -v -rs
 ```
 
-A full `./scripts/deploy.sh --env dev` does all three. There is nothing to run by hand after one.
+A full `./scripts/deploy.sh --env dev --eval` does the second and third, after checking that the
+first has been done. There is nothing to run by hand after one. The `--wait` returns only once the
+backend reports healthy, which it does after migrating its store, so the third line starts against
+a whole schema; a backend that is not healthy by the timeout fails the second line rather than the
+suite's setup.
 
 ## Three scores, kept apart
 

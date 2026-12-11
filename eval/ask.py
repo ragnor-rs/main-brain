@@ -115,7 +115,8 @@ def _post(body: dict) -> dict:
         raise AskError(
             f"Could not reach {harness.backend_url()}: {exc.reason}. The `eval` profile publishes "
             f"it on the loopback address — bring it up with "
-            f"`docker compose --profile eval up -d {harness.BACKEND_SERVICE}`."
+            f"`docker compose --profile eval up -d --build --wait --wait-timeout 300 "
+            f"{harness.BACKEND_SERVICE}`."
         ) from exc
     # **A read timeout is an `OSError`, not a `URLError`, and that distinction cost a whole run.**
     # `urllib` wraps a connection it could not make, but a socket that goes quiet partway through a
