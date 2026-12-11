@@ -15,6 +15,7 @@ import com.anthropic.errors.AnthropicInvalidDataException
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicRetryableException
 import com.anthropic.errors.AnthropicServiceException
+import com.anthropic.errors.SseException
 import com.anthropic.helpers.MessageAccumulator
 import com.anthropic.models.messages.CacheControlEphemeral
 import com.anthropic.models.messages.ContentBlockParam
@@ -577,6 +578,12 @@ internal fun unreachable(failure: AnthropicException): ModelUnavailable? = when 
 
     failure is AnthropicRetryableException ->
         ModelUnavailable("The model reported a transient failure.", failure)
+
+    // An error the provider sends part-way through a streamed reply. It carries the status the
+    // stream opened with, which was a success, so the status arm below cannot see it; what it is is
+    // the provider breaking off mid-reply, which is the same failure a refused unstreamed call is.
+    failure is SseException ->
+        ModelUnavailable("The model provider broke off a streamed reply.", failure)
 
     failure is AnthropicServiceException && isRetryableStatus(failure.statusCode()) ->
         ModelUnavailable("The model provider returned ${failure.statusCode()}.", failure)

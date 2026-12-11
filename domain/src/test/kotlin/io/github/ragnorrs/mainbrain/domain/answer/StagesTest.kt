@@ -308,6 +308,21 @@ class StagesTest {
     }
 
     @Test
+    fun `a draft that fails to show does not cost the answer it was a preview of`(): Unit = runBlocking {
+        val reply = "[VARIANT]\nThe account.\n[CLAIM] they agreed << 1"
+        val assembly = assertIs<Progress.Carried>(
+            Assemble("Instruction.", 1..1, FakeGrouping())
+                .apply(exchange().copy(retrieved = listOf(span("42", "first")))),
+        )
+
+        val watched = withContext(Unfolding(drafted = { error("a watcher that fails on every draft") })) {
+            settled(Generate(Piecewise(reply)).apply(assembly.exchange))
+        }
+
+        assertEquals(settled(Generate(Piecewise(reply)).apply(assembly.exchange)), watched)
+    }
+
+    @Test
     fun `an unwatched reply is asked for whole, exactly as before`(): Unit = runBlocking {
         // What keeps every other caller's path unchanged: nobody asked to watch, so the streamed call
         // is never made.

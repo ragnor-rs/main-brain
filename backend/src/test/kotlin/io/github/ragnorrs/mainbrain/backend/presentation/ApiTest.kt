@@ -481,15 +481,55 @@ class ApiTest {
     }
 
     @Test
-    fun `a streamed answer that fails validation ends as the unstreamed route reports it`(): Unit = testApplication {
-        // Two rejected attempts, which the unstreamed route answers in its own words. Whatever was
-        // drafted on the way, the stream ends on that same response and nothing after it.
-        serving(runner = runnerGivingUpUnreadable())
+    fun `a streamed answer that fails validation withdraws its draft and ends as the unstreamed route does`(): Unit =
+        testApplication {
+            // Two rejected attempts, the first of which drafted. Each line is read before the stage is
+            // let go on, so conflation cannot hide the withdrawal: the draft, then the withdrawal, then —
+            // after the retry is rejected too — the response the unstreamed route gives.
+            val drafted = CompletableDeferred<Unit>()
+            val retried = CompletableDeferred<Unit>()
+            var runs = 0
+            val rejected = object : Stage {
+                override val spendsModel: Boolean get() = true
 
-        val streamed = streamedAnswerTo("what was agreed")
+                override suspend fun apply(exchange: Exchange): Progress {
+                    runs++
+                    if (runs == 1) {
+                        val watching = currentCoroutineContext()[Unfolding]
+                        watching?.drafted?.invoke(Answer.Composed(listOf(Variant("unread"))))
+                        drafted.await()
+                    } else {
+                        retried.await()
+                    }
+                    return Progress.Settled(
+                        Answer.InsufficientEvidence(),
+                        exchange,
+                        Fault.Unreadable(
+                            ModelOutcome.Answered(text = "no markers anywhere", usage = TokenUsage.NONE),
+                        ),
+                    )
+                }
+            }
+            serving(runner = runnerOver(rejected))
 
-        assertEquals(AnswerEvent.Final(answerTo("what was agreed")), streamed.last())
-    }
+            val events = withTimeout(STREAM_WAIT_MILLIS) {
+                jsonClient().preparePost(ANSWER_STREAM) {
+                    header(SECRET_HEADER, SECRET)
+                    contentType(ContentType.Application.Json)
+                    setBody(AnswerRequest(text = "what was agreed"))
+                }.execute { response ->
+                    val body = response.bodyAsChannel()
+                    val first = event(requireNotNull(body.readUTF8Line()) { "The stream ended before a draft." })
+                    drafted.complete(Unit)
+                    val second = event(requireNotNull(body.readUTF8Line()) { "The stream ended before a withdrawal." })
+                    retried.complete(Unit)
+                    listOf(first, second) + generateLines(body).map(::event)
+                }
+            }
+            assertEquals(AnswerEvent.Draft(Outcome.SendText(listOf(Block.Prose("unread")))), events[0])
+            assertEquals(AnswerEvent.Withdrawn, events[1])
+            assertEquals(AnswerEvent.Final(answerTo("what was agreed")), events.last())
+        }
 
     @Test
     fun `a failure once the stream has begun ends on the key a status would have carried`(): Unit = testApplication {
@@ -509,6 +549,32 @@ class ApiTest {
 
         assertEquals(listOf(AnswerEvent.Failed(MessageKey.UNEXPECTED_FAILURE)), streamedAnswerTo("anything"))
     }
+
+    @Test
+    fun `an error rather than an exception still ends the stream on a key`(): Unit = testApplication {
+        // The unstreamed route's status pages catch everything; a stream that let an error through
+        // would end with no last line, which a reader cannot tell from a dropped connection.
+        serving(runner = runnerSettling(Answer.InsufficientEvidence(), onAsk = { throw StackOverflowError() }))
+
+        assertEquals(listOf(AnswerEvent.Failed(MessageKey.UNEXPECTED_FAILURE)), streamedAnswerTo("anything"))
+    }
+
+    @Test
+    fun `a cancellation raised from below while the caller is still there ends the stream on a key`(): Unit =
+        testApplication {
+            // Not the caller going away, which is the one cancellation that travels: the call is still
+            // active, so this is a failure like any other and the stream must not be left open.
+            serving(
+                runner = runnerSettling(
+                    Answer.InsufficientEvidence(),
+                    onAsk = { throw CancellationException("a client library's own timeout") },
+                ),
+            )
+
+            val streamed = withTimeout(STREAM_WAIT_MILLIS) { streamedAnswerTo("anything") }
+
+            assertEquals(listOf(AnswerEvent.Failed(MessageKey.UNEXPECTED_FAILURE)), streamed)
+        }
 
     @Test
     fun `a streamed request is refused as the others are, before anything is written`(): Unit = testApplication {

@@ -14,6 +14,8 @@ import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 
@@ -30,17 +32,15 @@ private val log = LoggerFactory.getLogger("io.github.ragnorrs.mainbrain.backend.
  *
  * **The same run as the unstreamed route, with somebody watching it.** The runner is asked exactly as
  * it is there and its answer is mapped by the same function, so the final line cannot differ from
- * that route's response by anything but the model's own variance: every check runs before it, and
- * the drafts before it are what [Unfolding] says they are.
+ * that route's response by anything but the model's own variance.
  *
  * **Refused as the other routes refuse, before anything is written.** The acceptance is the shared
  * one, so a request either route would refuse is refused here with the same status and key; only
  * once the stream has begun does a failure have to travel as an event, because the status is gone.
  *
- * **Drafts are conflated.** A caller that reads slower than the model writes gets the latest draft
- * rather than a queue of stale ones, which is safe because each is the whole reply so far. The final
- * line is sent last and the channel closed behind it, so conflation can drop a draft and never the
- * answer.
+ * The channel is conflated, which [AnswerEvent] says a reader may rely on. The last line is sent
+ * last and the channel closed behind it whatever ended the run, so conflation can drop a draft and
+ * never the answer, and the stream cannot be left open with nothing more coming.
  */
 internal suspend fun RoutingContext.streamAnswer(runner: Runner?) {
     val asking = accepted(runner) ?: return
@@ -53,8 +53,11 @@ internal suspend fun RoutingContext.streamAnswer(runner: Runner?) {
     call.respondBytesWriter(contentType = NDJSON) {
         coroutineScope {
             launch(unfolding) {
-                events.send(settled(asking, command))
-                events.close()
+                try {
+                    events.send(settled(asking, command))
+                } finally {
+                    events.close()
+                }
             }
             for (event in events) {
                 writeStringUtf8(WIRE.encodeToString(AnswerEvent.serializer(), event) + "\n")
@@ -68,8 +71,10 @@ internal suspend fun RoutingContext.streamAnswer(runner: Runner?) {
  * The line a stream ends on: the answer, or the key a status would have carried.
  *
  * The keys are the ones the status pages give for the same failures, so a dependency that was down
- * reads the same whichever route asked. Cancellation travels rather than being answered: it is the
- * caller having gone, and there is nobody left to write to.
+ * reads the same whichever route asked. Cancellation travels only where it is this call being
+ * cancelled — the caller having gone, with nobody left to write to. A cancellation raised from below
+ * while this call is still active is a failure like any other, and is answered as one rather than
+ * ending the stream with no last line.
  */
 // Everything is caught because the status pages, which catch everything on the other routes, cannot
 // reach a response that has already begun; a failure let through here would end the stream with no
@@ -79,17 +84,22 @@ private suspend fun settled(asking: Asking, command: String): AnswerEvent = try 
     val answered = asking.runner.answer(asking.request)
     log.info("Answered {} as a stream: {}.", command, answered.asLogged())
     AnswerEvent.Final(answered.toResponse())
-} catch (failure: CancellationException) {
-    throw failure
 } catch (failure: EmbeddingsUnavailable) {
     log.warn("Could not stream {}: the embeddings provider is not answering.", command, failure)
     AnswerEvent.Failed(MessageKey.CANNOT_ANSWER_RIGHT_NOW)
 } catch (failure: ModelUnavailable) {
     log.warn("Could not stream {}: the model is not reachable.", command, failure)
     AnswerEvent.Failed(MessageKey.CANNOT_ANSWER_RIGHT_NOW)
-} catch (failure: Exception) {
+} catch (failure: CancellationException) {
+    if (!currentCoroutineContext().isActive) throw failure
+    unexpected(command, failure)
+} catch (failure: Throwable) {
+    unexpected(command, failure)
+}
+
+private fun unexpected(command: String, failure: Throwable): AnswerEvent {
     log.error("Unhandled failure streaming {}", command, failure)
-    AnswerEvent.Failed(MessageKey.UNEXPECTED_FAILURE)
+    return AnswerEvent.Failed(MessageKey.UNEXPECTED_FAILURE)
 }
 
 /**

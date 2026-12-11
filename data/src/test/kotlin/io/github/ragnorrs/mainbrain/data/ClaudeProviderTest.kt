@@ -1,9 +1,12 @@
 package io.github.ragnorrs.mainbrain.data
 
+import com.anthropic.core.JsonValue
+import com.anthropic.core.http.Headers
 import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicInvalidDataException
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicRetryableException
+import com.anthropic.errors.SseException
 import com.anthropic.models.ErrorObject
 import com.anthropic.models.ErrorResponse
 import com.anthropic.models.InvalidRequestError
@@ -623,6 +626,19 @@ class ClaudeProviderTest {
         assertTrue(unreachable(AnthropicIoException("connection reset")) is ModelUnavailable)
         assertTrue(unreachable(AnthropicRetryableException("transient")) is ModelUnavailable)
         assertNull(unreachable(AnthropicException("the request was malformed")))
+    }
+
+    @Test
+    fun `a streamed reply the provider broke off is unreachable, as a refused call is`() {
+        // The error arrives inside a stream that opened with a success, so it carries that status:
+        // read by status it would cross the port as the provider's own type and read as a defect.
+        val brokenOff = SseException.builder()
+            .statusCode(200)
+            .headers(Headers.builder().build())
+            .body(JsonValue.from(mapOf("type" to "error", "error" to mapOf("type" to "overloaded_error"))))
+            .build()
+
+        assertInstanceOf<ModelUnavailable>(unreachable(brokenOff))
     }
 
     @Test

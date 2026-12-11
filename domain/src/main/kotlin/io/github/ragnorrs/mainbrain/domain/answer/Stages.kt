@@ -355,8 +355,13 @@ class Generate(
             val sofar = StringBuilder()
             model.respond(request) { written ->
                 sofar.append(written)
-                val variants = Reply.read(sofar.toString(), assembled.offer)
-                if (variants.isNotEmpty()) watching.drafted(Answer.Composed(variants))
+                // A draft is a courtesy to whoever is watching, and the model call it is read from is
+                // the request's answer: a draft that fails to read or to show is skipped, never let
+                // through to end the call part-way and cost the answer it was a preview of.
+                runCatching {
+                    val variants = Reply.read(sofar.toString(), assembled.offer)
+                    if (variants.isNotEmpty()) watching.drafted(Answer.Composed(variants))
+                }
             }
         }
         // Charged whatever happened. A refusal and a truncation are both billed for what they

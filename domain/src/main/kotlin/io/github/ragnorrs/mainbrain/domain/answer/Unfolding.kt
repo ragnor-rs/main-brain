@@ -7,21 +7,10 @@ import kotlin.coroutines.CoroutineContext
  * Somebody watching an answer being written, rather than waiting for it whole.
  *
  * **Provisional, every time, and the answer the request returns is the only final one.** What
- * [drafted] hears is the reply read so far, before the grounding gate, the shape's own checks and
- * attribution have touched it: a claim it carries may be dropped, a variant may be removed, and the
- * whole attempt may be thrown away and rolled again. So a caller shows a draft as one and replaces
- * it with what [Runner.answer] returns, which has passed every check the unobserved path applies —
- * because it is the unobserved path, with a listener beside it.
- *
- * **Each draft is the whole reply so far, never a delta.** A reply is read as a structure — blocks,
- * claims, the citations they carry — and one more line can change what an earlier one was read as,
- * so a delta would be against a reading the next one revises. A snapshot can be dropped, too: a
- * caller slower than the model can keep only the latest and lose nothing, which a sequence of deltas
- * cannot afford.
- *
- * [withdrawn] says an attempt was rejected, so whatever was drafted from it stands for nothing. A
- * draft from the retry may follow it, or the request may end on the answer that says nothing could
- * be stood behind; either way the caller stops showing what it had.
+ * [drafted] hears is the whole reply read so far, before the grounding gate, the shape's own checks
+ * and attribution have touched it; [Runner.answer] still returns the answer the unwatched path
+ * returns, because it is that path with a listener beside it. [withdrawn] says an attempt was
+ * rejected, so whatever was drafted from it stands for nothing.
  *
  * **A context element rather than a parameter**, because what it reaches is one stage of a pipeline
  * whose stages take an exchange and nothing else. Threading a listener through [Stage] would put it
@@ -29,12 +18,25 @@ import kotlin.coroutines.CoroutineContext
  * and compared as a value. Absent, nothing is drafted and the model is asked exactly as it always is
  * — which is what keeps every other caller's path unchanged.
  *
- * Both are called from whichever thread the model's reply arrives on, and must not block.
+ * Both are called from whichever thread the model's reply arrives on, and must not block. A draft
+ * that fails is skipped rather than allowed to end the model call it was read from — see [Generate].
  */
 class Unfolding(
     val drafted: (Answer.Composed) -> Unit,
     val withdrawn: () -> Unit = {},
 ) : AbstractCoroutineContextElement(Unfolding) {
+
+    /**
+     * This watcher, shown only drafts holding as many alternatives as the shape promises.
+     *
+     * A reply read part-way through holds fewer alternatives than it will, and the count is what
+     * decides how an answer is rendered: one is a reply, several are a choice. So a drafting shape's
+     * reply read after its first alternative would be shown as a reply, with the assertions written
+     * beside that alternative folded into text somebody is about to copy. The runner holds a finished
+     * answer to the promise; this holds a draft to the same one.
+     */
+    internal fun promising(variants: IntRange): Unfolding =
+        Unfolding(drafted = { if (it.variants.size in variants) drafted(it) }, withdrawn = withdrawn)
 
     /** The key [Generate] and [Runner] look a listener up by. */
     companion object Key : CoroutineContext.Key<Unfolding>
