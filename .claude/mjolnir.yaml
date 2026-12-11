@@ -143,17 +143,19 @@ statuses:
   # ⛔ `Done` means nothing further is required for the change to be doing its job, which for a
   # change serving users is a deploy to the environment its version runs on, and for one
   # serving the build is the integration branch itself. The two cases are told apart by the
-  # paths the closing change touched: every path inside the build's own files is the
-  # procedure's move on merge, and anything else is the deploy role's, made by a stack-wide dev
-  # deploy's sweep. `*` crosses a directory separator here, so each glob covers its subtree.
+  # paths the closing change touched: every path inside the files below is the procedure's move
+  # on merge, and anything else is the deploy role's, made by the sweep of a stack-wide deploy to
+  # the environment the card's version runs on. The list holds only files no image is built
+  # from, so a doubtful path falls to the deploy and waits rather than finishing unshipped.
   - name: "Done"
     role: terminal
     writers:
       - writer: procedure
-        paths: [".claude/*", ".github/*", ".mjolnir/*", "docs/*", "*.md", "scripts/*", "e2e/*",
-                "eval/*", "archtest/*", "build-logic/*", "gradle/*", "gradlew", "gradlew.bat",
-                "settings.gradle.kts", "gradle.properties", "ruff.toml", "LICENSE",
-                "*.gitignore", "*.dockerignore", ".env.example"]
+        paths: [".claude/*", ".github/*", ".mjolnir/*", "docs/*", "README.md", "CLAUDE.md",
+                "SECURITY.md", "LICENSE", "scripts/*", "e2e/*", "eval/*", "archtest/*",
+                "*/src/test/*", "embeddings/test_*", "embeddings/requirements-dev.txt",
+                "config/detekt.yml", "ruff.toml", "gradlew", "gradlew.bat", "*.gitignore",
+                "*.dockerignore", ".env.example"]
       - writer: deploy
         rest: true
 

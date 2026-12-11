@@ -26,7 +26,7 @@ goes stale the moment work starts.
 
 A change that serves users is doing its job once it is running where its version runs, so
 its card waits in `Merged` until a deploy to that environment. A change that serves the build —
-documentation, a CI workflow, the module graph, an architecture rule, a deploy script — is
+documentation, a CI workflow, a test, an architecture rule, a deploy script — is
 doing its job the moment it is on `main`, because that is where CI and the issue loop read it
 from. Its card belongs in `Done`, and the bookkeeping pass is what puts it there.
 
@@ -37,13 +37,14 @@ deploy is what puts a 0.1 or 0.2 change where it does its job, and its card is
 machine, so its cards wait for production.
 
 **The board tells the two apart by the paths the closing change touched.** `Done` has two
-writers in `.claude/mjolnir.yaml`: the procedure, for a change whose every path is one of the
-build's own files, and the deploy role, for everything else. The toolkit states a status's
-writers by path and by nothing finer, so a change the path rule misreads waits for the next
-stack-wide dev deploy rather than moving on merge. A scaffold is that case: it adds Gradle
-modules, images and a Compose file, so by path it is deployable, though deploying it starts
-processes that do nothing. The cost is a card that stays in `Merged` until a dev deploy, which a
-session runs freely.
+writers in `.claude/mjolnir.yaml`: the procedure, for a change whose every path is a file no image
+is built from, and the deploy role, for everything else. The list leans one way, so a change it
+misreads is a change that serves the build and still waits for the next stack-wide deploy to its
+version's environment, never one that finishes before it ships. A scaffold is that case: it adds
+Gradle modules, images and a Compose file, so by path it is deployable, though deploying it
+starts processes that do nothing. For versions 0.1 and 0.2 the cost is a card that stays in
+`Merged` until a dev deploy, which a session runs freely; a later version's card waits for
+production, as every card of that version does.
 
 ⚠️ **A card that waits for production cannot leave `Merged` yet.** `scripts/deploy.sh`
 refuses `prod` and the remote path is version 1.0, so a later version's card stays
@@ -399,7 +400,8 @@ An issue is done when all of these hold:
 - [ ] Documentation updated where the change makes an existing statement wrong
 - [ ] PR body contains `Closes #<n>`
 
-That list is what a merge requires; the board's `Done` additionally waits on a deploy.
+That list is what a merge requires; the board's `Done` additionally waits on a deploy for any
+change outside the build's own files.
 
 ## Quality gates
 

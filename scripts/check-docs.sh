@@ -190,8 +190,8 @@ absent "nothing is deferred without a version" \
        'deferred within this version|designed for, no adapter built'
 absent "no document still calls a later version the current build" \
        'Version (0\.[2-9]|[1-9][0-9]*\.[0-9]+) is the current build'
-# `Done` is decided by what a change is for, never by whether it ships code — the scaffold
-# ships Gradle modules, images and a Compose file and was finished on merge. The absolute
+# `Done` is decided by the paths a change touched, and a change serving the build can still
+# ship code — the scaffold ships Gradle modules, images and a Compose file. The absolute
 # form has been written twice now and is the easier sentence to reach for, so it is
 # forbidden by name: the subject has to stay conditional.
 #
