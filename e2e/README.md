@@ -147,6 +147,12 @@ A driver for buttons belongs with whatever first renders one.
 **No case for a comment.** Nothing a reader sees moves when only a comment in the bot does, so
 there is no behaviour for a case to observe, and none arrives for it.
 
+**No case for the backend's read routes.** The corpus, entity and index reads are for a model
+client, through the MCP server version 0.2 adds, and nothing this suite drives calls them: the bot
+never does, so no message a reader is shown moves with them. Their behaviour is held in-process by
+`ReadsTest` and the store's half by `DirectoryStoreTest`; the case that reads them through a
+running stack arrives with that server.
+
 **No case for the derived passes' state line.** The backend's `pass-state` line says where each
 stage of a sweep ended, and its one reader is the evaluation set's corpus wait, which holds the
 cases until every recognition stage has caught up. Nothing a reader of the bot is shown moves with

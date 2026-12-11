@@ -3,6 +3,7 @@ package io.github.ragnorrs.mainbrain.backend
 import io.github.ragnorrs.mainbrain.backend.config.AnswerConfig
 import io.github.ragnorrs.mainbrain.backend.config.BackendConfig
 import io.github.ragnorrs.mainbrain.backend.config.PassConfig
+import io.github.ragnorrs.mainbrain.backend.presentation.Reads
 import io.github.ragnorrs.mainbrain.data.ClaudeProvider
 import io.github.ragnorrs.mainbrain.data.Database
 import io.github.ragnorrs.mainbrain.data.JdbcAdmissionRepository
@@ -13,6 +14,7 @@ import io.github.ragnorrs.mainbrain.data.JdbcCommitmentRepository
 import io.github.ragnorrs.mainbrain.data.JdbcContactRepository
 import io.github.ragnorrs.mainbrain.data.JdbcConversationRepository
 import io.github.ragnorrs.mainbrain.data.JdbcDerivationStateRepository
+import io.github.ragnorrs.mainbrain.data.JdbcDirectory
 import io.github.ragnorrs.mainbrain.data.JdbcEventRepository
 import io.github.ragnorrs.mainbrain.data.JdbcExclusion
 import io.github.ragnorrs.mainbrain.data.JdbcGrouping
@@ -193,6 +195,20 @@ internal class BackendContainer private constructor(
             null
         }
     }
+
+    /**
+     * The read-only surface a model client reaches, over the reads the answer path makes.
+     *
+     * **Not gated on the model credential**, unlike [runner]: nothing here calls a model, so a
+     * deployment that cannot answer can still be read. Search needs the sidecar and is absent
+     * without it, which the route reports as *cannot answer right now*.
+     */
+    val reads: Reads = Reads(
+        retrieval = JdbcRetrieval(database),
+        directory = JdbcDirectory(database),
+        lookup = embeddings?.let { Lookup(embeddings = it, index = JdbcIndexRepository(database)) },
+        conversation = JdbcConversationRepository(database)::find,
+    )
 
     /**
      * The answer path, assembled from the ports it needs.

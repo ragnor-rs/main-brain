@@ -20,6 +20,10 @@ import java.time.Instant
  * it implements reads its own test has no use for, and the derivation passes would carry the answer
  * path's concerns in their collaborators.
  *
+ * **The finding and statement reads also take an offset**, which no shape passes: it is how the
+ * backend's read routes walk a whole kind a page at a time. The order each read states is total —
+ * the row's identifier breaks every tie — so consecutive pages neither repeat nor skip a row.
+ *
  * It follows [SubjectSearch], which is the same judgement applied to resolution: the read is the
  * unit, not the table.
  *
@@ -94,7 +98,7 @@ interface Retrieval {
      * deciding the same standing rather than here, since the deadline is on the row and ordering by
      * it in SQL would put the day boundary in two places.
      */
-    suspend fun commitmentsOf(reach: Reach, limit: Int): List<Commitment>
+    suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int = 0): List<Commitment>
 
     /**
      * Events within [reach] that fall inside [horizon], soonest first.
@@ -116,7 +120,7 @@ interface Retrieval {
      * month then returns nothing upcoming at all, which is the one thing a question about what happens
      * next is asking for. Two bounds cannot starve each other.
      */
-    suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int): List<Event>
+    suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int, offset: Int = 0): List<Event>
 
     /**
      * Events within [reach] that fall inside [horizon], most recent first.
@@ -126,7 +130,7 @@ interface Retrieval {
      * last. A dated thing that has been and gone is part of where a subject stands, so it is read
      * rather than filtered out, under its own bound for the reason [eventsAhead] gives.
      */
-    suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int): List<Event>
+    suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int, offset: Int = 0): List<Event>
 
     /**
      * Events within [reach] whose moment could not be read, most recently first mentioned.
@@ -150,7 +154,7 @@ interface Retrieval {
      * same diary — so whatever renders them has to say that no moment was stated, and a small limit
      * is the honest size for material that cannot be placed.
      */
-    suspend fun eventsUndated(reach: Reach, limit: Int): List<Event>
+    suspend fun eventsUndated(reach: Reach, limit: Int, offset: Int = 0): List<Event>
 
     /**
      * What is recorded as holding about [reach], most recently evidenced first.
@@ -172,7 +176,7 @@ interface Retrieval {
      * every statement in a thread would answer a question about a client with facts about whoever
      * happened to speak in it.
      */
-    suspend fun statementsOf(reach: Reach, limit: Int): List<Statement>
+    suspend fun statementsOf(reach: Reach, limit: Int, offset: Int = 0): List<Statement>
 
     /**
      * The corpus's name for each of [parties] that can be named, keyed by the contact asked about.
