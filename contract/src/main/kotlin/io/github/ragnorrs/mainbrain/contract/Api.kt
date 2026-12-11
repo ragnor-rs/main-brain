@@ -13,8 +13,8 @@ import kotlinx.serialization.Serializable
  * finding the name in a sentence is edge work, and the backend does not parse one.
  *
  * Nothing identifies the asker. The allowlist is enforced at the interface's own edge, and the
- * shared secret says which interface is calling — so a caller that reached here is already
- * authorised, and a field naming the person would be one the backend could not check.
+ * shared secret or a signed-in session says the caller may ask — so a caller that reached here is
+ * already authorised, and a field naming the person would be one the backend does not need.
  */
 @Serializable
 data class AnswerRequest(

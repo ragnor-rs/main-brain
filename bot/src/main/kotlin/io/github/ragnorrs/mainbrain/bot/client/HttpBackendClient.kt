@@ -5,6 +5,9 @@ import io.github.ragnorrs.mainbrain.contract.AnswerAccepted
 import io.github.ragnorrs.mainbrain.contract.AnswerRequest
 import io.github.ragnorrs.mainbrain.contract.Failure
 import io.github.ragnorrs.mainbrain.contract.MessageKey
+import io.github.ragnorrs.mainbrain.contract.SignInCode
+import io.github.ragnorrs.mainbrain.contract.SignInCodeRequest
+import io.github.ragnorrs.mainbrain.contract.SignOutEverywhereRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
@@ -96,6 +99,40 @@ internal class HttpBackendClient(
             is Submitted.Refused -> Reached.Refused(accepted.key)
             is Submitted.Accepted -> collect(accepted.id)
         }
+    }
+
+    /** One hop, with the secret, naming the person the guard admitted. */
+    @Suppress("TooGenericExceptionCaught")
+    override suspend fun signInCode(person: String): Coded = try {
+        val response = http.post("${settings.url.trimEnd('/')}$SIGN_IN_CODE") {
+            header(SECRET_HEADER, settings.secret)
+            contentType(ContentType.Application.Json)
+            setBody(SignInCodeRequest(person))
+        }
+        if (response.status == HttpStatusCode.OK) {
+            Coded.Issued(response.body<SignInCode>().code)
+        } else {
+            Coded.Refused(keyOf(response))
+        }
+    } catch (failure: Exception) {
+        rethrowIfCancelled(failure)
+        log.warn("The backend did not issue a sign-in code.", failure)
+        Coded.Refused(MessageKey.CANNOT_ANSWER_RIGHT_NOW)
+    }
+
+    /** One hop, with the secret, naming the person the guard admitted. */
+    @Suppress("TooGenericExceptionCaught")
+    override suspend fun signOutEverywhere(person: String): MessageKey? = try {
+        val response = http.post("${settings.url.trimEnd('/')}$SIGN_OUT_EVERYWHERE") {
+            header(SECRET_HEADER, settings.secret)
+            contentType(ContentType.Application.Json)
+            setBody(SignOutEverywhereRequest(person))
+        }
+        if (response.status == HttpStatusCode.NoContent) null else keyOf(response)
+    } catch (failure: Exception) {
+        rethrowIfCancelled(failure)
+        log.warn("The backend did not sign a person out everywhere.", failure)
+        MessageKey.CANNOT_ANSWER_RIGHT_NOW
     }
 
     /** What came of asking, before anything has been composed. */
@@ -256,6 +293,12 @@ internal class HttpBackendClient(
 
         /** Where this interface asks, and where it collects, named as the surface names them. */
         private const val ANSWER_ASYNC = "/answer/async"
+
+        /** Where it asks for a code to hand a person signing in to the app. */
+        private const val SIGN_IN_CODE = "/sign-in/code"
+
+        /** Where it ends every app session of a person, which is how a lost device is cut off. */
+        private const val SIGN_OUT_EVERYWHERE = "/sign-out/everywhere"
 
         /** And how it proves it is the interface that surface serves. */
         private const val SECRET_HEADER = "X-Main-Brain-Secret"

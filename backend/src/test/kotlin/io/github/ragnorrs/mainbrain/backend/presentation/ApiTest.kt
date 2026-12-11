@@ -14,6 +14,7 @@ import io.github.ragnorrs.mainbrain.contract.Outcome
 import io.github.ragnorrs.mainbrain.contract.SubjectKind
 import io.github.ragnorrs.mainbrain.contract.SubjectRef
 import io.github.ragnorrs.mainbrain.contract.UnresolvedReport
+import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.data.SidecarUnavailable
 import io.github.ragnorrs.mainbrain.domain.BackfillProgress
 import io.github.ragnorrs.mainbrain.domain.Freshness
@@ -24,6 +25,7 @@ import io.github.ragnorrs.mainbrain.domain.ModelReplyUnreadable
 import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
 import io.github.ragnorrs.mainbrain.domain.Pass
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
+import io.github.ragnorrs.mainbrain.domain.access.SignIn
 import io.github.ragnorrs.mainbrain.domain.answer.Answer
 import io.github.ragnorrs.mainbrain.domain.answer.Candidate
 import io.github.ragnorrs.mainbrain.domain.answer.Channel
@@ -2025,6 +2027,7 @@ class ApiTest {
                     asked += floor to limit
                     unresolved.filter { it.pair.score >= floor }.take(limit)
                 },
+                signIn = SignIn(InMemoryAccessStore(), SecureCredentials(), admitted = { false }),
             )
         }
     }
@@ -2224,15 +2227,15 @@ class ApiTest {
 
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int) = refuse()
 
-        override suspend fun commitmentsOf(reach: Reach, limit: Int) = refuse()
+        override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int) = refuse()
 
-        override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int) = refuse()
+        override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int, offset: Int) = refuse()
 
-        override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int) = refuse()
+        override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int, offset: Int) = refuse()
 
-        override suspend fun eventsUndated(reach: Reach, limit: Int) = refuse()
+        override suspend fun eventsUndated(reach: Reach, limit: Int, offset: Int) = refuse()
 
-        override suspend fun statementsOf(reach: Reach, limit: Int) = refuse()
+        override suspend fun statementsOf(reach: Reach, limit: Int, offset: Int) = refuse()
 
         override suspend fun namesOf(parties: List<EntityId>) = refuse()
 

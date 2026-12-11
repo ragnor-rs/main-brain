@@ -84,27 +84,27 @@ class FakeRetrieval(
         return messages
     }
 
-    override suspend fun commitmentsOf(reach: Reach, limit: Int): List<Commitment> {
+    override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int): List<Commitment> {
         asked += Ask.Commitments(reach, limit)
         return commitments
     }
 
-    override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int): List<Event> {
+    override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int, offset: Int): List<Event> {
         asked += Ask.Events(reach, horizon, limit, ahead = true)
         return ahead
     }
 
-    override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int): List<Event> {
+    override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int, offset: Int): List<Event> {
         asked += Ask.Events(reach, horizon, limit, ahead = false)
         return past
     }
 
-    override suspend fun eventsUndated(reach: Reach, limit: Int): List<Event> {
+    override suspend fun eventsUndated(reach: Reach, limit: Int, offset: Int): List<Event> {
         asked += Ask.UndatedEvents(reach, limit)
         return undated
     }
 
-    override suspend fun statementsOf(reach: Reach, limit: Int): List<Statement> {
+    override suspend fun statementsOf(reach: Reach, limit: Int, offset: Int): List<Statement> {
         asked += Ask.Statements(reach, limit)
         return statements
     }

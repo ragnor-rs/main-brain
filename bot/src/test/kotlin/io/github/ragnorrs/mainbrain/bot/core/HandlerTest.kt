@@ -1,6 +1,7 @@
 package io.github.ragnorrs.mainbrain.bot.core
 
 import io.github.ragnorrs.mainbrain.bot.client.BackendClient
+import io.github.ragnorrs.mainbrain.bot.client.Coded
 import io.github.ragnorrs.mainbrain.bot.client.Reached
 import io.github.ragnorrs.mainbrain.bot.i18n.BotKey
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
@@ -59,6 +60,73 @@ class HandlerTest {
         // And no reply, because saying *you are not allowed* confirms to a stranger what they
         // found, and there is nobody worth telling.
         assertTrue(messaging.sent.isEmpty()) { "It answered: ${messaging.sent.map { it.second.body }}" }
+    }
+
+    @Test
+    fun `a sign-in code is asked for the admitted sender and handed back to them`() {
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)))
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/login")) }
+
+        assertEquals(listOf(SENDER), backend.codesFor)
+        assertTrue(backend.asked.isEmpty()) { "Asking for a code is not a question for the answer path." }
+        assertEquals(
+            listOf(catalogue.text(BotKey.SIGN_IN_CODE, null, "ABCD2345")),
+            messaging.sent.map { it.second.body },
+        )
+    }
+
+    @Test
+    fun `logout ends the admitted sender's sessions everywhere and says so`() {
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)))
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/logout")) }
+
+        assertEquals(listOf(SENDER), backend.signedOutFor)
+        assertEquals(
+            listOf(catalogue.text(BotKey.SIGNED_OUT_EVERYWHERE, null)),
+            messaging.sent.map { it.second.body },
+        )
+    }
+
+    @Test
+    fun `a logout the backend refused is said like any refusal`() {
+        val backend = ScriptedBackend(
+            Reached.Answered(answerOf(anAnswer)),
+            signedOut = MessageKey.CANNOT_ANSWER_RIGHT_NOW,
+        )
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/logout")) }
+
+        assertEquals(
+            listOf(catalogue.text(MessageKey.CANNOT_ANSWER_RIGHT_NOW, null)),
+            messaging.sent.map { it.second.body },
+        )
+    }
+
+    @Test
+    fun `a sender who is not admitted gets no sign-in code`() {
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)))
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/login", sender = "999")) }
+
+        assertTrue(backend.codesFor.isEmpty()) { "A code was asked for somebody the bot does not admit." }
+        assertTrue(messaging.sent.isEmpty())
+    }
+
+    @Test
+    fun `a sign-in code the backend refused is said like any refusal`() {
+        val backend = ScriptedBackend(
+            Reached.Answered(answerOf(anAnswer)),
+            coded = Coded.Refused(MessageKey.CANNOT_ANSWER_RIGHT_NOW),
+        )
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/login")) }
+
+        assertEquals(
+            listOf(catalogue.text(MessageKey.CANNOT_ANSWER_RIGHT_NOW, null)),
+            messaging.sent.map { it.second.body },
+        )
     }
 
     @Test
@@ -127,7 +195,7 @@ class HandlerTest {
         assertTrue(delivered.startsWith(NO_SUCH_COMMAND)) {
             "The refusal was not said in the reader's locale. Delivered: $delivered"
         }
-        val words = Command.entries.map { it.word } + Commands.atTheEdge.keys
+        val words = Command.entries.map { it.word } + Commands.ownWords
         assertTrue(words.isNotEmpty()) {
             "No command is declared anywhere, so this iterates nothing and passes vacuously."
         }
@@ -347,13 +415,31 @@ class HandlerTest {
     private val anAnswer = Outcome.SendText(listOf(Block.Prose("an answer")))
 
     /** Answers from a script, and records what it was asked. */
-    private class ScriptedBackend(private val reached: Reached) : BackendClient {
+    private class ScriptedBackend(
+        private val reached: Reached,
+        private val coded: Coded = Coded.Issued("ABCD2345"),
+        private val signedOut: MessageKey? = null,
+    ) : BackendClient {
 
         val asked = mutableListOf<AnswerRequest>()
+
+        val codesFor = mutableListOf<String>()
+
+        val signedOutFor = mutableListOf<String>()
 
         override suspend fun answer(request: AnswerRequest): Reached {
             asked += request
             return reached
+        }
+
+        override suspend fun signInCode(person: String): Coded {
+            codesFor += person
+            return coded
+        }
+
+        override suspend fun signOutEverywhere(person: String): MessageKey? {
+            signedOutFor += person
+            return signedOut
         }
     }
 

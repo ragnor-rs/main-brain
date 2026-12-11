@@ -49,6 +49,17 @@ internal enum class BotKey {
     ANSWER_OVERRAN,
 
     /**
+     * A sign-in code for the app, taking the code.
+     *
+     * It names no lifetime, for the reason [ANSWER_OVERRAN] names no duration: the figure is the
+     * backend's, and a number here is a second place to change it.
+     */
+    SIGN_IN_CODE,
+
+    /** Every app session of the sender has ended, on every device. */
+    SIGNED_OUT_EVERYWHERE,
+
+    /**
      * The header above one of several drafts, taking the variant's number.
      *
      * Inside the draft's own message rather than on the prompt, because the numbering is what

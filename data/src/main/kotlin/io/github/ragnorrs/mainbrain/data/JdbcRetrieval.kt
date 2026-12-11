@@ -102,20 +102,20 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
         }
     }
 
-    override suspend fun commitmentsOf(reach: Reach, limit: Int): List<Commitment> =
-        read(reach, COMMITMENTS, limit) { it.toCommitments() }
+    override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int): List<Commitment> =
+        read(reach, COMMITMENTS, Page(limit, offset)) { it.toCommitments() }
 
-    override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int): List<Event> =
-        events(reach, horizon, limit, ahead = true)
+    override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int, offset: Int): List<Event> =
+        events(reach, horizon, limit, offset, ahead = true)
 
-    override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int): List<Event> =
-        events(reach, horizon, limit, ahead = false)
+    override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int, offset: Int): List<Event> =
+        events(reach, horizon, limit, offset, ahead = false)
 
-    override suspend fun eventsUndated(reach: Reach, limit: Int): List<Event> =
-        read(reach, EVENTS_UNDATED, limit) { it.toEvents() }
+    override suspend fun eventsUndated(reach: Reach, limit: Int, offset: Int): List<Event> =
+        read(reach, EVENTS_UNDATED, Page(limit, offset)) { it.toEvents() }
 
-    override suspend fun statementsOf(reach: Reach, limit: Int): List<Statement> =
-        read(reach, STATEMENTS, limit) { it.toStatements() }
+    override suspend fun statementsOf(reach: Reach, limit: Int, offset: Int): List<Statement> =
+        read(reach, STATEMENTS, Page(limit, offset)) { it.toStatements() }
 
     /**
      * The closing message of every one of [commitments] the corpus records as discharged.
@@ -351,9 +351,9 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
      * is what comes next and about the past what happened last, and that is a direction rather than a
      * different question.
      */
-    private suspend fun events(reach: Reach, horizon: Horizon, limit: Int, ahead: Boolean): List<Event> {
+    private suspend fun events(reach: Reach, horizon: Horizon, limit: Int, offset: Int, ahead: Boolean): List<Event> {
         val direction = if (ahead) EVENTS_SOONEST else EVENTS_LATEST
-        return read(reach, eventStatements(direction), limit, horizon) { it.toEvents() }
+        return read(reach, eventStatements(direction), Page(limit, offset), horizon) { it.toEvents() }
     }
 
     /**
@@ -366,7 +366,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
     private suspend fun <T> read(
         reach: Reach,
         statements: Narrowed,
-        limit: Int,
+        page: Page,
         horizon: Horizon? = null,
         // The whole result set rather than one row, because a finding arrives as one row per span
         // and the rows have to be grouped onto it. See `toCommitments`.
@@ -399,12 +399,21 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                             strings(wanted.map { it.nativeId })
                         }
                     }
-                    int(limit)
+                    int(page.limit)
+                    int(page.offset)
                 }
                 prepared.executeQuery().use { found -> rows(found) }
             }
         }
     }
+
+    /**
+     * How many rows a bounded read returns, and how many of its order it passes over first.
+     *
+     * One value because the two always travel together into the statement's last two placeholders,
+     * and the order they are bound in is the statement's.
+     */
+    private data class Page(val limit: Int, val offset: Int)
 
     /**
      * One statement per narrowing, which is what [Reach] chooses between.
@@ -499,7 +508,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                 FROM (
                     SELECT * FROM statement
                     ORDER BY valid_from DESC, id DESC
-                    LIMIT ?
+                    LIMIT ? OFFSET ?
                 ) s
                 JOIN statement_evidence e ON e.statement = s.id
                 ORDER BY s.valid_from DESC, s.id DESC, e.ordinal
@@ -510,7 +519,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                     SELECT * FROM statement
                     WHERE subject = ANY (?::uuid[])
                     ORDER BY valid_from DESC, id DESC
-                    LIMIT ?
+                    LIMIT ? OFFSET ?
                 ) s
                 JOIN statement_evidence e ON e.statement = s.id
                 ORDER BY s.valid_from DESC, s.id DESC, e.ordinal
@@ -721,11 +730,11 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             FROM (
                 SELECT * FROM commitment
                 WHERE superseded_by IS NULL
-                ORDER BY source_time DESC
-                LIMIT ?
+                ORDER BY source_time DESC, id
+                LIMIT ? OFFSET ?
             ) c
             JOIN commitment_evidence ev ON ev.commitment = c.id
-            ORDER BY c.source_time DESC
+            ORDER BY c.source_time DESC, c.id
         """.trimIndent()
 
         val COMMITMENTS_BY_CONTACT = """
@@ -734,11 +743,11 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                 SELECT * FROM commitment
                 WHERE stated_by = ANY (?::uuid[])
                   AND superseded_by IS NULL
-                ORDER BY source_time DESC
-                LIMIT ?
+                ORDER BY source_time DESC, id
+                LIMIT ? OFFSET ?
             ) c
             JOIN commitment_evidence ev ON ev.commitment = c.id
-            ORDER BY c.source_time DESC
+            ORDER BY c.source_time DESC, c.id
         """.trimIndent()
 
         val COMMITMENTS_IN_CONVERSATION = """
@@ -747,11 +756,11 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                 SELECT * FROM commitment c
                 WHERE ${IN_CONVERSATION.format("c", "c").trim()}
                   AND c.superseded_by IS NULL
-                ORDER BY c.source_time DESC
-                LIMIT ?
+                ORDER BY c.source_time DESC, c.id
+                LIMIT ? OFFSET ?
             ) c
             JOIN commitment_evidence ev ON ev.commitment = c.id
-            ORDER BY c.source_time DESC
+            ORDER BY c.source_time DESC, c.id
         """.trimIndent()
 
         val COMMITMENTS = Narrowed(
@@ -785,11 +794,11 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             FROM (
                 SELECT * FROM event e
                 $EVENTS_DATED$extra
-                ORDER BY e.occurs_at$direction
-                LIMIT ?
+                ORDER BY e.occurs_at$direction, e.id
+                LIMIT ? OFFSET ?
             ) e
             JOIN event_evidence ev ON ev.event = e.id
-            ORDER BY e.occurs_at$direction
+            ORDER BY e.occurs_at$direction, e.id
         """.trimIndent()
 
         /** The three narrowings of an event read, in one direction. */
@@ -819,11 +828,11 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                 SELECT * FROM event e
                 WHERE e.occurs_at IS NULL
                   AND e.superseded_by IS NULL$extra
-                ORDER BY e.source_time DESC
-                LIMIT ?
+                ORDER BY e.source_time DESC, e.id
+                LIMIT ? OFFSET ?
             ) e
             JOIN event_evidence ev ON ev.event = e.id
-            ORDER BY e.source_time DESC
+            ORDER BY e.source_time DESC, e.id
         """.trimIndent()
 
         /**

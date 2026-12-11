@@ -186,6 +186,14 @@ enum class MessageKey {
     REQUEST_UNAUTHORISED,
 
     /**
+     * A record was asked for by an identifier the corpus holds nothing under.
+     *
+     * Not [REQUEST_MALFORMED]: the identifier was well formed and named nothing, which a caller acts
+     * on differently — by checking where it got the identifier rather than how it wrote the request.
+     */
+    RECORD_NOT_FOUND,
+
+    /**
      * The backend is up and cannot answer right now.
      *
      * Deliberately one key for every such state — the store unreachable, this backend not

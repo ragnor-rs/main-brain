@@ -111,7 +111,7 @@ does itself; `scripts/check-docs.sh` holds the two together. What a line holds a
 reading means are [`eval/README.md`](eval/README.md)'s.
 
 <!-- eval-results:start -->
-The last run kept, at `db20c7bf39a3` on 2026-12-11, over 38 case(s):
+The last run kept, at `df1519bcf685` with uncommitted changes in the tree on 2026-12-11, over 38 case(s):
 
 | Reading | Value | Taken over |
 | --- | --- | --- |
@@ -119,9 +119,9 @@ The last run kept, at `db20c7bf39a3` on 2026-12-11, over 38 case(s):
 | citations | 1.00 | 32 case(s) |
 | retrieval en | 1.00 | 6 case(s) |
 | retrieval ru | 1.00 | 20 case(s) |
-| recognition, missed | 2 (allowed 2) | 8 turn(s) that state one |
+| recognition, missed | 0 (allowed 2) | 8 turn(s) that state one |
 | recognition, invented | 0 (allowed 1) | 20 turn(s) that state none |
-| cost | $4.22 | 32 call(s), 0 batch(es), 50 web search(es) |
+| cost | $5.16 | 44 call(s), 6 batch(es), 46 web search(es) |
 <!-- eval-results:end -->
 
 ## What leaves the machine
@@ -140,7 +140,7 @@ of one system.
 |---|---|---|---|
 | **0.1** | Telegram | The Telegram bot | **Completed** |
 | **0.2** | None | An MCP server over the corpus and its entities, and a mobile app | **In progress** |
-| **1.0** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact | **In progress** |
+| **1.0** | LinkedIn, Email, call recordings via Plaud | HubSpot Contact | Later |
 | **2.0** | Google Drive, Excel, ClickUp | None | Later |
 | **3.0** | WhatsApp | Outbound messaging, over Telegram | Later |
 

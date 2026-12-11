@@ -92,8 +92,9 @@ TABLES = (
 # What the store holds that is not the corpus. `flyway_schema_history` is the migration record and
 # truncating it would make the next startup replay every migration over a populated schema;
 # `eval_snapshot` is this suite's own bookkeeping, and `ensure` clears it by itself at the point
-# where clearing it means something.
-NOT_CORPUS = ("flyway_schema_history", "eval_snapshot")
+# where clearing it means something. `sign_in_code` and `app_session` are who may reach the backend
+# from off the host, which no answer reads and no score depends on.
+NOT_CORPUS = ("flyway_schema_history", "eval_snapshot", "sign_in_code", "app_session")
 
 # What the suite records about the corpus it built. Its own table rather than a row in one of the
 # schema's, because this is the suite's bookkeeping and not something the system knows about —

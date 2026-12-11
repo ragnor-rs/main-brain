@@ -6,6 +6,7 @@ import io.github.ragnorrs.mainbrain.domain.ModelReplyUnreadable
 import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -23,6 +24,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import java.util.Collections
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -218,8 +220,13 @@ class DerivedPassesTest {
             fixed(),
         )
         // Supervised here for the same reason `Main` supervises: without it the escaping `Error`
-        // would end this test rather than be reported by it.
-        val sweeps = CoroutineScope(coroutineContext + SupervisorJob())
+        // would end this test rather than be reported by it. The handler is where it lands: with
+        // none in the context it reaches the global one, which the coroutine test library reports
+        // against whichever test in this process runs next.
+        val escaped = Collections.synchronizedList(mutableListOf<Throwable>())
+        val sweeps = CoroutineScope(
+            coroutineContext + SupervisorJob() + CoroutineExceptionHandler { _, error -> escaped += error },
+        )
 
         sweeps.launch { driver.run() }
         val survived = withTimeoutOrNull(PATIENCE) {
@@ -232,6 +239,9 @@ class DerivedPassesTest {
             "The working pass did ${working.batches} batches after the other let an Error out. " +
                 "One pass's Error must not cancel the other, which is what the driver's scope " +
                 "being supervised buys."
+        }
+        assertTrue(escaped.any { it is ScriptedError }) {
+            "The scripted Error never escaped the failing pass, so this case did not exercise what it names."
         }
     }
 

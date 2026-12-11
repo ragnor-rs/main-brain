@@ -108,6 +108,7 @@ checks still run. An unrun check is never reported as a passing one.
 | `test_answer.py` | the parts compose: a question naming nobody is answered from the corpus, with cited assertions, and not from the catalogue |
 | `test_rendered.py` | what each commanded shape puts in front of a reader — a draft that can be sent as written, findings present where they are read, a brief that names the parties and leads with what fell due, and a researched answer that arrives at all and carries its web sources in the prose |
 | `test_commands.py` | the interface's own furniture, as delivered rather than as worded: the command list arrives whole and as one message, a command that does not exist is answered from the catalogue rather than composed, and the formatting the bundle asked for survived the platform's parse. It declares no `corpus` marker, so it needs no indexed material and runs on a cold deploy, costing round trips rather than a model call |
+| `test_sign_in.py` | signing in to the app as the app does it: the code `/login` delivers is taken once at the port the backend publishes for the app, the session it buys opens a route, and signing out in the app or `/logout` in the bot closes it; and that listener admits nothing that carries no session. It declares no `corpus` marker and makes no model call |
 | `test_reading.py` | that each reader behind those assertions can tell the property held from the property broken, and that every case needing the world declares a marker — hermetic, as are the catalogue cases in `test_answer.py`, and those are what CI runs of this tree |
 
 The first two are shallow, and deliberately so. They cover the failures that otherwise waste the
@@ -146,6 +147,12 @@ A driver for buttons belongs with whatever first renders one.
 
 **No case for a comment.** Nothing a reader sees moves when only a comment in the bot does, so
 there is no behaviour for a case to observe, and none arrives for it.
+
+**No case for the backend's read routes.** The corpus, entity and index reads are for a model
+client, through the MCP server version 0.2 adds, and nothing this suite drives calls them: the bot
+never does, so no message a reader is shown moves with them. Their behaviour is held in-process by
+`ReadsTest` and the store's half by `DirectoryStoreTest`; the case that reads them through a
+running stack arrives with that server.
 
 **No case for the derived passes' state line.** The backend's `pass-state` line says where each
 stage of a sweep ended, and its one reader is the evaluation set's corpus wait, which holds the

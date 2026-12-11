@@ -9,6 +9,8 @@ import io.github.ragnorrs.mainbrain.contract.Failure
 import io.github.ragnorrs.mainbrain.contract.Freshness
 import io.github.ragnorrs.mainbrain.contract.MessageKey
 import io.github.ragnorrs.mainbrain.contract.Outcome
+import io.github.ragnorrs.mainbrain.contract.SignInCode
+import io.github.ragnorrs.mainbrain.contract.SignInCodeRequest
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -18,6 +20,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -362,6 +365,69 @@ class HttpBackendClientTest {
 
         assertIs<Reached.Answered>(reached)
         assertTrue(tookMillis < SLOW_POLL_MILLIS) { "took ${tookMillis}ms, so a poll period was waited out first" }
+    }
+
+    @Test
+    fun `a sign-in code is asked for with the secret, for the person named`() {
+        val seen = mutableListOf<HttpRequestData>()
+        val client = clientSubmitting { request ->
+            seen += request
+            respond(
+                content = json.encodeToString(SignInCode(code = "ABCD2345", expiresAt = "2031-01-01T00:05:00Z")),
+                status = HttpStatusCode.OK,
+                headers = headersOf("Content-Type", ContentType.Application.Json.toString()),
+            )
+        }
+        val coded = runBlocking { client.signInCode("421") }
+
+        assertEquals("ABCD2345", assertIs<Coded.Issued>(coded).code)
+        val asked = seen.single()
+        assertEquals("/sign-in/code", asked.url.encodedPath)
+        assertEquals(SECRET, asked.headers["X-Main-Brain-Secret"])
+        val body = (asked.body as TextContent).text
+        assertEquals(SignInCodeRequest("421"), json.decodeFromString<SignInCodeRequest>(body))
+    }
+
+    @Test
+    fun `a sign-in code refused, or not reached, is something to say`() {
+        val refused = clientSubmitting {
+            respond(
+                content = json.encodeToString(Failure(MessageKey.REQUEST_UNAUTHORISED)),
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf("Content-Type", ContentType.Application.Json.toString()),
+            )
+        }
+        val unreached = clientSubmitting { throw java.io.IOException("connection refused") }
+
+        assertEquals(
+            MessageKey.REQUEST_UNAUTHORISED,
+            assertIs<Coded.Refused>(runBlocking { refused.signInCode("421") }).key,
+        )
+        assertEquals(
+            MessageKey.CANNOT_ANSWER_RIGHT_NOW,
+            assertIs<Coded.Refused>(runBlocking { unreached.signInCode("421") }).key,
+        )
+    }
+
+    @Test
+    fun `signing out everywhere is asked with the secret, and a refusal is its key`() {
+        val seen = mutableListOf<HttpRequestData>()
+        val done = clientSubmitting { request ->
+            seen += request
+            respond(content = "", status = HttpStatusCode.NoContent)
+        }
+        val refused = clientSubmitting {
+            respond(
+                content = json.encodeToString(Failure(MessageKey.REQUEST_UNAUTHORISED)),
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf("Content-Type", ContentType.Application.Json.toString()),
+            )
+        }
+
+        assertEquals(null, runBlocking { done.signOutEverywhere("421") })
+        assertEquals("/sign-out/everywhere", seen.single().url.encodedPath)
+        assertEquals(SECRET, seen.single().headers["X-Main-Brain-Secret"])
+        assertEquals(MessageKey.REQUEST_UNAUTHORISED, runBlocking { refused.signOutEverywhere("421") })
     }
 
     /** A finished answer, as the surface serves one. */

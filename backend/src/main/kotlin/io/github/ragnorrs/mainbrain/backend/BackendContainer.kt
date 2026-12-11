@@ -3,8 +3,10 @@ package io.github.ragnorrs.mainbrain.backend
 import io.github.ragnorrs.mainbrain.backend.config.AnswerConfig
 import io.github.ragnorrs.mainbrain.backend.config.BackendConfig
 import io.github.ragnorrs.mainbrain.backend.config.PassConfig
+import io.github.ragnorrs.mainbrain.backend.presentation.Reads
 import io.github.ragnorrs.mainbrain.data.ClaudeProvider
 import io.github.ragnorrs.mainbrain.data.Database
+import io.github.ragnorrs.mainbrain.data.JdbcAccessStore
 import io.github.ragnorrs.mainbrain.data.JdbcAdmissionRepository
 import io.github.ragnorrs.mainbrain.data.JdbcClientRepository
 import io.github.ragnorrs.mainbrain.data.JdbcClosureRepository
@@ -13,6 +15,7 @@ import io.github.ragnorrs.mainbrain.data.JdbcCommitmentRepository
 import io.github.ragnorrs.mainbrain.data.JdbcContactRepository
 import io.github.ragnorrs.mainbrain.data.JdbcConversationRepository
 import io.github.ragnorrs.mainbrain.data.JdbcDerivationStateRepository
+import io.github.ragnorrs.mainbrain.data.JdbcDirectory
 import io.github.ragnorrs.mainbrain.data.JdbcEventRepository
 import io.github.ragnorrs.mainbrain.data.JdbcExclusion
 import io.github.ragnorrs.mainbrain.data.JdbcGrouping
@@ -26,6 +29,7 @@ import io.github.ragnorrs.mainbrain.data.JdbcStatementRepository
 import io.github.ragnorrs.mainbrain.data.JdbcSubjectSearch
 import io.github.ragnorrs.mainbrain.data.JdbcSubmissionRepository
 import io.github.ragnorrs.mainbrain.data.JdbcUnresolvedPairs
+import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.data.SidecarEmbeddingProvider
 import io.github.ragnorrs.mainbrain.domain.DerivationStateRepository
 import io.github.ragnorrs.mainbrain.domain.Deriver
@@ -34,6 +38,7 @@ import io.github.ragnorrs.mainbrain.domain.IngestStateRepository
 import io.github.ragnorrs.mainbrain.domain.ModelOutcome
 import io.github.ragnorrs.mainbrain.domain.ModelProvider
 import io.github.ragnorrs.mainbrain.domain.SubmissionRepository
+import io.github.ragnorrs.mainbrain.domain.access.SignIn
 import io.github.ragnorrs.mainbrain.domain.answer.CitationCheck
 import io.github.ragnorrs.mainbrain.domain.answer.Fault
 import io.github.ragnorrs.mainbrain.domain.answer.Lookup
@@ -125,6 +130,13 @@ internal class BackendContainer private constructor(
     suspend fun unresolved(floor: Double, limit: Int): List<UnresolvedPair> =
         pairs.unresolved(floor, limit)
 
+    /** Signing a person in to a client off the host, against codes and sessions kept in the store. */
+    val signIn: SignIn = SignIn(
+        store = JdbcAccessStore(database),
+        credentials = SecureCredentials(),
+        admitted = { it.value in config.admitted },
+    )
+
     /**
      * The model for the request a person is waiting on, or null when this process holds no
      * credential.
@@ -193,6 +205,20 @@ internal class BackendContainer private constructor(
             null
         }
     }
+
+    /**
+     * The read-only surface a model client reaches, over the reads the answer path makes.
+     *
+     * **Not gated on the model credential**, unlike [runner]: nothing here calls a model, so a
+     * deployment that cannot answer can still be read. Search needs the sidecar and is absent
+     * without it, which the route reports as *cannot answer right now*.
+     */
+    val reads: Reads = Reads(
+        retrieval = JdbcRetrieval(database),
+        directory = JdbcDirectory(database),
+        lookup = embeddings?.let { Lookup(embeddings = it, index = JdbcIndexRepository(database)) },
+        conversation = JdbcConversationRepository(database)::find,
+    )
 
     /**
      * The answer path, assembled from the ports it needs.

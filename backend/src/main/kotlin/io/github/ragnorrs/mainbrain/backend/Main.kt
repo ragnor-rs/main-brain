@@ -3,6 +3,7 @@ package io.github.ragnorrs.mainbrain.backend
 import io.github.ragnorrs.mainbrain.backend.config.BackendConfig
 import io.github.ragnorrs.mainbrain.backend.config.PORT
 import io.github.ragnorrs.mainbrain.backend.presentation.api
+import io.github.ragnorrs.mainbrain.backend.presentation.reads
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import kotlinx.coroutines.CoroutineScope
@@ -49,7 +50,9 @@ fun main() {
             serving = container::serving,
             samplingFloor = container.samplingFloor,
             unresolved = container::unresolved,
+            signIn = container.signIn,
         )
+        reads(container.reads)
     }
     // Supervised so that a failure escaping the driver cannot cancel the server with it. Keeping
     // the two passes out of each other's way is the driver's own business and is done inside it,
