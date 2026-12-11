@@ -159,3 +159,7 @@ stage of a sweep ended, and its one reader is the evaluation set's corpus wait, 
 cases until every recognition stage has caught up. Nothing a reader of the bot is shown moves with
 it, so this suite has nothing to observe; the evaluation set exercises it on every rebuild, and
 `PassStateTest` pins its form.
+
+**No case for a change to a unit test alone.** A change that touches only a test under `src/test`
+moves nothing a reader of the bot is shown, so this suite has nothing to observe; the test it
+touches is the check, and CI runs it.
