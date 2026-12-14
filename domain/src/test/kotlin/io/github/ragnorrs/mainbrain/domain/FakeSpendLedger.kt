@@ -26,4 +26,8 @@ class FakeSpendLedger : SpendLedger {
     override suspend fun charge(deriver: Deriver, usage: TokenUsage) {
         charges += deriver to usage
     }
+
+    override suspend fun readingSpentBetween(from: Instant, until: Instant): TokenUsage = TokenUsage.NONE
+
+    override suspend fun chargeReading(usage: TokenUsage) = Unit
 }

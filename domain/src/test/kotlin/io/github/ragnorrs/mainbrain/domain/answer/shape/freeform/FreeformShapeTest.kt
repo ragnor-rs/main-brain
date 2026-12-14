@@ -1,6 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.answer.shape.freeform
 
 import io.github.ragnorrs.mainbrain.domain.FakeModelProvider
+import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.answer.Assemble
 import io.github.ragnorrs.mainbrain.domain.answer.Exchange
 import io.github.ragnorrs.mainbrain.domain.answer.FakeEmbeddings
@@ -699,7 +700,94 @@ class FreeformShapeTest {
         )
     }
 
+    @Test
+    fun `the last stage is the loop, and it is the one that spends`() {
+        // What the runner re-rolls is the first stage that spends, so the loop being that stage is
+        // what makes a retry run the reading again from the ranked read rather than from nothing.
+        assertIs<ReadLoop>(shape().stages.last())
+    }
+
+    @Test
+    fun `with nothing to read by, the instruction says nothing about reading`(): Unit = runBlocking {
+        // A shape built with no reads sends the prompt it always sent: a paragraph about tools
+        // nobody declared would be a rule about calls the model cannot make.
+        assertFalse(assembled().system.contains("search_index"), "reads are described that nothing offers")
+    }
+
+    @Test
+    fun `with reads on offer the instruction says when not to read before it says how`(): Unit = runBlocking {
+        // A prose pin, the weak kind knowingly. A model handed tools uses them, and the ranked read
+        // answers most of what arrives here, so the rule that a read costs the asker a wait is the
+        // half that keeps the loop from running on every question.
+        val system = reading().replace(WHITESPACE, " ")
+
+        assertTrue(
+            system.contains("Where the material in front of you answers the question, answer it"),
+            "nothing tells the model that an answered question needs no read: $system",
+        )
+        assertTrue(
+            system.indexOf("answer it: a read costs") < system.indexOf("Read where the material does not answer"),
+            "the instruction says when to read before it says when not to: $system",
+        )
+    }
+
+    @Test
+    fun `a count is allowed of a listing read to its end, and of nothing a ranking returned`(): Unit =
+        runBlocking {
+            // The two rules that would otherwise be obeyed against each other. The sample rule
+            // forbids turning what can be seen into a count of the corpus; an aggregate is one of
+            // the two questions the loop exists for. The line between them is whether the thing
+            // counted was read to its end.
+            val system = reading().replace(WHITESPACE, " ")
+
+            assertTrue(
+                system.contains("A listing you have read to its end is the one thing here you may count"),
+                "nothing permits the count an aggregate question asks for: $system",
+            )
+            assertTrue(
+                system.contains("the rule above against counting it still holds"),
+                "the permission reaches what a ranking returned, which is still a sample: $system",
+            )
+            assertTrue(
+                system.contains("page on before you report how many there are or say that something is not there"),
+                "a page may be reported as the whole: $system",
+            )
+        }
+
+    @Test
+    fun `a read that was denied is named as a gap, in prose that owes no citation`(): Unit = runBlocking {
+        // What every bound of the loop rests on: the last turn is composed by a model that was
+        // part-way through looking something up, and the reader is owed the gap rather than a guess.
+        val system = reading().replace(WHITESPACE, " ")
+
+        assertTrue(
+            system.contains("do not guess at what it would have returned"),
+            "nothing forbids filling a denied read with a guess: $system",
+        )
+        assertTrue(
+            system.contains("say in a sentence of its own what you set out to read and could not"),
+            "nothing asks for the gap to be named: $system",
+        )
+        assertTrue(
+            system.contains("it is ordinary prose and carries no citation"),
+            "a sentence about a read that did not happen is left owing a citation: $system",
+        )
+    }
+
+    @Test
+    fun `a name a read lists is not material and is not cited`(): Unit = runBlocking {
+        val system = reading().replace(WHITESPACE, " ")
+
+        assertTrue(system.contains("it is not material and is not cited"), system)
+    }
+
     // --- doubles and fixtures -------------------------------------------------------------
+
+    /** A read nothing calls: what makes a shape one that has reads on offer. */
+    private object AnyRead : CorpusRead {
+        override val spec = ToolSpec("probe", "A read for a test.")
+        override suspend fun read(arguments: Map<String, String>): Found = Found.Held("Nothing.")
+    }
 
     private companion object {
 
@@ -779,6 +867,7 @@ class FreeformShapeTest {
             index: FakeIndex = FakeIndex(),
             embeddings: FakeEmbeddings = FakeEmbeddings(),
             retrieval: FakeRetrieval = FakeRetrieval(),
+            reading: Reading = Reading(),
         ) = FreeformShape(
             FakeModelProvider(),
             Lookup(embeddings, index),
@@ -786,7 +875,16 @@ class FreeformShapeTest {
             FakeGrouping(),
             ZoneOffset.UTC,
             NOW,
+            reading = reading,
         )
+
+        /** The standing instruction of a shape that has a read on offer. */
+        suspend fun reading(): String = requireNotNull(
+            assertIs<Progress.Carried>(
+                shape(reading = Reading(reads = listOf(AnyRead))).stages.filterIsInstance<Assemble>().single()
+                    .apply(Exchange(Request(text = "what rate did we agree"))),
+            ).exchange.assembled,
+        ).system
 
         suspend fun retrieve(
             index: FakeIndex,

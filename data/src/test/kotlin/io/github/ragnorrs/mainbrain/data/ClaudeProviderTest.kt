@@ -10,6 +10,8 @@ import com.anthropic.errors.SseException
 import com.anthropic.models.ErrorObject
 import com.anthropic.models.ErrorResponse
 import com.anthropic.models.InvalidRequestError
+import com.anthropic.models.messages.DirectCaller
+import com.anthropic.models.messages.InputJsonDelta
 import com.anthropic.models.messages.Message
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.MessageDeltaUsage
@@ -29,6 +31,7 @@ import com.anthropic.models.messages.TextBlock
 import com.anthropic.models.messages.TextDelta
 import com.anthropic.models.messages.ThinkingBlock
 import com.anthropic.models.messages.ThinkingDelta
+import com.anthropic.models.messages.ToolUseBlock
 import com.anthropic.models.messages.Usage
 import com.anthropic.models.messages.batches.MessageBatchCanceledResult
 import com.anthropic.models.messages.batches.MessageBatchErroredResult
@@ -42,6 +45,11 @@ import io.github.ragnorrs.mainbrain.domain.ModelReplyUnreadable
 import io.github.ragnorrs.mainbrain.domain.ModelRequest
 import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
+import io.github.ragnorrs.mainbrain.domain.ToolCall
+import io.github.ragnorrs.mainbrain.domain.ToolParameter
+import io.github.ragnorrs.mainbrain.domain.ToolResult
+import io.github.ragnorrs.mainbrain.domain.ToolSpec
+import io.github.ragnorrs.mainbrain.domain.ToolTurn
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -359,11 +367,11 @@ class ClaudeProviderTest {
     )
 
     /** The event saying a streamed response finished its turn. */
-    private fun ended() = RawMessageStreamEvent.ofMessageDelta(
+    private fun ended(reason: StopReason = StopReason.END_TURN) = RawMessageStreamEvent.ofMessageDelta(
         RawMessageDeltaEvent.builder()
             .delta(
                 RawMessageDeltaEvent.Delta.builder()
-                    .stopReason(StopReason.END_TURN)
+                    .stopReason(reason)
                     .stopSequence(null)
                     .stopDetails(null)
                     .container(null)
@@ -805,5 +813,260 @@ class ClaudeProviderTest {
                 .build(),
         ).batched
         assertInstanceOf<BatchOutcome.Unfinished>(errored)
+    }
+
+    // ---- a tool this system implements ------------------------------------------------------
+
+    private val search = ToolSpec(
+        name = "search_index",
+        description = "Rank the corpus against a question.",
+        parameters = listOf(
+            ToolParameter("q", "What to look for.", required = true),
+            ToolParameter("limit", "How many.", kind = ToolParameter.Kind.INTEGER),
+            ToolParameter("when", "Which window.", oneOf = listOf("ahead", "past")),
+        ),
+    )
+
+    /** A response that stops to ask for [name] with [input], after a line of commentary. */
+    private fun asking(
+        name: String = "search_index",
+        input: Map<String, Any?> = mapOf("q" to "wheat", "limit" to 10),
+        id: String = "toolu_1",
+        reason: StopReason? = StopReason.TOOL_USE,
+    ): Message =
+        Message.builder()
+            .id("msg_test")
+            .model(ClaudeProvider.ANSWERING)
+            .addContent(TextBlock.builder().text("Let me look that up.").citations(listOf()).build())
+            .addContent(
+                ToolUseBlock.builder()
+                    .id(id)
+                    .name(name)
+                    .input(JsonValue.from(input))
+                    .caller(DirectCaller.builder().build())
+                    .build(),
+            )
+            .stopReason(reason)
+            .stopSequence(null)
+            .stopDetails(null)
+            .container(null)
+            .usage(usage())
+            .build()
+
+    private fun opened() =
+        ClaudeThread.Opened(paramsFor(ClaudeProvider.ANSWERING, request(), listOf(search)), Effort.MEDIUM)
+
+    /** One turn of an exchange nothing has answered yet, sent to [reply]. */
+    private fun firstTurn(open: Boolean = true, reply: Message): ToolTurn {
+        val opened = opened()
+        return toolTurn(opened, opened.params, emptyList(), open) { reply }
+    }
+
+    @Test
+    fun `a streamed turn that stops to ask adds up to the call, its arguments whole`() {
+        // A tool turn is read as a stream, and a call's arguments arrive in pieces that are not
+        // each JSON. What is handed back has to be the call as the unstreamed reading gives it.
+        val opened = opened()
+        val call = ToolUseBlock.builder()
+            .id("toolu_1")
+            .name("search_index")
+            .input(JsonValue.from(mapOf<String, Any>()))
+            .caller(DirectCaller.builder().build())
+            .build()
+        val streamed = Stream.of(
+            started(),
+            RawMessageStreamEvent.ofContentBlockStart(
+                RawContentBlockStartEvent.builder().index(0).contentBlock(call).build(),
+            ),
+            arguments("{\"q\": \"whe"),
+            arguments("at\", \"limit\": 5}"),
+            RawMessageStreamEvent.ofContentBlockStop(RawContentBlockStopEvent.builder().index(0).build()),
+            ended(StopReason.TOOL_USE),
+            RawMessageStreamEvent.ofMessageStop(RawMessageStopEvent.builder().build()),
+        )
+
+        val turn = toolTurn(opened, opened.params, emptyList(), open = true) { accumulated(streamed) {} }
+
+        assertEquals(
+            listOf(ToolCall("toolu_1", "search_index", mapOf("q" to "wheat", "limit" to "5"))),
+            assertInstanceOf<ToolTurn.Calling>(turn).calls,
+        )
+    }
+
+    /** One piece of a streamed call's arguments, which is a fragment of JSON and not JSON. */
+    private fun arguments(piece: String) =
+        delta(0, RawContentBlockDelta.ofInputJson(InputJsonDelta.builder().partialJson(piece).build()))
+
+    @Test
+    fun `a tool is declared by name, with a schema of what it takes`() {
+        val declared = opened().params.tools().get().single().tool().get()
+
+        assertEquals("search_index", declared.name())
+        assertEquals("Rank the corpus against a question.", declared.description().get())
+        assertEquals(listOf("q"), declared.inputSchema().required().get())
+        val properties = declared.inputSchema().properties().get()._additionalProperties()
+        assertEquals(setOf("q", "limit", "when"), properties.keys)
+        assertEquals(
+            JsonValue.from(mapOf("type" to "integer", "description" to "How many.")),
+            properties.getValue("limit"),
+        )
+        assertEquals(
+            JsonValue.from(
+                mapOf("type" to "string", "description" to "Which window.", "enum" to listOf("ahead", "past")),
+            ),
+            properties.getValue("when"),
+        )
+    }
+
+    @Test
+    fun `a request offering no tool of this system's declares none`() {
+        // The default, so every caller that asks through `respond` sends what it always sent.
+        assertTrue(paramsFor(ClaudeProvider.ANSWERING, request()).tools().isEmpty)
+    }
+
+    @Test
+    fun `a turn that stops to ask is handed back with its calls and what it cost`() {
+        val turn = assertInstanceOf<ToolTurn.Calling>(firstTurn(reply = asking()))
+
+        // A whole number comes back as the provider's one number type, and is read as it was meant.
+        assertEquals(listOf(ToolCall("toolu_1", "search_index", mapOf("q" to "wheat", "limit" to "10"))), turn.calls)
+        assertEquals(TokenUsage(100, 20), turn.usage)
+    }
+
+    @Test
+    fun `an argument that is not a scalar is left out rather than guessed at`() {
+        val turn = assertInstanceOf<ToolTurn.Calling>(
+            firstTurn(
+                reply = asking(input = mapOf("q" to "wheat", "exact" to true, "tags" to listOf("a"), "none" to null)),
+            ),
+        )
+
+        assertEquals(mapOf("q" to "wheat", "exact" to "true"), turn.calls.single().arguments)
+    }
+
+    @Test
+    fun `a turn that answers is finished, and its commentary before a call is not the answer`() {
+        val turn = assertInstanceOf<ToolTurn.Finished>(firstTurn(reply = reply(StopReason.END_TURN, "the answer")))
+
+        assertEquals(ModelOutcome.Answered("the answer", TokenUsage(100, 20)), turn.outcome)
+    }
+
+    @Test
+    fun `a turn cut off after writing a call was truncated, not waiting`() {
+        // Told apart by the stop reason and not by whether a call is present.
+        val turn = firstTurn(reply = asking(reason = StopReason.MAX_TOKENS))
+
+        assertInstanceOf<ModelOutcome.Truncated>(assertInstanceOf<ToolTurn.Finished>(turn).outcome)
+    }
+
+    @Test
+    fun `a turn asking after the tools were withdrawn is a stop short, with nothing to hand its call to`() {
+        val turn = firstTurn(open = false, reply = asking())
+
+        assertInstanceOf<ModelOutcome.Paused>(assertInstanceOf<ToolTurn.Finished>(turn).outcome)
+    }
+
+    @Test
+    fun `a tool turn with no stop reason is unreadable and carries what it cost`() {
+        val failure = assertThrows<ModelReplyUnreadable> { firstTurn(reply = asking(reason = null)) }
+
+        assertEquals(TokenUsage(100, 20), failure.usage)
+    }
+
+    @Test
+    fun `carrying a turn on re-sends it as it arrived, answered by its results`() {
+        val opened = opened()
+        val waiting = asking()
+        val results = listOf(ToolResult("toolu_1", "what the read returned"))
+
+        val answered = listOf(ClaudeThread.Answered(waiting, results))
+
+        val sent = resumed(opened.params, answered, maxTokens = 2048, withdrawn = null)
+
+        // What was asked, the model's turn, and the turn answering it.
+        assertEquals(3, sent.messages().size)
+        assertEquals(2048, sent.maxTokens())
+        val answer = sent.messages().last().content().asBlockParams().single().toolResult().get()
+        assertEquals("toolu_1", answer.toolUseId())
+        assertEquals("what the read returned", answer.content().get().asString())
+        assertFalse(answer.isError().get())
+        assertTrue(sent.toolChoice().isEmpty, "a turn that may still ask was forbidden to")
+    }
+
+    @Test
+    fun `a failed read is answered as an error, so the model is not left to read it as a result`() {
+        val sent = resumed(
+            opened().params,
+            listOf(
+                ClaudeThread.Answered(
+                    asking(),
+                    listOf(ToolResult("toolu_1", "the store did not answer", failed = true)),
+                ),
+            ),
+            maxTokens = 2048,
+            withdrawn = null,
+        )
+
+        assertTrue(sent.messages().last().content().asBlockParams().single().toolResult().get().isError().get())
+    }
+
+    @Test
+    fun `the cache breakpoint sits on the newest results and nowhere before them`() {
+        // It has to move rather than accumulate: a request takes a handful of breakpoints, and one
+        // left on every turn would be refused a few turns into a loop.
+        val answered = listOf(
+            ClaudeThread.Answered(asking(id = "toolu_1"), listOf(ToolResult("toolu_1", "first"))),
+            ClaudeThread.Answered(asking(id = "toolu_2"), listOf(ToolResult("toolu_2", "second"))),
+        )
+
+        val sent = resumed(opened().params, answered, maxTokens = 2048, withdrawn = null)
+
+        val turns = sent.messages().filter { message ->
+            message.content().isBlockParams() && message.content().asBlockParams().any { it.isToolResult() }
+        }
+        assertEquals(2, turns.size)
+        assertTrue(turns[0].content().asBlockParams().single().toolResult().get().cacheControl().isEmpty)
+        assertTrue(turns[1].content().asBlockParams().single().toolResult().get().cacheControl().isPresent)
+    }
+
+    @Test
+    fun `withdrawing the tools forbids a call and says why after the results`() {
+        val sent = resumed(
+            opened().params,
+            listOf(ClaudeThread.Answered(asking(), listOf(ToolResult("toolu_1", "what the read returned")))),
+            maxTokens = 2048,
+            withdrawn = "No further reads are available.",
+        )
+
+        assertTrue(sent.toolChoice().get().isNone())
+        // Still declared: the turns being re-sent call them, and a request naming a tool it does
+        // not declare is refused.
+        assertEquals(1, sent.tools().get().size)
+        val blocks = sent.messages().last().content().asBlockParams()
+        assertTrue(blocks.first().isToolResult(), "the note came before the results it follows")
+        assertEquals("No further reads are available.", blocks.last().text().get().text())
+        assertTrue(blocks.last().text().get().cacheControl().isPresent)
+        assertTrue(blocks.first().toolResult().get().cacheControl().isEmpty)
+    }
+
+    @Test
+    fun `a thread carries on from every turn before it`() {
+        // The exchange is held as its parts, so the second resumption has the first turn's results
+        // to re-send as well as its own.
+        val opened = opened()
+        val first = assertInstanceOf<ToolTurn.Calling>(
+            toolTurn(opened, opened.params, emptyList(), open = true) { asking() },
+        )
+        val held = first.thread as ClaudeThread
+        val answered = held.answered + ClaudeThread.Answered(held.waiting, listOf(ToolResult("toolu_1", "first")))
+
+        val second = assertInstanceOf<ToolTurn.Calling>(
+            toolTurn(opened, resumed(opened.params, answered, 2048, null), answered, open = true) {
+                asking(id = "toolu_2")
+            },
+        )
+
+        assertEquals(1, (second.thread as ClaudeThread).answered.size)
+        assertEquals("toolu_2", second.calls.single().id)
     }
 }

@@ -10,6 +10,11 @@ package io.github.ragnorrs.mainbrain.data
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.core.JsonBoolean
+import com.anthropic.core.JsonNumber
+import com.anthropic.core.JsonObject
+import com.anthropic.core.JsonString
+import com.anthropic.core.JsonValue
 import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicInvalidDataException
 import com.anthropic.errors.AnthropicIoException
@@ -26,6 +31,9 @@ import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.TextBlockParam
 import com.anthropic.models.messages.ThinkingConfigAdaptive
+import com.anthropic.models.messages.Tool
+import com.anthropic.models.messages.ToolChoiceNone
+import com.anthropic.models.messages.ToolResultBlockParam
 import com.anthropic.models.messages.Usage
 import com.anthropic.models.messages.WebSearchTool20260209
 import com.anthropic.models.messages.batches.BatchCreateParams
@@ -41,6 +49,12 @@ import io.github.ragnorrs.mainbrain.domain.ModelRequest
 import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
 import io.github.ragnorrs.mainbrain.domain.SubmissionId
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
+import io.github.ragnorrs.mainbrain.domain.ToolCall
+import io.github.ragnorrs.mainbrain.domain.ToolParameter
+import io.github.ragnorrs.mainbrain.domain.ToolResult
+import io.github.ragnorrs.mainbrain.domain.ToolSpec
+import io.github.ragnorrs.mainbrain.domain.ToolThread
+import io.github.ragnorrs.mainbrain.domain.ToolTurn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
@@ -185,37 +199,98 @@ class ClaudeProvider internal constructor(
     private suspend fun respondVia(request: ModelRequest, send: (MessageCreateParams) -> Message): ModelOutcome =
         try {
             withContext(Dispatchers.IO) { exchange(model, request, continuations, send) }
-                .also { outcome -> report(request, outcome.usage, outcome::class.simpleName) }
+                .also { outcome -> report(request.effort, outcome.usage, outcome::class.simpleName) }
         } catch (failure: ModelUnavailable) {
             // **A failed call is logged like any other, because it was billed like any other.**
             // Reported before the rethrow rather than left to whoever catches it: a caller
             // degrading on this knows that it failed and not what the attempt had cost, and the
             // spend that is hardest to find is the spend on the path nobody reads an answer from.
-            report(request, failure.usage, failure::class.simpleName)
+            report(request.effort, failure.usage, failure::class.simpleName)
             throw failure
         } catch (failure: ModelReplyUnreadable) {
-            report(request, failure.usage, failure::class.simpleName)
+            report(request.effort, failure.usage, failure::class.simpleName)
             throw failure
         }
 
     /**
-     * What one [respond] cost, whether or not it produced anything.
+     * One turn with [tools] on offer.
+     *
+     * **A turn and not a loop, which is the difference from [respond]'s own resumption.** A turn
+     * that pauses on the provider's tool is carried on here, because nothing but patience decides
+     * it; a turn waiting on a tool of this system's is handed back, because how often the model may
+     * ask and what a call may cost are the caller's bounds. What this adapter keeps for the caller
+     * is the exchange itself, as a [ClaudeThread].
+     *
+     * **Read as a stream and handed on to nobody.** A turn is asked for with the room an answer
+     * needs, and a reply that long is streamed or risks the connection timing out before it lands.
+     * What it writes on the way is not shown to a watcher, though: a turn heading for a call is
+     * commentary, and which turn is the last is not known until it has ended.
+     */
+    override suspend fun converse(request: ModelRequest, tools: List<ToolSpec>): ToolTurn {
+        if (tools.isEmpty()) return ToolTurn.Finished(respond(request))
+        val opened = ClaudeThread.Opened(paramsFor(model, request, tools), request.effort)
+        return turnVia(request.effort) { toolTurn(opened, opened.params, emptyList(), open = true, ::sendUnwatched) }
+    }
+
+    /**
+     * [thread], carried on with [results].
+     *
+     * The whole exchange is sent again, as the provider requires: what was asked, every turn the
+     * model took as it took it, and what answered each. See [resumed] for what moves between one
+     * turn and the next.
+     */
+    override suspend fun resume(
+        thread: ToolThread,
+        results: List<ToolResult>,
+        maxTokens: Int,
+        withdrawn: String?,
+    ): ToolTurn {
+        val held = thread as? ClaudeThread
+            ?: error("A thread this provider did not hand out cannot be resumed by it.")
+        val answered = held.answered + ClaudeThread.Answered(held.waiting, results)
+        val params = resumed(held.opened.params, answered, maxTokens, withdrawn)
+        return turnVia(held.opened.effort) {
+            toolTurn(held.opened, params, answered, open = withdrawn == null, ::sendUnwatched)
+        }
+    }
+
+    /** One request read as a stream, its text handed on to nobody. */
+    private fun sendUnwatched(params: MessageCreateParams): Message = sendStreaming(params) {}
+
+    /** One tool turn, hopped to the blocking dispatcher and logged like any other call. */
+    private suspend fun turnVia(effort: Effort, ask: () -> ToolTurn): ToolTurn =
+        try {
+            withContext(Dispatchers.IO) { ask() }.also { turn ->
+                val ending = (turn as? ToolTurn.Finished)?.outcome ?: turn
+                report(effort, turn.usage, ending::class.simpleName)
+            }
+        } catch (failure: ModelUnavailable) {
+            report(effort, failure.usage, failure::class.simpleName)
+            throw failure
+        } catch (failure: ModelReplyUnreadable) {
+            report(effort, failure.usage, failure::class.simpleName)
+            throw failure
+        }
+
+    /**
+     * What one [respond] or one tool turn cost, whether or not it produced anything.
      *
      * Not every call the adapter makes: a submission and its collection report their own lines, and
      * a batch-endpoint request that never lands reports none at all, because [unreachable] builds
      * those failures where the figure is not in scope.
      *
-     * [ending] is which [ModelOutcome] case arrived, or the failure's own name where none did —
+     * [ending] is which [ModelOutcome] case arrived, that the turn is waiting on a call, or the
+     * failure's own name where neither did —
      * three of the four cases settle as insufficient evidence and are therefore spend that bought
      * nothing readable, and so is every failure. A run of either is the signature of a ceiling set
      * too low or a provider in trouble, which is otherwise indistinguishable from a corpus with no
      * answer in it.
      */
-    private fun report(request: ModelRequest, usage: TokenUsage, ending: String?) {
+    private fun report(effort: Effort, usage: TokenUsage, ending: String?) {
         log.info(
             "model {} at {} effort: {} in / {} out, {} cache read / {} cache written, {} web search(es), {}.",
             model,
-            request.effort.name.lowercase(),
+            effort.name.lowercase(),
             usage.inputTokens,
             usage.outputTokens,
             usage.cacheReadTokens,
@@ -636,7 +711,11 @@ private const val LAST_SERVER_ERROR = 599
  * [model] is a parameter rather than read from a constant, because which model a provider asks is
  * a deployment decision — see [ClaudeProvider.on].
  */
-internal fun paramsFor(model: String, request: ModelRequest): MessageCreateParams {
+internal fun paramsFor(
+    model: String,
+    request: ModelRequest,
+    tools: List<ToolSpec> = emptyList(),
+): MessageCreateParams {
     val builder = MessageCreateParams.builder()
         .model(model)
         .maxTokens(request.maxTokens.toLong())
@@ -653,8 +732,174 @@ internal fun paramsFor(model: String, request: ModelRequest): MessageCreateParam
         // search runs on the provider's side; nothing here fetches a URL.
         builder.addTool(WebSearchTool20260209.builder().build())
     }
+    tools.forEach { builder.addTool(it.declared()) }
     return builder.build()
 }
+
+/**
+ * An exchange with this system's tools on offer, as far as it has got.
+ *
+ * **Held as its parts rather than as the last request sent**, because one thing moves between two
+ * turns that a request built by appending could not move: the cache breakpoint. See [resumed].
+ *
+ * [opened] is what the exchange began as, [answered] every turn the model took that has been
+ * answered, in order, and [waiting] the turn whose calls nothing has answered yet. The turns are the
+ * provider's own messages and are re-sent as they arrived: a turn with thinking in it is refused if
+ * it comes back altered.
+ */
+internal class ClaudeThread(
+    val opened: Opened,
+    val answered: List<Answered>,
+    val waiting: Message,
+) : ToolThread {
+
+    /** The first request, tools declared, and the effort every turn of the exchange is logged at. */
+    class Opened(val params: MessageCreateParams, val effort: Effort)
+
+    /** One turn of the model's, and what its calls came back with. */
+    class Answered(val turn: Message, val results: List<ToolResult>)
+}
+
+/**
+ * One request of an exchange with tools, read as the turn it came to.
+ *
+ * [open] is whether the model was allowed to ask on this turn. Where it was not and stops to ask
+ * all the same, there is nothing to hand the call to, and the turn is reported as the stop short
+ * [outcome] already calls it.
+ *
+ * A turn that asked and one that answered are told apart by the stop reason and not by whether a
+ * call is present, for the reason [exchange] reads the reason first: the provider can cut a turn
+ * off after a call was written, and that turn was truncated rather than waiting.
+ */
+internal fun toolTurn(
+    opened: ClaudeThread.Opened,
+    params: MessageCreateParams,
+    answered: List<ClaudeThread.Answered>,
+    open: Boolean,
+    send: (MessageCreateParams) -> Message,
+): ToolTurn {
+    var spent = TokenUsage.NONE
+    try {
+        val message = send(params)
+        spent = spent.plus(message.usage())
+        val reason = message.stopReason().orElse(null)
+        val stop = reason?.knownOrNull() ?: throw ModelReplyUnreadable(reason.unreadable, usage = spent)
+        val calls = message.content().mapNotNull { block -> block.toolUse().orElse(null) }
+        return if (open && stop == StopReason.Known.TOOL_USE && calls.isNotEmpty()) {
+            ToolTurn.Calling(
+                calls = calls.map { ToolCall(it.id(), it.name(), it._input().arguments()) },
+                thread = ClaudeThread(opened, answered, message),
+                usage = spent,
+            )
+        } else {
+            ToolTurn.Finished(outcome(stop, message.prose(), message.refusalCategory(), spent))
+        }
+    } catch (failure: AnthropicInvalidDataException) {
+        throw ModelReplyUnreadable("The provider's reply could not be read.", failure, spent)
+    }
+}
+
+/**
+ * The whole exchange again, ending on what the last turn's calls came back with.
+ *
+ * **The breakpoint moves to the newest results on every turn, which is why this is rebuilt and not
+ * appended to.** A loop re-sends everything before it on each turn, so without a breakpoint a turn
+ * is billed for the whole exchange at the full input rate every time and the cost of a question
+ * grows with the square of its length. One breakpoint on the last block caches the exchange up to
+ * it, and the next turn reads that prefix back. It has to move rather than accumulate: a request
+ * carries a handful of breakpoints at most, and one left on every turn would be refused a few turns
+ * in. The entry is the short-lived kind — the next turn is seconds away and nothing reads it after
+ * the question is answered — which also keeps it behind the hour-long one on the system prompt, as
+ * the provider requires of two lifetimes in one request.
+ *
+ * [withdrawn] takes the tools off the table for the turn this starts and says why, after the
+ * results, where the model reads it last. The tools stay declared, because the turns being re-sent
+ * call them and a request naming a tool it does not declare is refused.
+ */
+internal fun resumed(
+    opening: MessageCreateParams,
+    answered: List<ClaudeThread.Answered>,
+    maxTokens: Int,
+    withdrawn: String?,
+): MessageCreateParams {
+    val builder = opening.toBuilder().maxTokens(maxTokens.toLong())
+    answered.forEachIndexed { index, past ->
+        val newest = index == answered.lastIndex
+        builder.addMessage(past.turn)
+        builder.addUserMessageOfBlockParams(past.results.answering(withdrawn.takeIf { newest }, newest))
+    }
+    if (withdrawn != null) builder.toolChoice(ToolChoiceNone.builder().build())
+    return builder.build()
+}
+
+/**
+ * These results as the user turn that answers a turn's calls, [note] after them where there is one.
+ *
+ * The results lead, because the provider reads a turn answering calls results first. [breakpoint]
+ * puts the cache breakpoint on the turn's last block, whichever kind that is.
+ */
+internal fun List<ToolResult>.answering(note: String?, breakpoint: Boolean): List<ContentBlockParam> {
+    val soon = CacheControlEphemeral.builder().build()
+    val results = mapIndexed { index, result ->
+        ContentBlockParam.ofToolResult(
+            ToolResultBlockParam.builder()
+                .toolUseId(result.call)
+                .content(result.text)
+                .isError(result.failed)
+                .apply { if (breakpoint && note == null && index == lastIndex) cacheControl(soon) }
+                .build(),
+        )
+    }
+    val said = note?.let { text ->
+        ContentBlockParam.ofText(
+            TextBlockParam.builder().text(text).apply { if (breakpoint) cacheControl(soon) }.build(),
+        )
+    }
+    return results + listOfNotNull(said)
+}
+
+/** A tool as the provider is told about it: a name, what it is for, and a schema of what it takes. */
+internal fun ToolSpec.declared(): Tool {
+    val properties = Tool.InputSchema.Properties.builder()
+    parameters.forEach { parameter ->
+        val type = when (parameter.kind) {
+            ToolParameter.Kind.TEXT -> "string"
+            ToolParameter.Kind.INTEGER -> "integer"
+        }
+        val schema = mapOf("type" to type, "description" to parameter.description) +
+            if (parameter.oneOf.isEmpty()) emptyMap() else mapOf("enum" to parameter.oneOf)
+        properties.putAdditionalProperty(parameter.name, JsonValue.from(schema))
+    }
+    return Tool.builder()
+        .name(name)
+        .description(description)
+        .inputSchema(
+            Tool.InputSchema.builder()
+                .properties(properties.build())
+                .required(parameters.filter { it.required }.map { it.name })
+                .build(),
+        )
+        .build()
+}
+
+/**
+ * What a call passed, each value as text.
+ *
+ * A number is written the way it was meant: the provider hands every number back as one type, so a
+ * whole one is printed without the fraction it never had. Anything that is not a scalar is left
+ * out, because no tool here declares one and a value nothing declared is one nothing will read.
+ */
+internal fun JsonValue.arguments(): Map<String, String> =
+    (this as? JsonObject)?.values.orEmpty().mapNotNull { (name, value) ->
+        when (value) {
+            is JsonString -> value.value
+            is JsonBoolean -> value.value.toString()
+            is JsonNumber -> value.value.let { number ->
+                if (number.toDouble() == number.toLong().toDouble()) number.toLong().toString() else number.toString()
+            }
+            else -> null
+        }?.let { name to it }
+    }.toMap()
 
 /**
  * The caller's key, as a `custom_id` the provider accepts.
@@ -855,9 +1100,10 @@ internal fun outcome(
     // fire. If one does, the text is whole — nothing of ours cut it short.
     StopReason.Known.STOP_SEQUENCE -> ModelOutcome.Answered(prose, spent)
 
-    // Also unreachable: the only tool declared here runs on the provider's side, so there is
-    // no client-side call for the model to be waiting on. Were it to wait, it is waiting on
-    // something this adapter will never supply — stopped short, not finished.
+    // Reached only where nothing was going to run the call: a request that offered no tool of
+    // this system's, or a turn the tools had been withdrawn for. A turn that may ask is read by
+    // `toolTurn`, which hands the call back before this is consulted. Were the model to wait
+    // here, it is waiting on something nobody will supply — stopped short, not finished.
     StopReason.Known.TOOL_USE -> ModelOutcome.Paused(prose, spent)
 
     // Reached only when the continuation bound is spent; the exchange loop returns first

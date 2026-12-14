@@ -143,8 +143,12 @@ spent is the sum of what its collected submissions were billed, which is already
 submission — so the figure outlives the process that produced it, a container started after
 an allowance is gone makes no model call at all, and the day can be read without that
 container. That is what makes an exhausted day a pause with a date on it rather than a
-question that fails on an empty balance. The answer path is unaffected: it is bounded per
-request, consults no day, and answers on one whose allowance is spent.
+question that fails on an empty balance. The answer path answers on a day whose allowance is
+spent: it is bounded per request, and no pass's day is its to read. One part of it is bounded
+by a day of its own — the reading the free-form fallback's model does beyond its first ranked
+read, which is charged to an account beside the passes' in the same ledger and allowed a fixed
+share of the configured pair. A day that spends that share costs a question its further reading
+and never its answer; "The answer path" says what the reading is.
 
 **A failed batch is charged to the day too, so far as a failure can say what it cost.** A
 batch is charged from what it returns and a failing one returns nothing, so the two model
@@ -1526,8 +1530,9 @@ on.
 Five shapes with fixed pipelines, a free-form fallback, one runner. A pipeline is an
 ordered list of pure stages and the runner owns the lifecycle, so a new answer kind is
 a new stage list rather than new machinery. The fallback is a pipeline like the others
-and registers the same way; what makes it different is that it has no fixtures, and that
-an empty corpus does not refuse it — a general question is what it exists to catch.
+and registers the same way; what makes it different is that its retrieval is not fixed —
+it opens with a ranked read and its model may read on from there — and that an empty
+corpus does not refuse it, since a general question is what it exists to catch.
 
 **Four shapes are built here, and `offer` is not one of them.** Offer and price reads the
 knowledge base, the knowledge base is corporate Drive, and Drive arrives with version 2.0,
@@ -1574,7 +1579,7 @@ true of the fallback is not that nothing names it but that no command list offer
 | Resolve scope | Turns a name into a subject — below |
 | Retrieve | Runs the shape's query set, with no model in the loop for the three that read the corpus. Empty retrieval short-circuits before any model call, and so does an exhausted budget |
 | Assemble | Byte-stable prefix before the cache breakpoint, retrieved material after it, each span offered under a short number assigned for this request |
-| Generate | One model call, sized to the smaller of the shape's ceiling and what the request has left |
+| Generate | One model call, sized to the smaller of the shape's ceiling and what the request has left. The fallback's is an exchange rather than a call: its model may ask for a read of the corpus and be handed the result, a bounded number of times — below |
 | Validate | Mechanical: citations resolve, a shape whose answer is its assertions made one, an alternative a shape offers carries text to send, the variant count matches the shape's contract — asked of the reply and again of what the removals leave — no display text where a message key belongs |
 | Render | An outcome of message keys, which the bot resolves against the chat's locale |
 
@@ -1792,21 +1797,78 @@ legitimate subjects.
 | #3, the inbox | commitments, near and undated events, and attributes across everything — nothing scopes it, so no thread is read; the turns around each undischarged promise are, which with a closing turn is how a message reaches this request at all |
 | #5 | contact history and what was promised |
 | #4 | entity lookup, then a provider-side web-search loop |
+| the fallback | a ranked read of the index, widened around each hit, and then whatever its model asks to read from there |
 
 Three of the four shapes built here read a fixed query set with no model in the loop, which
-keeps cost predictable and fixtures deterministic. **#4 is the one that is genuinely agentic,
-and it is the provider that makes it so**: searching the open web is a tool loop the provider
-runs on its own side, which is also how it reaches the internet without any outbound access
-being opened here. That confines `xhigh` effort to one path instead of spending it on all of
-them — the other four and the fallback share one sizing, because they do the same kind of work
-on the same kind of material, and a per-shape effort would be five numbers nobody could tune
-against each other.
+keeps cost predictable and fixtures deterministic. **#4 reads the open web in a loop, and it is
+the provider that runs it**: searching is a tool loop on the provider's own side, which is also
+how it reaches the internet without any outbound access being opened here. That confines `xhigh`
+effort to one path instead of spending it on all of them — the other four and the fallback share
+one sizing, because they do the same kind of work on the same kind of material, and a per-shape
+effort would be five numbers nobody could tune against each other.
 
-The free-form fallback reads a ranked lookup over the index rather than driving a loop of its
-own. Putting the corpus inside a loop needs a model call that can be handed a tool this system
-implements and resumed with its result; [`ModelProvider`](#the-answer-path) offers the
-provider's own web search and no such entry point, so widening it is a change to the model seam
-rather than to a shape.
+**The fallback is the one path with the corpus inside the loop, and this system runs it.** A
+single ranking cannot reach two kinds of question: an aggregate over everything of a kind, and a
+follow-up that depends on what a first lookup turned up. So the fallback's model is offered three
+reads and may ask for one, be handed what it returned, and ask again:
+
+| Read | What it takes | What it returns |
+|---|---|---|
+| one conversation | its identifier, and how many of its latest messages | those messages, oldest first, and whether the conversation holds earlier ones |
+| one kind of entity, with nobody named | the kind — commitments, events, statements, contacts or clients — a page, and for events a window | a page of them, and whether the store holds more |
+| the index | words to rank against, and how many matches | the spans ranked highest, with who wrote each and the conversation it is from |
+
+They are the three reads a model client outside reaches the corpus by, taking the parameters
+those take and bounded as those are bounded, so there is one tool set and not two. They are made
+through the ports the read surface is served from and not through that surface: a request leaving
+the backend to come back into it would be a cycle. A test asks both the same arguments and holds
+them to accepting and refusing alike.
+
+**What a read returns is material, numbered on from what the ranked read offered.** A client
+outside is handed span identifiers and decides for itself what to show; an answer composed here
+is held to citing what it asserts, and the citation check compares against what the request
+retrieved. So each read comes back as the spans it read, rendered as every other shape's material
+is — an inferred finding marked as inferred with its standing in the text, a turn naming whoever
+wrote it — under the next free numbers, and the exchange the stage settles with carries all of
+it. A claim resting on something the model read for itself passes the same gate as one resting on
+the ranking. The exception is a directory entry: a contact and a body of work are names this
+system holds rather than anything anybody wrote, so they are listed without a number, each with
+what leads to material — a body of work's conversation, the facts recorded about a contact.
+
+**The ranked read stays in front of all of it.** The exchange opens with the prompt assembly built
+from that read, so a question it answers costs the one call it always did, and the instruction
+says when not to read before it says how. It is also what the answer is composed from when the
+reading is bounded out.
+
+**The reading is bounded four ways, and every bound ends the reading rather than the answer.**
+
+| Bound | What it counts |
+|---|---|
+| rounds | how many times the model has asked — a model that keeps finding one more thing to look up is stopped however cheap each round is |
+| a cost ceiling per question | input and output tokens across the exchange, what was written to cache counted as input — every round re-reads the exchange so far, so a few rounds over long conversations cost what many over short ones do |
+| a day | what every question's reading has been billed since the day began, read from the spend ledger under an account of its own, against a fixed share of the configured daily pair |
+| the request's own budget | what is left of it, less a reserve kept for the turn that answers |
+
+Whichever is reached, the tools are withdrawn: calls already asked for are answered as withheld,
+the model is told which bound it was, and it is asked once more with nothing to call, so the
+exchange ends on prose. A day with nothing left at the outset offers no reads at all, and the
+fallback then answers from its ranked read as a build with no reads would. A read that fails —
+the store or the index not answering — is answered as a failure and the loop goes on. In each case
+the instruction asks for the gap to be named rather than filled: what was set out to be read and
+could not be, in a sentence of its own. Nothing checks that sentence, since a statement about a
+read that did not happen cites nothing, so it is the instruction's to carry.
+
+**The rounds and the ceiling are the code's, and the day is a share and not a setting.** A bound
+lowered to save money buys answers that stop short and say so, which is the argument a single
+call's ceiling is not configurable on. What a deployment turns is the daily pair, which caps the
+reading from outside: the reading may take half as much again as that pair, where the admission
+pass takes a tenth as much, because what runs out here is somebody waiting.
+
+**A count is the one thing the reading changes about what an answer may say.** The fallback's
+instruction forbids turning a ranked sample into a count of the corpus, because no count is
+knowable from one. A listing paged to its end is the opposite case — the whole of a kind, as far
+as this system has recognised it — so the instruction permits that count, stated as a count of
+what was recognised, and keeps the prohibition for everything a ranking returned.
 
 **That fallback answers the broadest question the system can be asked, which makes its reply the one
 most in need of structure, so it is asked for a lead and for an order.** A question naming nobody is
@@ -2301,8 +2363,8 @@ The correspondents' own shorthand is permitted where it is also explained once, 
 frequently the most precise name a thing has.
 
 **Which layer it belongs to is settled by the shape that has no extraction behind it.** The
-fallback retrieves a ranked read of records and reads no finding at all, and it produces the same
-symptom — so the referent is not merely being lost where a claim is restated inside one window, and
+fallback's ranked read is records and no finding at all, and an answer composed from it alone
+produces the same symptom — so the referent is not merely being lost where a claim is restated inside one window, and
 a rule seated in one shape's instruction would leave the others free to relay the shorthand. A
 drafted reply is excluded as it is from the relative-time rule and for the same reason: its reader
 is the other party, whose shorthand it is. What a draft reports about the material is held to the
@@ -2837,6 +2899,20 @@ re-derive.
   pause and be resumed, and a rejected reply is re-rolled once. That bound is the only
   thing between a pathological question and the provider's patience.
 - **Stream** anything above ~16K `max_tokens`, or the request risks an HTTP timeout.
+- **A tool of this system's is declared on the request and answered a turn at a time.** The
+  fallback's reads are client-side tools: the model stops with `stop_reason: "tool_use"`, and
+  the next request re-sends the exchange with each call answered by a `tool_result`, the
+  model's own turn handed back exactly as it arrived — a turn with thinking in it is refused
+  altered. Every call is answered, a withheld one as an error saying so, because a turn that
+  leaves one unanswered is refused. Tools are withdrawn with `tool_choice: none` and stay
+  declared, since the turns being re-sent call them. A call is made only where the stop
+  reason says the model is waiting on one: a turn cut off after writing a call was truncated.
+- **A loop's cache breakpoint moves to the newest results on every turn.** Each turn re-sends
+  everything before it, so without one a question is billed for the whole exchange at the full
+  input rate every round. A breakpoint on the last block caches the exchange up to it and the
+  next turn reads it back; it moves rather than accumulates because a request takes a handful
+  of breakpoints at most. That entry is the five-minute kind and sits after the hour-long one
+  on the system prompt, which is the order two lifetimes in one request have to come in.
 - **Removed parameters:** `temperature`, `top_p`, `top_k` and `budget_tokens` all
   return 400. Steer with prompting and `effort`.
 - **Check `stop_reason` before reading content.** A safety decline returns HTTP 200
@@ -3073,7 +3149,7 @@ main-brain/
 │       │       ├── Shapes.kt                     # the only place naming all five
 │       │       ├── draft/ · status/              # each owns its retrieval,
 │       │       ├── research/ · prepare/          # prompt, checks and fixtures
-│       │       └── freeform/                     # the fallback; ranked read, no fixtures
+│       │       └── freeform/                     # the fallback; ranked read, then a bounded loop of reads
 │       ├── ModelProvider.kt · EmbeddingProvider.kt          # port interfaces (SEAMs)
 │       ├── BackfillPlanRepository.kt   # a work item per conversation, per source
 │       ├── Exclusion.kt             # at most one process runs a given derived pass
@@ -3248,7 +3324,7 @@ through rather than a second statement of the design.
 | `SourceReread` (ingest) | port | The only way a re-read is requested, and the host is its only caller. A catch-up is the adapter's own and does not come through here |
 | `MessagingPort` (bot) | port | The only surface for replies in the assistant chat. Handlers never import Telegram types outside `adapter/`. Messaging counterparties is version 3.0 and has no seam here yet |
 | `BackendClient` (bot) | port | The only way the frontend reaches anything. The bot has no database, no model, no retrieval, and no call to the ingest worker |
-| `ModelProvider` | port | Every LLM call goes through it. Swapping or benchmarking a second provider is a new implementation, not a refactor |
+| `ModelProvider` | port | Every LLM call goes through it, a turn that offers this system's own tools included: the port hands a waiting turn back and the caller decides what happens between two of them, so a loop's bounds are the caller's and the exchange is the adapter's. Swapping or benchmarking a second provider is a new implementation, not a refactor |
 | `EmbeddingProvider` | port | A hosted model rather than a local one is one more implementation in `:data`, and no caller moves either way. What the port does not make free is the *model*: the index is declared at one model's dense width, so changing it is a migration and a re-index rather than an environment variable. The answer path and the derived layer both go through it |
 | `Stage` (domain, `answer/`) | port | A pipeline is an ordered list of pure stages, and `Runner` owns the lifecycle |
 | `Reconciler` (domain, `recognition/`) | layer boundary | The only place entity identity is assigned — internal identifiers, external identifiers, and merges. Records carry claims and extraction emits proposals; only this crossing turns either into identity |

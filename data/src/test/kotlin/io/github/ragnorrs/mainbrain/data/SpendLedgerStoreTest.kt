@@ -150,4 +150,46 @@ class SpendLedgerStoreTest {
             runBlocking { ledger.spentBetween(Deriver.RECOGNITION, at(11), at(10)) }
         }
     }
+
+    @Test
+    fun `a question's reading is kept under an account of its own, apart from every pass`(): Unit = runBlocking {
+        // Charged to the clock, so read as a difference across a span covering the present. That
+        // the row is written at all is the migration's half of this: the account is admitted by the
+        // same constraint the passes' names are.
+        val wide = Instant.now().minus(1, ChronoUnit.HOURS)
+        val until = Instant.now().plus(1, ChronoUnit.HOURS)
+        val readingBefore = ledger.readingSpentBetween(wide, until)
+        val passesBefore = Deriver.entries.associateWith { ledger.spentBetween(it, wide, until) }
+
+        ledger.chargeReading(TokenUsage(inputTokens = 21, outputTokens = 4, cacheReadTokens = 9, cacheWriteTokens = 6))
+
+        val reading = ledger.readingSpentBetween(wide, until)
+        assertEquals(21, reading.inputTokens - readingBefore.inputTokens)
+        assertEquals(4, reading.outputTokens - readingBefore.outputTokens)
+        assertEquals(9, reading.cacheReadTokens - readingBefore.cacheReadTokens)
+        assertEquals(6, reading.cacheWriteTokens - readingBefore.cacheWriteTokens)
+        Deriver.entries.forEach { pass ->
+            assertEquals(passesBefore.getValue(pass), ledger.spentBetween(pass, wide, until)) {
+                "A question's reading was totalled into $pass's day, so a day of questions would " +
+                    "stop a pass that had spent nothing."
+            }
+        }
+    }
+
+    @Test
+    fun `a pass's charge is not a question's reading`(): Unit = runBlocking {
+        chargeAt(at(300), output = 17, deriver = Deriver.RECOGNITION)
+
+        assertEquals(TokenUsage.NONE, ledger.readingSpentBetween(at(300), at(301))) {
+            "The reading's day is bounded on its own account, so a pass that drained overnight " +
+                "must not leave the next question with nothing to read by."
+        }
+    }
+
+    @Test
+    fun `a reading span covering no time is refused rather than totalled`(): Unit = runBlocking {
+        assertFailsWith<IllegalArgumentException> {
+            runBlocking { ledger.readingSpentBetween(at(10), at(10)) }
+        }
+    }
 }

@@ -46,6 +46,8 @@ import io.github.ragnorrs.mainbrain.domain.answer.ModelClassifier
 import io.github.ragnorrs.mainbrain.domain.answer.Runner
 import io.github.ragnorrs.mainbrain.domain.answer.ScopeResolver
 import io.github.ragnorrs.mainbrain.domain.answer.ShapeId
+import io.github.ragnorrs.mainbrain.domain.answer.shape.freeform.Reading
+import io.github.ragnorrs.mainbrain.domain.answer.shape.freeform.corpusReads
 import io.github.ragnorrs.mainbrain.domain.answer.shape.shapes
 import io.github.ragnorrs.mainbrain.domain.entity.ContactRepository
 import io.github.ragnorrs.mainbrain.domain.entity.UnresolvedPair
@@ -170,6 +172,16 @@ internal class BackendContainer private constructor(
     }
 
     /**
+     * Where a day's spend is read and a billed non-submission is recorded.
+     *
+     * One instance for the process rather than one per reader, because every reader is reading the
+     * same accounting: the driver asks what a pass's day has cost, the reading pass records the
+     * warming calls that are part of that cost, and the answer path's loop is bounded by and
+     * charged to an account of its own in it. Declared ahead of [runner], which is built from it.
+     */
+    private val spend: JdbcSpendLedger = JdbcSpendLedger(database)
+
+    /**
      * The answer path, or null when this process was not configured to hold one.
      *
      * Deliberately a property of the container rather than a flag on the surface: whether this
@@ -190,6 +202,7 @@ internal class BackendContainer private constructor(
                 embeddings = embeddings,
                 answer = config.answer,
                 zone = config.zone,
+                reading = readingAllowance(config.passes),
             )
         } else {
             // Said once, at startup, and named down to the variable. A deployment nobody
@@ -234,27 +247,31 @@ internal class BackendContainer private constructor(
      * believed, and it is the one call every free-text request pays for before any shape is
      * chosen. Both providers share a connection, so this costs routing nothing in latency.
      */
+    // One parameter per thing the answer path is made from that this file has already decided is
+    // present, and the two sizings a deployment configured. Folding any two into a holder would be a
+    // type that exists to carry arguments one call down.
+    @Suppress("LongParameterList")
     private fun assemble(
         answering: ModelProvider,
         bulk: ModelProvider,
         embeddings: EmbeddingProvider,
         answer: AnswerConfig,
         zone: ZoneId,
+        reading: DayAllowance,
     ): Runner {
         // One retrieval for both, because the runner resolves the authors behind an answer's
         // citations through the same port the shapes read their material through. A second instance
         // would be a second connection's worth of nothing.
         val retrieval = JdbcRetrieval(database)
+        val lookup = Lookup(embeddings = embeddings, index = JdbcIndexRepository(database))
+        val clock = Clock.systemUTC()
         return Runner(
             shapes = shapes(
                 model = answering,
                 retrieval = retrieval,
-                lookup = Lookup(
-                    embeddings = embeddings,
-                    index = JdbcIndexRepository(database),
-                ),
+                lookup = lookup,
                 grouping = JdbcGrouping(database),
-                clock = Clock.systemUTC(),
+                clock = clock,
                 // Named rather than left to its default, which is absent. Without it free text
                 // is not read before it is routed and takes the fallback, which would make four
                 // of the five shapes reachable by command only — and this is the interface that
@@ -263,6 +280,22 @@ internal class BackendContainer private constructor(
                 answering = answer.answering,
                 researching = answer.researching,
                 zone = zone,
+                // The reads the surface below serves, over the same ports, handed to the fallback's
+                // own model: what a client outside reaches the corpus by is what an answer composed
+                // here may read on by. Bounded by a day of its own in the ledger, so a question
+                // that reads far is counted where every other model spend is.
+                reading = Reading(
+                    reads = corpusReads(
+                        retrieval = retrieval,
+                        directory = JdbcDirectory(database),
+                        lookup = lookup,
+                        conversation = JdbcConversationRepository(database)::find,
+                        clock = clock,
+                        zone = zone,
+                    ),
+                    allowance = ReadingDay(spend, reading, clock),
+                    trace = LoggedLoopTrace,
+                ),
             ),
             scope = ScopeResolver(JdbcSubjectSearch(database)),
             citations = CitationCheck(),
@@ -285,15 +318,6 @@ internal class BackendContainer private constructor(
      * loop is the entry point's business, and one started from a constructor would run before
      * anything could decide whether it should.
      */
-    /**
-     * Where a day's spend is read and a billed non-submission is recorded.
-     *
-     * One instance for the process rather than one per reader, because both readers are reading the
-     * same figure: the driver asks what a day has cost, and the reading pass records the warming
-     * calls that are part of that cost.
-     */
-    private val spend: JdbcSpendLedger = JdbcSpendLedger(database)
-
     val passes: DerivedPasses = DerivedPasses(
         JdbcExclusion(database),
         scheduled(config),
@@ -916,6 +940,35 @@ internal class BackendContainer private constructor(
          * is one sentence: a tenth more.
          */
         private const val ADMISSION_SHARE = 10
+
+        /**
+         * What questions may spend in a day on reading beyond the ranked read, from what the
+         * deployment configured.
+         *
+         * A function of its own and internal for the reason [admissionAllowance] is: the decision
+         * it expresses — a share of the pair, strictly less than it — is otherwise reachable only
+         * through a builder that opens a store.
+         */
+        internal fun readingAllowance(cadences: PassConfig) = DayAllowance(
+            inputTokens = (cadences.inputTokensPerDay / READING_SHARE).coerceAtLeast(1),
+            outputTokens = (cadences.outputTokensPerDay / READING_SHARE).coerceAtLeast(1),
+        )
+
+        /**
+         * What fraction of the configured day allowance the answer path's reading may take.
+         *
+         * A fixed fraction rather than a setting, as [ADMISSION_SHARE] is and for its reason: what
+         * a reader has to be able to say about a day is how much more than the configured pair it
+         * can cost, and that stays one sentence — a tenth more for admission, and half as much
+         * again for the questions that read on.
+         *
+         * **Larger than admission's, because what it bounds is somebody waiting.** A pass that runs
+         * out resumes tomorrow where it stopped; a question that runs out is answered from its
+         * ranked read and says what it could not reach, which is the worse answer. So the share is
+         * sized to carry a day's questions with room, and what it protects against is the one
+         * thing a per-request ceiling cannot: many questions, each inside its own.
+         */
+        private const val READING_SHARE = 2
 
         /**
          * How much of an unreadable reply one log line carries.

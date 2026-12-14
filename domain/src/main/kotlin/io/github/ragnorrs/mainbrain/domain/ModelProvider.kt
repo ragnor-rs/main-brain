@@ -62,6 +62,48 @@ interface ModelProvider {
         }
 
     /**
+     * Send [request] with [tools] this system implements on offer, and return the one turn it took.
+     *
+     * **One turn and not the whole exchange, because what happens between two turns is the caller's
+     * to decide.** A model that asks for a tool is waiting on this system, and how many times it
+     * may ask, what a call may cost and what it is told when a read fails are bounds a caller holds
+     * and an adapter cannot know. So this returns at the first stop: [ToolTurn.Finished] where the
+     * model answered, or [ToolTurn.Calling] where it is waiting, carrying what [resume] needs to go
+     * on.
+     *
+     * With no [tools] this is [respond], which is what the default says for every tool list: an
+     * implementation that cannot hand a tool over is still one that answers, from what the request
+     * itself carried.
+     */
+    suspend fun converse(request: ModelRequest, tools: List<ToolSpec>): ToolTurn =
+        ToolTurn.Finished(respond(request))
+
+    /**
+     * Carry [thread] on with what the calls it was waiting on came back with.
+     *
+     * [results] answers every call of the turn that returned [thread], one each: the provider
+     * refuses a turn that leaves a call unanswered, so a call this system declined to run is
+     * answered with a failure saying so rather than left out.
+     *
+     * [withdrawn], when set, is the last word on the tools: none may be asked for on the turn this
+     * starts, and the text is put in front of the model beside the results so that it knows why and
+     * answers from what it has. It is how a caller's bound ends a loop with an answer rather than
+     * with a turn cut short.
+     *
+     * [maxTokens] is this turn's ceiling, asked for again because each turn is a fresh request and
+     * what the caller has left to spend has moved since the last one.
+     *
+     * No implementation returns [ToolTurn.Calling] without implementing this, so the default is the
+     * statement that one did.
+     */
+    suspend fun resume(
+        thread: ToolThread,
+        results: List<ToolResult>,
+        maxTokens: Int,
+        withdrawn: String? = null,
+    ): ToolTurn = error("This provider returned a turn waiting on tools and cannot resume one.")
+
+    /**
      * Hand over several requests at once, and return the identifier they can be read back by.
      *
      * **Two functions rather than one, because the waiting is the caller's to own.** A single call
@@ -227,9 +269,9 @@ sealed interface BatchOutcome {
  *
  * Single-turn on purpose. Recognition's extractor and each answer-path stage ask one question
  * and read one reply, so a conversation parameter would be a field every caller passed empty.
- * A caller that needs history — a retrieval loop driving a tool this system implements, which is
- * what the free-form fallback would take to be agentic — can have a multi-turn entry point when it
- * exists, rather than everyone carrying the cost now.
+ * The one caller that needs history — the free-form fallback, driving tools this system implements
+ * — opens its exchange with one of these through [ModelProvider.converse] and carries it on through
+ * [ModelProvider.resume], so the history is the adapter's to hold and no other caller carries it.
  *
  * **There is no temperature, no top-p, no top-k and no thinking budget, and that is the
  * shape rather than an omission.** The provider rejects all four outright, so a knob here
@@ -355,13 +397,117 @@ sealed interface ModelOutcome {
      * Two things produce it. The ordinary one needs [ModelRequest.openWeb]: a server-side tool
      * that runs long pauses the turn and expects to be resumed, which the adapter does for it,
      * and this case is what a caller sees when resuming still did not finish. The other is a
-     * turn that stopped to wait on a tool the adapter never offered, which cannot happen as
-     * requests are built today and is reported here rather than guessed at if it ever does.
+     * turn that stopped to wait on a tool nothing was going to run — one asked for through
+     * [ModelProvider.respond], which offers none, or after [ModelProvider.resume] withdrew them —
+     * which the provider does not do and which is reported here rather than guessed at if it does.
      *
      * Either way [partial] is what was produced before the stop, and the type is what stops it
      * being rendered as a whole answer.
      */
     data class Paused(val partial: String, override val usage: TokenUsage) : ModelOutcome
+}
+
+/**
+ * A tool this system implements, as the model is told about it.
+ *
+ * **Declared structurally rather than as a schema document, because `:domain` holds no JSON.** What
+ * a provider wants is a schema; what a caller knows is a name, what the tool is for and what it
+ * takes, and turning the second into the first is the adapter's translation. Every tool this build
+ * offers takes a flat set of scalars, which is why [parameters] is a list and not a tree.
+ *
+ * [name] and [description] are model instructions and not display text: they are rendered to nobody.
+ */
+data class ToolSpec(
+    val name: String,
+    val description: String,
+    val parameters: List<ToolParameter> = emptyList(),
+) {
+    init {
+        require(name.isNotBlank()) { "A tool the model cannot name is one it cannot ask for." }
+        require(parameters.distinctBy { it.name }.size == parameters.size) {
+            "Two parameters of $name share a name, so a call could not say which it meant."
+        }
+    }
+}
+
+/**
+ * One thing a tool takes.
+ *
+ * [oneOf] closes the values a text parameter may take, where the tool accepts only a handful; empty
+ * leaves it open. A value outside what a parameter allows is still the tool's to refuse — the
+ * provider treats a schema as guidance, so what arrives is checked where it is used.
+ */
+data class ToolParameter(
+    val name: String,
+    val description: String,
+    val kind: Kind = Kind.TEXT,
+    val required: Boolean = false,
+    val oneOf: List<String> = emptyList(),
+) {
+    enum class Kind { TEXT, INTEGER }
+}
+
+/**
+ * One call the model is waiting on.
+ *
+ * [id] is the provider's own name for the call and is only ever handed back, on the [ToolResult]
+ * that answers it. [arguments] is what the model passed, each value as text whatever it was written
+ * as — a number included — because the tool is what knows what each of its parameters should be.
+ */
+data class ToolCall(val id: String, val name: String, val arguments: Map<String, String>)
+
+/**
+ * What one call came back with, as the model is to read it.
+ *
+ * [failed] says the call produced nothing usable — the read broke, the arguments could not be used,
+ * or a bound withheld it — and [text] then says which, because a model told only that a call failed
+ * fills the gap with a guess.
+ */
+data class ToolResult(val call: String, val text: String, val failed: Boolean = false)
+
+/**
+ * An exchange with tools on offer, as far as it has got.
+ *
+ * **Opaque, and the adapter's own.** Carrying a turn on means re-sending what the provider said
+ * exactly as it said it, in the provider's own types, and those may not cross this port — so a
+ * caller holds this only to hand it back to [ModelProvider.resume]. It lives for one request and is
+ * never stored.
+ */
+interface ToolThread
+
+/**
+ * What one turn of an exchange with tools came to.
+ *
+ * Sealed for the reason [ModelOutcome] is: a turn waiting on a call carries no answer, and a caller
+ * that read text off one would be reading what the model said on its way to asking.
+ *
+ * [usage] is this turn's alone. A caller bounding the whole exchange adds them up, which is why
+ * every case carries one.
+ */
+sealed interface ToolTurn {
+
+    val usage: TokenUsage
+
+    /** The exchange is over, and [outcome] says how. */
+    data class Finished(val outcome: ModelOutcome) : ToolTurn {
+        override val usage: TokenUsage get() = outcome.usage
+    }
+
+    /**
+     * The model is waiting on [calls], every one of which [ModelProvider.resume] has to answer.
+     *
+     * Whatever prose the model wrote before asking is not carried: it is commentary on the way to
+     * a call, and the answer is the text of the turn that finishes.
+     */
+    data class Calling(
+        val calls: List<ToolCall>,
+        val thread: ToolThread,
+        override val usage: TokenUsage,
+    ) : ToolTurn {
+        init {
+            require(calls.isNotEmpty()) { "A turn waiting on no call is not waiting." }
+        }
+    }
 }
 
 /**

@@ -685,6 +685,13 @@ class LayeringTest {
      *
      * The ledger's implementation is named too, because a shape reaching the adapter directly
      * would be the same fault arriving past the port.
+     *
+     * **One part of the answer path is bounded by a day, and it is why the rule names the ledger
+     * and not the day.** The fallback's reading beyond its ranked read is handed a port of its own
+     * that says how much reading the day has left and takes what a question's reading cost. That
+     * port cannot refuse a question: with nothing left the fallback answers from its ranked read.
+     * The composition root is what ties it to the ledger, outside the answer path, which is the
+     * arrangement this rule keeps — a shape that named the ledger could total any pass's day.
      */
     @Test
     fun `the answer path names no spend ledger`() {

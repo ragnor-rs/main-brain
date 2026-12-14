@@ -124,8 +124,11 @@ measured nothing cannot read as a pass.
 `README.md` shows the last run's, against a budget that is finite. The set holds at least five
 cases per shape. Each case is one request, and each request that reaches a shape makes one
 generation call, with at most one retry; scoring is local and calls nothing. A case that settles in
-resolution, or on an empty read, calls no model at all. A `research` case costs far more than any
-other: that shape runs at the highest effort, searches the open web inside its call, and is charged
+resolution, or on an empty read, calls no model at all. An `ask` case is the exception to one call:
+its answer is an exchange in which the model may ask to read further, so it makes one call and then
+one more for each round of reads it takes, up to the round limit — nothing for a question its first
+search answers, several for the cases written to need a listing. A `research` case costs far more
+than any other: that shape runs at the highest effort, searches the open web inside its call, and is charged
 again for every turn the search resumes. A run that rebuilds the corpus adds recognition's reading
 of it, below; one that reuses the snapshot does not.
 
@@ -229,6 +232,12 @@ an admitted gap:
   model call, so the matcher owns a sample of read pairs asserted hermetically on every merge,
   where this tier would measure it only when somebody bought a run. A deterministic property owned
   by a tier that is asked for is a property nobody owns.
+- **What bounds a free-text answer's reading** — the round limit, the cost ceiling, the day's
+  allowance, and what the model is told when one of them stops it. None can be provoked by a
+  question over a corpus this size, and a case that depended on the day's spend would score the
+  runs before it. They are asserted hermetically, against a scripted model, on every merge. What
+  the cases here hold is the other half: that an aggregate and a follow-up are answered at all,
+  one of them by naming something no ranking can reach.
 - **The inbox scope** — `status` asked with no subject reads entities across everything, which
   depends on what inference extracted from the fixtures rather than on the fixtures themselves.
 - **Whether an answer's sections group the right things** — one case spans two bodies of work and
