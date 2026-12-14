@@ -165,6 +165,69 @@ def test_a_vowel_final_word_keeps_its_declension_allowance():
     assert reading.mentions("с Петра", "Пётр"), "ё and е are one letter to a reader"
 
 
+#: The same party as the store would hold it typed in Latin letters. A role label like the rest,
+#: written out by sound, which is the form a profile name in the other script takes.
+LATIN_STORED = "Podryadchik po integratsii"
+
+#: The same pair the other way round: stored in Cyrillic, written in Latin by an English reply.
+LATIN_WRITTEN = "The arrangement with Podryadchik po integratsii is still unconfirmed."
+
+#: A label whose Latin spelling uses the letters one sound is written two ways with, and a Russian
+#: sentence that declines it.
+LATIN_VARIANT = "Expert Logistic"
+CYRILLIC_VARIANT = "Договорённость с экспертом логистики остаётся без подтверждения."
+
+
+def test_a_name_written_in_the_other_script_is_still_the_one_the_store_holds():
+    """A stored spelling is found in a reply that writes it in the other alphabet.
+
+    The store keeps a profile name as its owner typed it, and a Russian reply routinely writes a
+    Latin one in Cyrillic. Read as stored only, such a reply names nobody, and the naming assertion
+    goes red on a reply that names its subject in every sentence.
+    """
+    assert reading.mentions(DECLINED, LATIN_STORED), (
+        f"A Latin spelling was not found in a sentence that writes it in Cyrillic. Looked for "
+        f"{reading.stems(reading.romanised(LATIN_STORED))} in {reading.romanised(DECLINED)!r}"
+    )
+    assert reading.mentions(LATIN_WRITTEN, STORED), (
+        f"A Cyrillic spelling was not found in a sentence that writes it in Latin letters. Looked "
+        f"for {reading.stems(reading.romanised(STORED))} in {reading.romanised(LATIN_WRITTEN)!r}"
+    )
+    assert reading.mentions(CYRILLIC_VARIANT, LATIN_VARIANT), (
+        f"A Latin spelling using x and c was not found in Cyrillic. Looked for "
+        f"{reading.stems(reading.romanised(LATIN_VARIANT))} in "
+        f"{reading.romanised(CYRILLIC_VARIANT)!r}"
+    )
+
+
+def test_reading_across_scripts_does_not_make_another_name_this_one():
+    """The arm that has to stay red: across scripts, no other name stands for the stored one."""
+    assert not reading.mentions(ANOTHER, LATIN_STORED), (
+        "A reply naming somebody else, in the other script, read as naming the stored party."
+    )
+    assert not reading.mentions(NAMELESS, LATIN_STORED), (
+        "A reply naming nobody read as naming a party stored in Latin letters."
+    )
+    assert not reading.mentions("Обсудили интеграцию и сроки по ней.", LATIN_STORED), (
+        "One word of a three-word spelling carried it across scripts; every word has to be there."
+    )
+
+
+def test_a_name_is_not_read_across_scripts_in_prose_of_its_own_script():
+    """Reducing spellings is looser than a stem, so it is kept away from the name's own script.
+
+    A short name reduced to Latin letters is a run ordinary Russian words reduce to as well, and
+    one too short to read as stored grows a letter on the way. Neither may make a reply that names
+    nobody read as one that named the party.
+    """
+    assert not reading.mentions("Мы обсудили сроки, ответа пока нет.", "Илья"), (
+        "A short Cyrillic name was found inside ordinary Cyrillic words once both were reduced."
+    )
+    assert not reading.mentions("Состояние дел без изменений.", "Ян"), (
+        "A spelling too short to read as stored was read after being written in Latin letters."
+    )
+
+
 #: One day, written the ways a reply can write it. The last two are what the material itself
 #: carries, so a brief that repeats the date as it was given is covered too.
 DUE = date(2026, 3, 12)

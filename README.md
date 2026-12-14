@@ -77,8 +77,8 @@ cp .env.example .env     # every required value is documented in it, in place
 ```
 
 That builds the three fat jars, builds the images, brings the five containers up, waits for
-the index pass to catch up with the corpus, and runs the end-to-end suite against the running
-stack. `--eval` additionally runs the evaluation set, which is the larger part of a deploy's
+the index pass and then recognition to catch up with the corpus, and runs the end-to-end suite
+against the running stack. `--eval` additionally runs the evaluation set, which is the larger part of a deploy's
 model spend and so is asked for rather than assumed.
 
 The first pass backfills the whole history and is slow; indexing follows it. Until both have

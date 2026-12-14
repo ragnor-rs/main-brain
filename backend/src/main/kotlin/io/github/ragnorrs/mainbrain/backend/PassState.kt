@@ -36,7 +36,8 @@ internal data class StageEnded(val label: String, val owed: Int, val stoppedByTh
  * recognition, not by the first. This line answers it the way the derivation marks answer it for
  * inference — whatever the sweep did, here is what is still owed.
  *
- * It is a contract with `eval/` in the way [LoggedAnswerTrace]'s line is, and built the same way for
+ * It is a contract with `eval/`, and with the deploy's own wait through `e2e/passes.py`, in the way
+ * [LoggedAnswerTrace]'s line is a contract with its reader, and built the same way for
  * the same reasons: JSON assembled with [buildJsonObject] rather than a `@Serializable` class, which
  * would be a wire type outside the wire format, under a marker named once. [PassStateTest] pins the
  * string. Written only for a pass with a stage that spends — see the sweep — and at `info`, for the
@@ -44,7 +45,7 @@ internal data class StageEnded(val label: String, val owed: Int, val stoppedByTh
  */
 internal object PassState {
 
-    /** What `eval/` finds the line by. Changing it breaks the corpus wait, so it is named once. */
+    /** What both readers find the line by. Changing it breaks their waits, so it is named once. */
     const val MARKER = "pass-state"
 
     /** [ended], the stages of one sweep of [deriver]'s pass in the order they ran, as one line. */

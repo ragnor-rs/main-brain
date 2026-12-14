@@ -67,7 +67,9 @@ Five things are easy to get wrong and worth stating here:
   only the tests that need material — selected by the marker each carries, not by name — because
   asked a question then the stack answers that it has nothing to answer from, which is
   indistinguishable from the answer path being broken; the checks that say the stack came up at
-  all still run, and still fail. A store the deploy cannot
+  all still run, and still fail. Recognition is waited for after the index and for one kind of
+  case: a request naming nobody is answered from what recognition derived, so a deploy whose
+  recognition has not caught up drops the tests marked for that and no others. A store the deploy cannot
   read stops it rather than waiting, since that is not a cold corpus. Production is refused the
   suite, because it writes to a real Telegram account. The evaluation set is the gate
   that matters: it lives in `eval/`, reads the answer path through `POST /answer` on a backend

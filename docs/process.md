@@ -228,7 +228,8 @@ remote path is version 1.0, so this build runs on dev throughout, the demonstrat
 included.
 
 A dev deploy builds the fat jars, builds the images, brings the stack up and — when it is
-a full deploy — waits for the index pass to catch up and runs the end-to-end suite, with the
+a full deploy — waits for the index pass and then recognition to catch up and runs the
+end-to-end suite, with the
 evaluation set behind `--eval`. A remote
 deploy will instead build the jars
 locally, sync the tree and jars to the host, and `docker compose build && up` there, so
@@ -453,7 +454,7 @@ this commit, so the mirrored jobs were not re-run" is an answer; silence about t
 The two local tiers are not alike, and the difference is money. The **end-to-end suite** is
 mechanical: a **full dev** deploy waits for the index pass to catch up and then runs it, with no
 judgement about whether this change needed it — and when the index has not caught up it runs
-everything but the tests that need material to answer from. The **evaluation set** is **asked for** — `--eval` on a deploy —
+everything but the tests that need material to answer from, or when recognition has not, everything but the ones that need what it derives. The **evaluation set** is **asked for** — `--eval` on a deploy —
 because it is by far the larger spend — `eval/README.md` states what a run costs — against a
 budget that is finite and has been exhausted once already. A deploy happens many times a day
 and most changes could not have moved an answer, so paying on every one of them buys nothing
@@ -505,10 +506,23 @@ says a record was looked at and keeps whatever version wrote it. When the pass h
 in time, the deploy deselects the tests that need material and runs the others, so the checks
 that say the stack came up at all still fail when it did not. Those tests are selected by the
 marker each carries rather than by a list of their names, so one added later is covered by the
-rule instead of going red for a reason that is about the deploy's timing. The wait is narrower
-than the evaluation harness's, which also waits on recognition because its cases assert on bodies
-of work: inference is off by default here and bounded by the budget when it is on, so recognition
-may never drain, and these are answered out of spans.
+rule instead of going red for a reason that is about the deploy's timing. The pass counts as
+caught up when it owes nothing twice running over the same number of records: ingestion runs
+throughout, and a store being filled from empty is drained for a moment between two of its
+batches, which is a pass keeping up and not a corpus that has arrived.
+
+Recognition is waited for after it, and for one kind of case. A request that names nobody is
+answered from what recognition derived and from no ranked read of messages, so on a store
+recognition has not reached it is told there is nothing to answer from. The deploy reads the line
+each sweep of recognition ends on, from the moment the corpus was seen standing still, and waits
+until the second sweep since then owes nothing in any stage — the second, because a sweep says
+when it ended and not when it began. It then counts the corpus again, and a count that moved
+means the sweeps read a corpus that was still arriving. Three things end the wait without that:
+twice recognition's cadence not fitting inside the bound, which is the case under the cadence's
+default and is decided by `RECOGNITION_SECONDS_BETWEEN_SWEEPS`; a stage its daily allowance has
+stopped; and the bound itself. In each the deploy deselects the tests marked `derived` and runs
+the rest, which are answered out of spans, and says which it was in a `==>` line as the index's
+wait does.
 
 A store the deploy cannot read is not a cold corpus and does not wait: it stops the deploy and
 reports what the store said, because the two have the same shape from outside and only one of

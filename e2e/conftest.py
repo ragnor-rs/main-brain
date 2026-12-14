@@ -43,6 +43,12 @@ def pytest_configure(config):
     # marker means a case added later is covered by the rule; a list of node identifiers would
     # leave it to go red for a reason that is about the deploy's timing.
     config.addinivalue_line("markers", "corpus: needs an indexed corpus to answer from")
+    # **A second marker, because an indexed corpus is not a derived one.** A request naming nobody
+    # is answered from what recognition derived and from no ranked read of messages, so a deploy
+    # whose index is whole and whose recognition is not drops the cases carrying this and keeps
+    # the rest of `corpus`. Carried beside `corpus` and never instead of it: such a case needs
+    # the index too, for the turns around each finding.
+    config.addinivalue_line("markers", "derived: needs what recognition derived from the corpus")
 
 
 @pytest.fixture(scope="session", autouse=True)

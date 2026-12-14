@@ -37,7 +37,9 @@ before any model call. A derived layer with nothing in it therefore produces the
 an index with nothing in it, and the generic assertion below reports both as an empty index.
 Two things to check before reading a red here as ingestion: that the derived passes have run,
 and that the index pass has — with no commitments there is nothing to widen, and with no index
-the widening returns nothing, so either one empties this answer on its own.
+the widening returns nothing, so either one empties this answer on its own. A deploy checks both
+before it asks: the case carries `derived` beside `corpus`, and is dropped, with a sentence saying
+so, where either pass has not caught up.
 """
 
 import pytest
@@ -261,6 +263,7 @@ def test_a_sources_block_is_not_mistaken_for_one_of_the_bot_s_own_lines():
 
 
 @pytest.mark.corpus
+@pytest.mark.derived
 @pytest.mark.telegram
 @pytest.mark.stack
 def test_a_question_comes_back_answered_from_the_corpus(telegram_account):
