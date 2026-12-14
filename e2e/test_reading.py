@@ -198,7 +198,7 @@ def test_a_name_written_in_the_other_script_is_still_the_one_the_store_holds():
 
 
 def test_reading_across_scripts_does_not_make_another_name_this_one():
-    """The arm that has to stay red: crossing scripts lets no other name stand for the stored one."""
+    """The arm that has to stay red: across scripts, no other name stands for the stored one."""
     assert not reading.mentions(CYRILLIC_ANOTHER, LATIN_STORED), (
         "A reply naming somebody else, in the other script, read as naming the stored party."
     )
