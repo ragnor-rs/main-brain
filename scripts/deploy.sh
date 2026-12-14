@@ -73,8 +73,9 @@ INDEX_DRAIN_SECONDS=1800
 # **Bounded by a provider's turnaround, which nothing here can hurry.** Inference hands its work
 # to the batch endpoint and reads it back a sweep later, so a store filled from empty owes
 # recognition for minutes after its index is whole. A redeploy onto a store recognition has
-# already read ends on the first sweep written after the index was seen caught up, which is
-# within one cadence.
+# already read ends on the second sweep written after the corpus was seen standing still, which
+# is within two of recognition's cadences — and where two cadences do not fit inside this, the
+# wait is not begun at all.
 RECOGNITION_DRAIN_SECONDS=900
 
 # How long to let the evaluation stack come up healthy before the evaluation set is refused. Set
@@ -461,8 +462,9 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     # throughout and a store being filled from empty is drained between two of its batches again
     # and again, each time for a moment — so one reading of nothing owed says the pass is keeping
     # up, and the suite then asks its questions of a corpus a third of which has not arrived. The
-    # count standing still across a poll is what says the corpus has stopped growing under it. A
-    # redeploy onto an indexed store pays one poll for this.
+    # count standing still across a poll is what says the corpus has stopped growing under it —
+    # across one poll, so a pause in ingestion longer than that passes it, and the recognition
+    # wait below counts again. A redeploy onto an indexed store pays one poll for this.
     if (( probe == 0 )); then
       if [[ $RECORDS == "$settled" ]]; then
         caught_up=1
@@ -509,41 +511,74 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
   # batch turnaround behind.
   #
   # **Asked of the pass itself, through the line each sweep ends on.** `e2e/passes.py` reads the
-  # backend's log from the moment the index was seen caught up and says whether the last sweep of
-  # recognition owed anything; a second definition of owed kept in SQL here is how a working pass
-  # comes to look stalled. A sweep ends within a cadence even while a batch is out, so no sweep
-  # at all inside the bound is the pass failing, and it is reported as that below.
+  # backend's log from the moment the corpus was seen standing still and says whether the last
+  # sweep of recognition owed anything; a second definition of owed kept in SQL here is how a
+  # working pass comes to look stalled. It wants two sweeps to have ended since that moment,
+  # because a sweep says when it ended and not when it began: the first may have started before
+  # the last records arrived.
   #
-  # **Not waited for where it cannot come.** Inference is bounded by a daily allowance, and a
-  # stage that allowance has stopped owes work no sweep will do today — so the wait ends at once
-  # rather than spending its bound to learn that.
+  # **Not waited for where it cannot come.** Two sweeps take two of recognition's cadences, and
+  # the cadence is a setting whose default is far longer than a deploy can wait — so where twice
+  # the configured cadence does not fit inside the bound the wait is not begun, and the sentence
+  # below says which setting decides it. Nor is it waited out where a stage's daily allowance has
+  # stopped it, which owes work no sweep will do today.
+  #
+  # **And the corpus is counted again once recognition answers.** The index wait above establishes
+  # that the corpus stood still across one poll, which a pause in ingestion longer than a poll
+  # also satisfies. Recognition takes minutes to answer, so a count unchanged at the end of it is
+  # the stronger statement, and a count that moved means the sweeps read a corpus that was still
+  # arriving.
   derived=0
   derived_why=""
   if (( caught_up == 1 )); then
-    say "Waiting for recognition to catch up with the corpus"
-    last=""
-    deadline=$(( SECONDS + RECOGNITION_DRAIN_SECONDS ))
-    while :; do
-      standing=0
-      derived_why=$(docker compose logs --no-log-prefix --since "$since" backend 2>/dev/null \
-        | "$PYTHON" e2e/passes.py) || standing=$?
-      if (( standing == 0 )); then
-        derived=1
-        say "Recognition has caught up."
-        break
-      fi
-      # Stopped by the allowance, which no later sweep changes. Any status but the three the
-      # reader gives is the reader itself failing, and is not waited on either.
-      if (( standing != 1 && standing != 3 )); then
-        break
-      fi
-      (( SECONDS < deadline )) || break
-      if [[ $derived_why != "$last" ]]; then
-        say "Recognition: ${derived_why}."
-      fi
-      last=$derived_why
-      sleep 10
-    done
+    cadence=$(sed -n "s/^RECOGNITION_SECONDS_BETWEEN_SWEEPS=//p" .env | tail -1 | tr -d '[:space:]')
+    # The backend's own default where the setting is absent or empty, which `.env.example` states.
+    [[ $cadence =~ ^[0-9]+$ ]] || cadence=3600
+    if (( 2 * cadence >= RECOGNITION_DRAIN_SECONDS )); then
+      derived_why="recognition sweeps every ${cadence}s, and the two sweeps this needs do not fit
+    in the ${RECOGNITION_DRAIN_SECONDS}s a deploy waits — RECOGNITION_SECONDS_BETWEEN_SWEEPS in
+    .env is what sets it"
+    else
+      say "Waiting for recognition to catch up with the corpus"
+      last=""
+      deadline=$(( SECONDS + RECOGNITION_DRAIN_SECONDS ))
+      while :; do
+        # Read into a variable first, so that a log that could not be read is told from a reader
+        # that answered: joined in one pipeline the two share an exit status.
+        if ! backend_log=$(docker compose logs --no-log-prefix --since "$since" backend 2>&1); then
+          derived_why="the backend's log could not be read: ${backend_log:-nothing came back}"
+          break
+        fi
+        standing=0
+        derived_why=$(printf '%s\n' "$backend_log" | "$PYTHON" e2e/passes.py) || standing=$?
+        if (( standing == 0 )); then
+          probe=0
+          corpus_owed || probe=$?
+          if (( probe == 0 )) && [[ $RECORDS == "$settled" ]]; then
+            derived=1
+            say "Recognition has caught up."
+          else
+            derived_why="the corpus was still arriving while recognition was waited for: it held
+    ${settled} record(s) when the wait began and ${RECORDS:-an unread number} at its end"
+          fi
+          break
+        fi
+        # Ten and eleven are the two verdicts worth waiting on — work owed, and too few sweeps
+        # yet. Twelve is a stage the allowance stopped, which no later sweep changes; anything
+        # else is the reader itself failing, and neither is waited on.
+        if (( standing != 10 && standing != 11 )); then
+          (( standing == 12 )) \
+            || derived_why="the reading of recognition's sweeps failed with status ${standing}"
+          break
+        fi
+        (( SECONDS < deadline )) || break
+        if [[ $derived_why != "$last" ]]; then
+          say "Recognition: ${derived_why}."
+        fi
+        last=$derived_why
+        sleep 10
+      done
+    fi
   fi
 
   if (( caught_up == 1 && derived == 1 )); then
@@ -563,6 +598,10 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     have changed that — the ingest log says why"
     else
       why="the index still owes ${OWED} of ${RECORDS} record(s) after ${INDEX_DRAIN_SECONDS}s"
+      # Nothing owed and still not caught up is the other way out of the wait: the pass kept up
+      # and the count never stood still, which is ingestion's doing and not the index's.
+      (( OWED > 0 )) || why="the corpus was still arriving after ${INDEX_DRAIN_SECONDS}s: the
+    index owed nothing, and the ${RECORDS} record(s) it had read were not yet all of them"
     fi
     say "Every test that needs material is DESELECTED and this run is not evidence that the stack
     answers: ${why}. Those tests could only have failed for want of material, which reads

@@ -90,8 +90,9 @@ one query; `store.py` is the shape of it.
 A full dev deploy (`./scripts/deploy.sh --env dev`, which the deploy role runs) runs this after
 bringing the stack up and waiting for the index pass to catch up. When it has not caught up, the deploy runs everything here except the tests marked `corpus` —
 the ones that need material to answer from, each of which could then only have failed for want of
-it. It then waits for recognition, and when that has not caught up it leaves out the tests marked
-`derived` — the ones answered from what recognition derived rather than from the index. By hand:
+it. It then waits for recognition, and when that has not caught up — or sweeps too seldom for the
+wait to see it, which `RECOGNITION_SECONDS_BETWEEN_SWEEPS` decides — it leaves out the tests marked
+`derived`, the ones answered from what recognition derived rather than from the index. By hand:
 
 ```bash
 MB_E2E_TARGET=dev python3 -m pytest e2e/ -v
@@ -170,11 +171,12 @@ model is told when one bites are held in-process by `ReadLoopTest`, the reads th
 `CorpusReadsTest`, and whether an aggregate and a follow-up are answered at all by the evaluation
 set's own cases.
 
-**No case for the derived passes' state line.** The backend's `pass-state` line says where each
-stage of a sweep ended, and its one reader is the evaluation set's corpus wait, which holds the
-cases until every recognition stage has caught up. Nothing a reader of the bot is shown moves with
-it, so this suite has nothing to observe; the evaluation set exercises it on every rebuild, and
-`PassStateTest` pins its form.
+**No case here observes the derived passes' state line, though this tree reads it.** The backend's
+`pass-state` line says where each stage of a sweep ended. It has two readers: the evaluation set's
+corpus wait, which holds its cases until every recognition stage has caught up, and `passes.py`
+here, through which a deploy decides whether to ask the cases marked `derived`. Nothing a reader
+of the bot is shown moves with the line, so no case observes it from outside; `PassStateTest` pins
+the form the backend writes, and `test_passes.py` holds this tree's reading of it.
 
 **No case for a streamed answer yet.** `POST /answer/stream` has no reader on the bot, which asks
 for whole answers, so nothing a reader of the bot is shown moves with it and this suite has nothing

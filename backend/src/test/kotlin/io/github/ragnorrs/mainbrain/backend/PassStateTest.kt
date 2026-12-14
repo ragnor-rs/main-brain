@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * The pass-state line, as `eval/`'s corpus wait parses it.
+ * The pass-state line, as `eval/`'s corpus wait and the deploy's `e2e/passes.py` parse it.
  *
  * A format test and not a logging test, for the reason [LoggedAnswerTraceTest] gives: the wait finds
  * the marker and reads three keys per stage, and a change to any of them breaks a gate that runs

@@ -165,17 +165,17 @@ def test_a_vowel_final_word_keeps_its_declension_allowance():
     assert reading.mentions("с Петра", "Пётр"), "ё and е are one letter to a reader"
 
 
-#: A party the store holds in Latin letters, and a Russian sentence that writes it in Cyrillic so
-#: as to decline it. Invented, like every name in this file.
-LATIN_STORED = "Ivan Petrovski"
-CYRILLIC_DECLINED = "Договорённость с Иваном Петровским остаётся без подтверждения."
+#: The same party as the store would hold it typed in Latin letters. A role label like the rest,
+#: written out by sound, which is the form a profile name in the other script takes.
+LATIN_STORED = "Podryadchik po integratsii"
 
 #: The same pair the other way round: stored in Cyrillic, written in Latin by an English reply.
-CYRILLIC_STORED = "Иван Петровский"
-LATIN_WRITTEN = "The arrangement with Ivan Petrovsky is still unconfirmed."
+LATIN_WRITTEN = "The arrangement with Podryadchik po integratsii is still unconfirmed."
 
-#: Somebody else in the other script, for the arm that has to go red.
-CYRILLIC_ANOTHER = "Договорённость с Игорем Соколовым остаётся без подтверждения."
+#: A label whose Latin spelling uses the letters one sound is written two ways with, and a Russian
+#: sentence that declines it.
+LATIN_VARIANT = "Expert Logistic"
+CYRILLIC_VARIANT = "Договорённость с экспертом логистики остаётся без подтверждения."
 
 
 def test_a_name_written_in_the_other_script_is_still_the_one_the_store_holds():
@@ -185,28 +185,46 @@ def test_a_name_written_in_the_other_script_is_still_the_one_the_store_holds():
     Latin one in Cyrillic. Read as stored only, such a reply names nobody, and the naming assertion
     goes red on a reply that names its subject in every sentence.
     """
-    assert reading.mentions(CYRILLIC_DECLINED, LATIN_STORED), (
+    assert reading.mentions(DECLINED, LATIN_STORED), (
         f"A Latin spelling was not found in a sentence that writes it in Cyrillic. Looked for "
-        f"{reading.stems(reading.romanised(LATIN_STORED))} in "
-        f"{reading.romanised(CYRILLIC_DECLINED)!r}"
+        f"{reading.stems(reading.romanised(LATIN_STORED))} in {reading.romanised(DECLINED)!r}"
     )
-    assert reading.mentions(LATIN_WRITTEN, CYRILLIC_STORED), (
+    assert reading.mentions(LATIN_WRITTEN, STORED), (
         f"A Cyrillic spelling was not found in a sentence that writes it in Latin letters. Looked "
-        f"for {reading.stems(reading.romanised(CYRILLIC_STORED))} in "
-        f"{reading.romanised(LATIN_WRITTEN)!r}"
+        f"for {reading.stems(reading.romanised(STORED))} in {reading.romanised(LATIN_WRITTEN)!r}"
+    )
+    assert reading.mentions(CYRILLIC_VARIANT, LATIN_VARIANT), (
+        f"A Latin spelling using x and c was not found in Cyrillic. Looked for "
+        f"{reading.stems(reading.romanised(LATIN_VARIANT))} in "
+        f"{reading.romanised(CYRILLIC_VARIANT)!r}"
     )
 
 
 def test_reading_across_scripts_does_not_make_another_name_this_one():
     """The arm that has to stay red: across scripts, no other name stands for the stored one."""
-    assert not reading.mentions(CYRILLIC_ANOTHER, LATIN_STORED), (
+    assert not reading.mentions(ANOTHER, LATIN_STORED), (
         "A reply naming somebody else, in the other script, read as naming the stored party."
     )
     assert not reading.mentions(NAMELESS, LATIN_STORED), (
         "A reply naming nobody read as naming a party stored in Latin letters."
     )
-    assert not reading.mentions("Иван подтвердил сроки.", LATIN_STORED), (
-        "One word of a two-word spelling carried it across scripts; every word has to be there."
+    assert not reading.mentions("Обсудили интеграцию и сроки по ней.", LATIN_STORED), (
+        "One word of a three-word spelling carried it across scripts; every word has to be there."
+    )
+
+
+def test_a_name_is_not_read_across_scripts_in_prose_of_its_own_script():
+    """Reducing spellings is looser than a stem, so it is kept away from the name's own script.
+
+    A short name reduced to Latin letters is a run ordinary Russian words reduce to as well, and
+    one too short to read as stored grows a letter on the way. Neither may make a reply that names
+    nobody read as one that named the party.
+    """
+    assert not reading.mentions("Мы обсудили сроки, ответа пока нет.", "Илья"), (
+        "A short Cyrillic name was found inside ordinary Cyrillic words once both were reduced."
+    )
+    assert not reading.mentions("Состояние дел без изменений.", "Ян"), (
+        "A spelling too short to read as stored was read after being written in Latin letters."
     )
 
 

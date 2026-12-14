@@ -83,14 +83,40 @@ def mentions(answer: str, name: str) -> bool:
     """
     said = folded(answer)
     found = stems(name)
-    if found and all(stem in said for stem in found):
+    if not found:
+        return False
+    if all(stem in said for stem in found):
         return True
     # **The other script, tried only where the spelling as stored was not found.** A profile name
     # is in whichever script its owner typed, and a reply in Russian routinely writes a Latin one
     # in Cyrillic so that it can decline it. Read as stored only, that reply names nobody — which
     # is the red this assertion exists for, raised on a reply that named its subject throughout.
+    #
+    # **Only the words of the reply that are in the other script are read this way.** Reducing two
+    # spellings until they agree is looser than a stem, and applied to prose in the name's own
+    # script it finds a short name inside ordinary words. A name stored in one script and written
+    # in the other can only be in the words of that other script, so those are the only ones
+    # reduced — and a name that mixes scripts, or holds neither, is not read across at all.
+    other = _other_script(name)
+    if other is None:
+        return False
     across = stems(romanised(name))
-    return bool(across) and all(stem in romanised(answer) for stem in across)
+    there = romanised(" ".join(other.findall(said)))
+    return bool(across) and all(stem in there for stem in across)
+
+
+#: A run of letters in each of the two scripts a name here is written in.
+_CYRILLIC_RUN = re.compile(r"[а-яё]+")
+_LATIN_RUN = re.compile(r"[a-z]+")
+
+
+def _other_script(name: str) -> re.Pattern | None:
+    """What finds the words of the script `name` is *not* in, or `None` where it is in both."""
+    spelled = folded(name)
+    cyrillic, latin = bool(_CYRILLIC_RUN.search(spelled)), bool(_LATIN_RUN.search(spelled))
+    if cyrillic == latin:
+        return None
+    return _LATIN_RUN if cyrillic else _CYRILLIC_RUN
 
 
 #: What each Cyrillic letter is written as in Latin ones, one conventional spelling apiece.
@@ -105,26 +131,36 @@ _LATIN = {
 }  # fmt: skip
 
 #: The Latin spellings that stand for one sound, reduced to the form [_LATIN] writes it in.
-_ONE_SOUND = (("kh", "h"), ("w", "v"), ("y", "i"), ("j", "i"))
+#:
+#: In order, because a later one reads what an earlier one left: `ye` and `yo` are the letter
+#: [_LATIN] writes `e`, and have to go before `y` is read as `i`.
+_ONE_SOUND = (
+    (r"kh", "h"), (r"x", "ks"), (r"c(?!h)", "k"), (r"w", "v"),
+    (r"y[eo]", "e"), (r"[yj]", "i"),
+)  # fmt: skip
 
 
 def romanised(text: str) -> str:
-    """`text` in Latin letters, reduced until the two scripts' spellings of a name agree.
+    """`text` in Latin letters, reduced until the two scripts' usual spellings of a name agree.
 
     **Both sides of a comparison go through this, which is what makes it a comparison.** Cyrillic
     is written out letter by letter, and then the Latin is reduced: the spellings a romanisation
     varies between are folded to one, and a doubled letter to a single one, because a surname's
     ending is two letters in one script and one in the other. What comes out is not a
-    transliteration anybody would print — it is a form in which a name written either way is the
-    same run of letters.
+    transliteration anybody would print — it is a form in which a name written either way is
+    usually the same run of letters.
 
-    **Looser than the stored spelling, and used only behind it** — see [mentions]. Folding sounds
-    together is what lets two scripts meet, and it is also what would let two different names
-    meet, so the spelling as stored is always tried first and this is the fallback.
+    **Usually, and the bound is stated rather than hidden.** It covers the spellings a Slavic name
+    is ordinarily given in Latin letters. A name from another language written in Cyrillic by
+    sound, where one Latin letter becomes two Cyrillic ones, is not reconciled — and a reply
+    writing such a name in the other script still reads as naming nobody.
+
+    **Looser than the stored spelling, and used only behind it** — see [mentions], which hands
+    this the other script's words and nothing else.
     """
     said = "".join(_LATIN.get(letter, letter) for letter in folded(text))
     for written, sound in _ONE_SOUND:
-        said = said.replace(written, sound)
+        said = re.sub(written, sound, said)
     return re.sub(r"([a-z])\1+", r"\1", said)
 
 

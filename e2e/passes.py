@@ -9,9 +9,15 @@ provider's batch turnaround later.
 
 **Read from the `pass-state` line, which is the pass's own statement.** A sweep of recognition
 ends by saying what each of its stages still owes, and a second definition of owed kept here is
-how a working pass comes to look stalled. The caller hands over the backend's log from the moment
-the index was seen caught up, so a sweep that ended before the corpus stopped growing is not read
-as one that saw all of it.
+how a working pass comes to look stalled. `PassState` in the backend is what writes the line and
+`PassStateTest` pins its form; the evaluation set's corpus wait reads the same line for its own
+store.
+
+**Two sweeps, not one, because a sweep says when it ended and not when it began.** The caller hands
+over the backend's log from the moment the corpus was seen standing still. Each stage reads what it
+owes as it starts, so the first sweep to end after that moment may have begun before the last
+records arrived and owe nothing for want of having seen them. The one after it began later than
+the first ended, so it saw them all.
 
 Run as a script it reads that log on standard input, prints one line saying where recognition
 stands, and exits with the status [EXITS] gives the verdict.
@@ -20,39 +26,51 @@ stands, and exits with the status [EXITS] gives the verdict.
 import json
 import sys
 
-#: What opens the JSON a sweep ends on, in the backend's log line.
-MARK = "pass-state "
+#: What the backend's line carries ahead of its JSON, which is `PassState.MARKER`.
+MARK = "pass-state"
 
-#: Every stage of the last sweep owes nothing.
+#: How many sweeps have to have ended in the log before the last one is believed.
+SWEEPS = 2
+
+#: The last of at least [SWEEPS] sweeps owes nothing in any stage.
 DRAINED = "drained"
 #: A stage still owes work and nothing stops it, so a later sweep may find it done.
 OWED = "owed"
 #: A stage owes work the day's allowance will not let it do, in two sweeps running.
 STOPPED = "stopped"
-#: No sweep of recognition has ended in the log handed over.
+#: Too few sweeps of recognition have ended in the log handed over to say.
 UNSEEN = "unseen"
 
 #: The exit status each verdict leaves, so a shell can branch without parsing the line.
-EXITS = {DRAINED: 0, OWED: 1, UNSEEN: 3, STOPPED: 4}
+#:
+#: **None of them is one or two**, which are what an interpreter that failed to start or a reader
+#: that raised leaves behind. A caller waiting on [OWED] must not wait on a crash.
+EXITS = {DRAINED: 0, OWED: 10, UNSEEN: 11, STOPPED: 12}
 
 
 def sweeps(lines) -> list[list[dict]]:
     """The stages each sweep of recognition ended on, oldest first.
 
-    A line that carries the mark and does not parse is passed over rather than raised on: the log
-    is the backend's, and one truncated line must not turn a wait into a failure.
+    **A line that merely contains the mark is not one**, for the reason the evaluation set's own
+    reader gives: the backend logs an unreadable model reply verbatim, and a reply carrying the
+    mark's text must not be parsed. Nor is a payload that does not parse raised on — the log is
+    the backend's, and one truncated line must not turn a wait into a failure. A stage that is not
+    an object is dropped for the same reason.
     """
     found = []
     for line in lines:
         _, mark, state = line.partition(MARK)
-        if not mark:
+        state = state.lstrip()
+        if not mark or not state.startswith("{"):
             continue
         try:
             sweep = json.loads(state)
         except ValueError:
             continue
         if isinstance(sweep, dict) and sweep.get("pass") == "recognition":
-            found.append(sweep.get("stages") or [])
+            stages = sweep.get("stages")
+            found.append([stage for stage in stages if isinstance(stage, dict)]
+                         if isinstance(stages, list) else [])
     return found
 
 
@@ -65,10 +83,15 @@ def standing(lines) -> tuple[str, str]:
     """
     seen = sweeps(lines)
     if not seen:
-        return UNSEEN, "no sweep of recognition has ended since the index caught up"
+        return UNSEEN, "no sweep of recognition has ended since the corpus stood still"
     last = seen[-1]
     owing = [stage for stage in last if stage.get("owed")]
     if not owing:
+        if len(seen) < SWEEPS:
+            return UNSEEN, (
+                "one sweep of recognition has ended since the corpus stood still, and it may "
+                "have begun before that"
+            )
         return DRAINED, "every stage has caught up"
     detail = ", ".join(f"{stage.get('stage')} owes {stage.get('owed')}" for stage in owing)
     before = {

@@ -33,6 +33,14 @@ def test_a_sweep_owing_nothing_is_read_as_caught_up():
     assert passes.standing([BEHIND, CAUGHT_UP])[0] == passes.DRAINED
 
 
+def test_one_sweep_owing_nothing_is_not_yet_believed():
+    """The first sweep to end may have begun before the last records arrived."""
+    verdict, why = passes.standing([CAUGHT_UP])
+    assert verdict == passes.UNSEEN
+    assert "one sweep" in why
+    assert passes.standing([CAUGHT_UP, CAUGHT_UP])[0] == passes.DRAINED
+
+
 def test_the_last_sweep_decides_and_not_an_earlier_one():
     """A pass that caught up and then fell behind is behind, which is a corpus still filling."""
     verdict, why = passes.standing([CAUGHT_UP, BEHIND])
@@ -53,8 +61,22 @@ def test_another_pass_s_state_is_not_read_as_recognition_s():
 
 
 def test_a_line_that_does_not_parse_is_passed_over():
-    assert passes.standing(["x - pass-state {not json", CAUGHT_UP])[0] == passes.DRAINED
+    assert passes.standing(["x - pass-state {not json", BEHIND, CAUGHT_UP])[0] == passes.DRAINED
     assert passes.standing(["x - pass-state {not json"])[0] == passes.UNSEEN
+
+
+def test_a_line_that_only_mentions_the_mark_is_not_a_sweep():
+    """The backend logs an unreadable model reply verbatim, and one can carry the mark's text."""
+    quoted = "x - the reply read: pass-state is what the sweep ends on"
+    assert passes.standing([quoted])[0] == passes.UNSEEN
+
+
+def test_a_stage_that_is_not_an_object_does_not_raise():
+    odd = "x - pass-state " + json.dumps({"pass": "recognition", "stages": ["inference", 4]})
+    assert passes.standing([odd, odd])[0] == passes.DRAINED
+    assert passes.standing(["x - pass-state " + json.dumps({"pass": "recognition"})])[0] == (
+        passes.UNSEEN
+    )
 
 
 def test_a_stage_the_allowance_stopped_twice_running_is_not_waited_for():
@@ -70,3 +92,8 @@ def test_every_verdict_has_an_exit_status_of_its_own():
     assert set(passes.EXITS) == {passes.DRAINED, passes.OWED, passes.UNSEEN, passes.STOPPED}
     assert len(set(passes.EXITS.values())) == len(passes.EXITS)
     assert passes.EXITS[passes.DRAINED] == 0
+
+
+def test_no_verdict_shares_a_status_with_a_reader_that_failed():
+    """One and two are what a crash and an interpreter that did not start leave behind."""
+    assert not {1, 2}.intersection(passes.EXITS.values())
