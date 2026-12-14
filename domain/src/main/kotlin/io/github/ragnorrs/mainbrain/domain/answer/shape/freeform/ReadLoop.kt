@@ -22,6 +22,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.Reply
 import io.github.ragnorrs.mainbrain.domain.answer.Retrieval
 import io.github.ragnorrs.mainbrain.domain.answer.Sizing
 import io.github.ragnorrs.mainbrain.domain.answer.Stage
+import io.github.ragnorrs.mainbrain.domain.answer.Unfolding
 import io.github.ragnorrs.mainbrain.domain.answer.belonging
 import io.github.ragnorrs.mainbrain.domain.answer.offered
 import io.github.ragnorrs.mainbrain.domain.index.Span
@@ -115,11 +116,14 @@ interface LoopAllowance {
     suspend fun left(): Left
 
     /**
-     * Record that the provider billed [usage] for one question's loop.
+     * Record that the provider billed [usage] for one question's reading.
      *
-     * Everything the stage spent, the turn that answers included: a question's reading and its
-     * answer are one exchange, billed as one, and a figure that left the last turn out would let
-     * the day run over by a call per question.
+     * Every turn after the opening one, the turn that answers included: once a question has read
+     * on, the rest of its exchange is what the reading cost, and a figure that left the last turn
+     * out would let the day run over by a call per question. The opening turn is not in it. That
+     * call is the one the fallback made before it could read at all, so a question that reads
+     * nothing costs the day nothing, and a day of ordinary questions cannot withdraw the reads
+     * from the one that needs them.
      */
     suspend fun charge(usage: TokenUsage)
 
@@ -197,9 +201,17 @@ interface LoopTrace {
  * instruction asks for and nothing here can check, since a sentence about what was not read cites
  * nothing.
  *
+ * **The one thing that does end the answer is the request's own budget running out under a turn
+ * that asked.** A reserve is kept back for the turn that answers, and it is consulted between
+ * turns; a single turn that spends through it leaves too little for a call worth making, so there
+ * is nothing to ask the closing turn with. The request then settles as the runner settles any
+ * request that has spent its budget, which is the bound every shape is under.
+ *
  * **A retry runs the loop again from the ranked read.** The runner resumes at the first stage that
- * spends, which is this one, on the budget the first attempt left; the rounds are counted per
- * attempt and the cost per request, through that budget and through what the day is charged.
+ * spends, which is this one, on the budget the first attempt left. The rounds and the cost
+ * ceiling are counted per attempt, and the runner re-rolls at most once, so what one request may
+ * read is bounded at twice either; the day is charged for both attempts and is read again before
+ * the second.
  */
 // One parameter per port the loop reaches and per decision a shape makes about it; `Reading`
 // already folds the four that are one decision.
@@ -226,9 +238,9 @@ class ReadLoop(
             val outcome = run.drive()
             settled(run.ended, run.offer, outcome)
         } finally {
-            // Whatever happened, including the request going away: every turn before this was
-            // billed, and a day that did not hear of it would allow the same spend again.
-            withContext(NonCancellable) { reading.allowance.charge(run.spent) }
+            // Whatever happened, including the request going away: every turn of reading before
+            // this was billed, and a day that did not hear of it would allow the same spend again.
+            withContext(NonCancellable) { reading.allowance.charge(run.read) }
             reading.trace.ended(run.steps, run.spent, run.stopped)
         }
     }
@@ -243,6 +255,10 @@ class ReadLoop(
 
         var spent: TokenUsage = TokenUsage.NONE
             private set
+
+        /** What the turns after the opening one were billed: the reading, as a day and a ceiling count it. */
+        var read: TokenUsage = TokenUsage.NONE
+            private set
         var steps: Int = 0
             private set
         var stopped: Stopped? = null
@@ -254,6 +270,7 @@ class ReadLoop(
         private val bodies = mutableSetOf<GroupingKey>()
         private var sectioned = false
         private var withdrawn = false
+        private var opened = false
 
         /** The exchange as it stands, carrying everything read so far. */
         val ended: Exchange get() = current.copy(retrieved = retrieved.toList())
@@ -264,13 +281,16 @@ class ReadLoop(
         /** Ask, answer what is asked for, and go on until a turn finishes: that turn's outcome. */
         suspend fun drive(): ModelOutcome {
             val closed = if (reading.reads.isEmpty()) null else stop()
-            var turn = when {
-                reading.reads.isEmpty() -> model.converse(request(null), emptyList())
-                closed != null -> model.converse(request(NO_READS + closed.said + ANSWER_FROM_THIS), emptyList())
-                else -> model.converse(request(threads()), reading.reads.map { it.spec })
+            val opening = when {
+                reading.reads.isEmpty() -> request(null)
+                closed != null -> request(NO_READS + closed.said + ANSWER_FROM_THIS)
+                else -> request(threads())
             }
+            val tools = if (closed == null) reading.reads.map { it.spec } else emptyList()
+            var turn = taken(::charge, { offer }) { written -> model.converse(opening, tools, written) }
             while (true) {
                 charge(turn.usage)
+                opened = true
                 turn = when (turn) {
                     is ToolTurn.Finished -> return turn.outcome
                     is ToolTurn.Calling -> answered(turn) ?: return ModelOutcome.Paused("", TokenUsage.NONE)
@@ -302,24 +322,17 @@ class ReadLoop(
             }
             val closing = before ?: stop()
             withdrawn = closing != null
-            return try {
-                model.resume(turn.thread, results, ceiling, closing?.let { NO_FURTHER + it.said + ANSWER_NOW })
-            } catch (failure: ModelUnavailable) {
-                charge(failure.usage)
-                throw failure
-            } catch (failure: ModelReplyUnreadable) {
-                charge(failure.usage)
-                throw failure
-            }
+            val note = closing?.let { NO_FURTHER + it.said + ANSWER_NOW }
+            return taken(::charge, { offer }) { written -> model.resume(turn.thread, results, ceiling, note, written) }
         }
 
         /** Why the reading may not go on, or `null` while it may. Remembered, for the trace. */
         private fun stop(): Stopped? {
-            val input = spent.inputTokens + spent.cacheWriteTokens
+            val input = read.inputTokens + read.cacheWriteTokens
             val why = when {
-                left.inputTokens <= input || left.outputTokens <= spent.outputTokens -> Stopped.DAY
+                left.inputTokens <= input || left.outputTokens <= read.outputTokens -> Stopped.DAY
                 steps >= reading.bounds.steps -> Stopped.STEPS
-                input >= reading.bounds.inputTokens || spent.outputTokens >= reading.bounds.outputTokens ->
+                input >= reading.bounds.inputTokens || read.outputTokens >= reading.bounds.outputTokens ->
                     Stopped.CEILING
                 current.budget.remaining < ANSWER_RESERVE -> Stopped.BUDGET
                 else -> null
@@ -330,10 +343,14 @@ class ReadLoop(
 
         private fun charge(usage: TokenUsage) {
             spent += usage
+            if (opened) read += usage
             current = current.spending(usage)
         }
 
         private val ceiling: Int get() = minOf(sizing.ceiling, current.budget.remaining)
+
+        /** The reads on offer, by name, for a call that named none of them. */
+        private val names: String get() = reading.reads.joinToString { it.spec.name }
 
         private fun request(appendix: String?): ModelRequest = ModelRequest(
             system = assembled.system,
@@ -350,46 +367,50 @@ class ReadLoop(
          * which a ranked span does not carry. Also where the bodies of work behind that material are
          * learned, so that a read bringing a second one is what asks for sections.
          */
+        @Suppress("TooGenericExceptionCaught")
         private suspend fun threads(): String? {
             val messages = spans.filter { it.kind == RecordKind.MESSAGE }
             if (messages.isEmpty()) return null
-            val keys = grouping.of(spans.map { it.record }.distinct())
-            bodies += keys.values
-            sectioned = keys.values.distinct().size > 1
-            val turns = retrieval.turnsOf(messages.map { it.record }.distinct())
-            val byThread = messages.groupBy { turns[it.record]?.conversation }.filterKeys { it != null }
-            return if (byThread.isEmpty()) {
-                null
-            } else {
-                buildString {
-                    appendLine(THREADS)
-                    byThread.forEach { (thread, spans) ->
-                        val numbers = spans.joinToString(", ") { Offer.written(spans.indexOf(it) + 1) }
-                        appendLine("- ${threadId(requireNotNull(thread))}: $numbers")
-                    }
+            // A courtesy to the first read and not what the answer rests on, so a store that fails
+            // here costs the list and never the question: the model can still search for a thread.
+            val byThread = try {
+                val keys = grouping.of(spans.map { it.record }.distinct())
+                bodies += keys.values
+                sectioned = keys.values.distinct().size > 1
+                val turns = retrieval.turnsOf(messages.map { it.record }.distinct())
+                messages.groupBy { turns[it.record]?.conversation }
+            } catch (failure: Exception) {
+                rethrowIfCancelled(failure)
+                emptyMap()
+            }
+            val lines = byThread.mapNotNull { (thread, said) ->
+                // The number each was offered under, which is its place in the whole offer and not
+                // in this thread's share of it.
+                thread?.let { id ->
+                    "- ${threadId(id)}: " + said.joinToString(", ") { span -> Offer.written(spans.indexOf(span) + 1) }
                 }
             }
+            return if (lines.isEmpty()) null else (listOf(THREADS) + lines).joinToString("\n")
         }
 
         /** One call, made, and what the model is to read of it. A failure is an answer, not an exception. */
         @Suppress("TooGenericExceptionCaught")
         private suspend fun made(call: ToolCall): ToolResult {
-            val read = reading.reads.firstOrNull { it.spec.name == call.name }
-            val found = try {
-                read?.read(call.arguments)
+            val asked = reading.reads.firstOrNull { it.spec.name == call.name }
+            // The rendering is inside the guard with the read, because it reads the store too: a
+            // read that came back and could not be shown is one the model was not handed.
+            val (result, came) = try {
+                when (val found = asked?.read(call.arguments)) {
+                    null -> ToolResult(call.id, NO_SUCH_READ + names + ".", failed = true) to LoopTrace.Came.REFUSED
+                    is Found.Refused -> ToolResult(call.id, found.why, failed = true) to LoopTrace.Came.REFUSED
+                    is Found.Held -> ToolResult(call.id, shown(found)) to LoopTrace.Came.HELD
+                }
             } catch (failure: Exception) {
                 rethrowIfCancelled(failure)
-                reading.trace.read(steps, call.name, LoopTrace.Came.FAILED)
-                return ToolResult(call.id, FAILED, failed = true)
+                ToolResult(call.id, FAILED, failed = true) to LoopTrace.Came.FAILED
             }
-            return when (found) {
-                null -> ToolResult(call.id, NO_SUCH_READ + reading.reads.joinToString { it.spec.name } + ".", true)
-                    .also { reading.trace.read(steps, call.name, LoopTrace.Came.REFUSED) }
-                is Found.Refused -> ToolResult(call.id, found.why, failed = true)
-                    .also { reading.trace.read(steps, call.name, LoopTrace.Came.REFUSED) }
-                is Found.Held -> ToolResult(call.id, shown(found))
-                    .also { reading.trace.read(steps, call.name, LoopTrace.Came.HELD) }
-            }
+            reading.trace.read(steps, call.name, came)
+            return result
         }
 
         /**
@@ -406,13 +427,22 @@ class ReadLoop(
             }
             return buildString {
                 appendLine(found.lead)
-                found.pieces.forEach { piece ->
-                    append(offered(numbered(piece.span), piece.span, keys[piece.span.id.record], zone))
-                    piece.thread?.let { appendLine("$THREAD ${threadId(it)}") }
+                // Cut by size and not by count, because what a piece weighs is its text: a page of
+                // one-line findings and a page of long turns are the same number of pieces. Only
+                // what is shown is numbered, so nothing can be cited that the model was not handed.
+                val fitting = found.pieces.takeWhile { piece ->
+                    (length < RESULT_CHARS).also { fits ->
+                        if (fits) {
+                            append(offered(numbered(piece.span), piece.span, keys[piece.span.id.record], zone))
+                            piece.thread?.let { appendLine("$THREAD ${threadId(it)}") }
+                        }
+                    }
                 }
-                found.trail?.let {
-                    appendLine()
-                    appendLine(it)
+                appendLine()
+                if (fitting.size < found.pieces.size) {
+                    appendLine("$CUT ${fitting.size} of ${found.pieces.size}$CUT_ASK")
+                } else {
+                    found.trail?.let { appendLine(it) }
                 }
                 sectioning(keys.values)?.let {
                     appendLine()
@@ -451,6 +481,54 @@ class ReadLoop(
             val earlier = before.singleOrNull()?.let { "\n\n$EARLIER ${belonging(it)}." }.orEmpty()
             return Reply.sectioning() + earlier
         }
+    }
+
+    /**
+     * One turn asked of the model: shown to whoever is watching as it is written, and with what a
+     * failed one had cost handed to [charge] before it leaves.
+     *
+     * **A watcher is shown every turn, because which turn is the last is not known until it ends.**
+     * What a turn writes is read against [offer] as the finished reply will be, exactly as the
+     * single call's drafts are, so a turn that turns out to be the answer was shown as it was
+     * written. One that turns out to be asking for a read has shown, at most, a line on its way to
+     * the call; whatever was drafted from it is withdrawn, the way a rejected attempt's is. Nobody
+     * watching means the turn is asked as it would be unwatched.
+     *
+     * **A turn that fails was billed for what the provider read before it gave up**, and the
+     * failure is the only thing carrying that figure, so it is taken here on every turn.
+     */
+    private suspend fun taken(
+        charge: (TokenUsage) -> Unit,
+        offer: () -> Offer,
+        ask: suspend ((String) -> Unit) -> ToolTurn,
+    ): ToolTurn {
+        val watching = currentCoroutineContext()[Unfolding]
+        val sofar = StringBuilder()
+        var drafted = false
+        val turn = try {
+            ask { written ->
+                if (watching != null) {
+                    sofar.append(written)
+                    // A courtesy, as it is for the single call: a draft that fails to read or to
+                    // show is skipped, never let through to end the turn it was a preview of.
+                    runCatching {
+                        val variants = Reply.read(sofar.toString(), offer())
+                        if (variants.isNotEmpty()) {
+                            watching.drafted(Answer.Composed(variants))
+                            drafted = true
+                        }
+                    }
+                }
+            }
+        } catch (failure: ModelUnavailable) {
+            charge(failure.usage)
+            throw failure
+        } catch (failure: ModelReplyUnreadable) {
+            charge(failure.usage)
+            throw failure
+        }
+        if (drafted && turn is ToolTurn.Calling) watching?.withdrawn?.invoke()
+        return turn
     }
 
     /**
@@ -498,6 +576,19 @@ class ReadLoop(
             "What it would have returned is unknown. Ask once more if the answer depends on it; " +
             "otherwise say that this could not be read rather than guessing at what it holds."
         const val NO_SUCH_READ = "There is no such read. The reads on offer are "
+        const val CUT = "This result was too long to hand over whole and was cut: you have the first"
+        const val CUT_ASK = " pieces of it, so it is a part. Ask for a smaller page, or for the rest by its offset."
+
+        /**
+         * How much of one read's result the model is handed, in characters.
+         *
+         * A read is bounded in rows and a row is not bounded in size, so a page of long turns, or
+         * several of them asked for in one round, could outgrow the exchange before any bound of
+         * the loop is consulted — the bounds are read between rounds. Sized to a few tens of
+         * thousands of tokens: several results that large still fit one round, and the ceiling
+         * stops the question that asks for many.
+         */
+        const val RESULT_CHARS = 120_000
     }
 }
 

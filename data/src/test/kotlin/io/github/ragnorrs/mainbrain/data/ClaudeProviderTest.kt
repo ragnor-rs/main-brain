@@ -1045,7 +1045,9 @@ class ClaudeProviderTest {
         val blocks = sent.messages().last().content().asBlockParams()
         assertTrue(blocks.first().isToolResult(), "the note came before the results it follows")
         assertEquals("No further reads are available.", blocks.last().text().get().text())
-        assertTrue(blocks.last().text().get().cacheControl().isPresent)
+        // No breakpoint anywhere on the closing turn: forbidding a call invalidates what was cached
+        // of the messages, and no later turn exists to read an entry written here.
+        assertTrue(blocks.last().text().get().cacheControl().isEmpty)
         assertTrue(blocks.first().toolResult().get().cacheControl().isEmpty)
     }
 

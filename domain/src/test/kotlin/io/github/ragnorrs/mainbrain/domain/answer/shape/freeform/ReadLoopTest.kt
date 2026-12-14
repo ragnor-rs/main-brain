@@ -4,6 +4,7 @@ import io.github.ragnorrs.mainbrain.domain.FakeModelProvider
 import io.github.ragnorrs.mainbrain.domain.FakeModelProvider.Reply
 import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
+import io.github.ragnorrs.mainbrain.domain.ToolCall
 import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.answer.Answer
 import io.github.ragnorrs.mainbrain.domain.answer.Assembled
@@ -12,12 +13,16 @@ import io.github.ragnorrs.mainbrain.domain.answer.Exchange
 import io.github.ragnorrs.mainbrain.domain.answer.FakeGrouping
 import io.github.ragnorrs.mainbrain.domain.answer.FakeRetrieval
 import io.github.ragnorrs.mainbrain.domain.answer.Fault
+import io.github.ragnorrs.mainbrain.domain.answer.Grouping
 import io.github.ragnorrs.mainbrain.domain.answer.GroupingKey
 import io.github.ragnorrs.mainbrain.domain.answer.Offer
 import io.github.ragnorrs.mainbrain.domain.answer.Progress
 import io.github.ragnorrs.mainbrain.domain.answer.Request
+import io.github.ragnorrs.mainbrain.domain.answer.Unfolding
 import io.github.ragnorrs.mainbrain.domain.index.Span
+import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -116,6 +121,106 @@ class ReadLoopTest {
     }
 
     @Test
+    fun `each thread is listed with the numbers its own material was offered under`(): Unit = runBlocking {
+        // Two threads interleaved in the offer. Numbered by place within its own thread, every
+        // thread would be listed as [1], [2] and the model sent to the wrong conversation.
+        val other = FakeRetrieval.record("-100888")
+        val seeds = listOf(span("1", "first thread"), span("2", "second thread"), span("3", "first thread again"))
+        val retrieval = FakeRetrieval(
+            turns = mapOf(
+                seeds[0].id.record to FakeRetrieval.turn("One Person"),
+                seeds[1].id.record to FakeRetrieval.turn("Another Person", conversation = other),
+                seeds[2].id.record to FakeRetrieval.turn("One Person"),
+            ),
+        )
+        val model = FakeModelProvider(listOf(Reply.of(DONE)))
+
+        loop(model, Reading(reads = listOf(FakeRead())), retrieval).settle(seeds = seeds)
+
+        val prompt = model.requests.single().prompt
+        assertTrue(prompt.contains("- CONVERSATION/TELEGRAM/-100777#0: [1], [3]"), prompt)
+        assertTrue(prompt.contains("- CONVERSATION/TELEGRAM/-100888#0: [2]"), prompt)
+    }
+
+    @Test
+    fun `a store that cannot say which threads the material is from costs the list, not the question`(): Unit =
+        runBlocking {
+            val model = FakeModelProvider(listOf(Reply.of(DONE)))
+            val retrieval = FakeRetrieval(turnsFault = IllegalStateException("the store went away"))
+
+            val settled = loop(model, Reading(reads = listOf(FakeRead())), retrieval).settle()
+
+            assertEquals(PROMPT, model.requests.single().prompt)
+            assertIs<Answer.Composed>(settled.answer)
+        }
+
+    @Test
+    fun `a read that came back and could not be shown is answered as a failed read`(): Unit = runBlocking {
+        // Rendering reads the store too. Raised from there, a turn's calls would go unanswered and
+        // the question would be lost to a read that had in fact been made.
+        val model = FakeModelProvider(listOf(Reply.calling("probe"), Reply.of(DONE)))
+        val failing = object : Grouping {
+            override suspend fun of(records: List<ExternalId>): Map<ExternalId, GroupingKey> =
+                if (records.any { it.nativeId == "7" }) error("the store went away") else emptyMap()
+        }
+        val read = FakeRead(pieces = listOf(Piece(span("7", "a turn"))))
+
+        val settled = loop(model, Reading(listOf(read)), grouping = failing).settle()
+
+        assertTrue(model.resumed.single().results.single().failed)
+        assertIs<Answer.Composed>(settled.answer)
+    }
+
+    @Test
+    fun `a result too long to hand over is cut, says so, and numbers only what it showed`(): Unit = runBlocking {
+        // A read is bounded in rows and a row is not bounded in size, and the loop's bounds are
+        // read between rounds — so the cut is what keeps one round from outgrowing the exchange.
+        val long = "x".repeat(50_000)
+        val pieces = (10..15).map { Piece(span("$it", long)) }
+        val model = FakeModelProvider(listOf(Reply.calling("probe"), Reply.of(DONE)))
+
+        val settled = loop(model, Reading(listOf(FakeRead(pieces = pieces)))).settle()
+
+        val shown = model.resumed.single().results.single().text
+        assertTrue(shown.contains("you have the first 3 of 6 pieces"), shown.takeLast(300))
+        assertTrue(!shown.contains("Nothing further."), "a cut result still said it was the whole")
+        // The seed and the three shown: a piece that was cut has no number to be cited by.
+        assertEquals(4, settled.exchange.retrieved.size)
+    }
+
+    @Test
+    fun `a watcher is shown the answering turn as it is written`(): Unit = runBlocking {
+        val drafts = mutableListOf<Answer.Composed>()
+        val model = FakeModelProvider(listOf(Reply.calling("probe"), Reply.of(DONE)))
+
+        withContext(Unfolding(drafted = { drafts += it })) {
+            loop(model, Reading(listOf(FakeRead()))).settle()
+        }
+
+        assertEquals("what was found, and what could not be read", drafts.single().variants.single().prose)
+    }
+
+    @Test
+    fun `what a turn drafted on its way to a read is withdrawn`(): Unit = runBlocking {
+        // Which turn is the last is not known until it ends, so every turn is shown — and one that
+        // turns out to be asking has shown something that stands for nothing.
+        var drafted = 0
+        var withdrawn = 0
+        val asking = Reply.Calls(
+            listOf(ToolCall("call-probe", "probe", emptyMap())),
+            said = "[VARIANT]\nLet me look that up.",
+        )
+        val model = FakeModelProvider(listOf(asking, Reply.of(DONE)))
+
+        withContext(Unfolding(drafted = { drafted++ }, withdrawn = { withdrawn++ })) {
+            loop(model, Reading(listOf(FakeRead()))).settle()
+        }
+
+        assertEquals(2, drafted)
+        assertEquals(1, withdrawn)
+    }
+
+    @Test
     fun `the reading stops at the step limit and the model is told which bound it was`(): Unit = runBlocking {
         // The round that reaches the limit is followed by a turn that cannot ask, rather than by a
         // turn spent composing calls that would only be refused.
@@ -138,17 +243,21 @@ class ReadLoopTest {
 
     @Test
     fun `a call past the cost ceiling is withheld, answered as a failure, and named`(): Unit = runBlocking {
-        // The turn that asked has itself crossed the ceiling, so its calls are not made. Each is
-        // still answered: a provider refuses a turn that leaves a call unanswered.
+        // The second turn that asked has itself crossed the ceiling, so its calls are not made. Each
+        // is still answered: a provider refuses a turn that leaves a call unanswered.
         val model = FakeModelProvider(
-            listOf(Reply.calling("probe", usage = TokenUsage(inputTokens = 500, outputTokens = 10)), Reply.of(DONE)),
+            listOf(
+                Reply.calling("probe"),
+                Reply.calling("probe", usage = TokenUsage(inputTokens = 500, outputTokens = 10)),
+                Reply.of(DONE),
+            ),
         )
         val read = FakeRead()
 
         loop(model, Reading(listOf(read), bounds(inputTokens = 400))).settle()
 
-        assertTrue(read.asked.isEmpty(), "a read was made past the ceiling")
-        val resumed = model.resumed.single()
+        assertEquals(1, read.asked.size, "a read was made past the ceiling")
+        val resumed = model.resumed.last()
         assertTrue(resumed.results.single().failed)
         assertTrue(resumed.results.single().text.startsWith("Not read: "), resumed.results.single().text)
         assertTrue(requireNotNull(resumed.withdrawn).contains("what one question may spend on reading"))
@@ -159,12 +268,14 @@ class ReadLoopTest {
         // A loop reads its own prefix back from cache, so most of what it writes it writes there;
         // a ceiling reading fresh input alone would loosen as the caching started working.
         val cached = TokenUsage(inputTokens = 10, outputTokens = 10, cacheWriteTokens = 500)
-        val model = FakeModelProvider(listOf(Reply.calling("probe", usage = cached), Reply.of(DONE)))
+        val model = FakeModelProvider(
+            listOf(Reply.calling("probe"), Reply.calling("probe", usage = cached), Reply.of(DONE)),
+        )
         val read = FakeRead()
 
         loop(model, Reading(listOf(read), bounds(inputTokens = 400))).settle()
 
-        assertTrue(read.asked.isEmpty())
+        assertEquals(1, read.asked.size)
     }
 
     @Test
@@ -223,7 +334,31 @@ class ReadLoopTest {
     }
 
     @Test
-    fun `everything the stage spent is charged to the day, the answering turn included`(): Unit = runBlocking {
+    fun `the opening turn does not count against the ceiling, however large its prompt`(): Unit = runBlocking {
+        // The opening call is the one the fallback made before it could read at all, and its prompt
+        // is the ranked read: a ceiling on reading that counted it would be spent before any read.
+        val opening = TokenUsage(inputTokens = 5_000, outputTokens = 10)
+        val model = FakeModelProvider(listOf(Reply.calling("probe", usage = opening), Reply.of(DONE)))
+        val read = FakeRead()
+
+        loop(model, Reading(listOf(read), bounds(inputTokens = 400))).settle()
+
+        assertEquals(1, read.asked.size, "the opening turn's own prompt was counted as reading")
+    }
+
+    @Test
+    fun `a question that reads nothing costs the day nothing`(): Unit = runBlocking {
+        // Or a day of ordinary questions would withdraw the reads from the one that needs them.
+        val model = FakeModelProvider(listOf(Reply.of(DONE, usage = TokenUsage(inputTokens = 900, outputTokens = 80))))
+        val day = FakeDay()
+
+        loop(model, Reading(listOf(FakeRead()), allowance = day)).settle()
+
+        assertEquals(listOf(TokenUsage.NONE), day.charged)
+    }
+
+    @Test
+    fun `what the reading cost is charged to the day, the answering turn included`(): Unit = runBlocking {
         val model = FakeModelProvider(
             listOf(
                 Reply.calling("probe", usage = TokenUsage(inputTokens = 100, outputTokens = 10)),
@@ -234,8 +369,10 @@ class ReadLoopTest {
 
         loop(model, Reading(listOf(FakeRead()), allowance = day)).settle()
 
+        // Every turn after the opening one: the opening call is not reading, and the turn that
+        // answers after a read is.
         assertEquals(
-            listOf(TokenUsage(inputTokens = 400, outputTokens = 60, cacheReadTokens = 90)),
+            listOf(TokenUsage(inputTokens = 300, outputTokens = 50, cacheReadTokens = 90)),
             day.charged,
         )
     }
@@ -252,7 +389,24 @@ class ReadLoopTest {
 
         assertFailsWith<ModelUnavailable> { loop(model, Reading(listOf(FakeRead()), allowance = day)).settle() }
 
-        assertEquals(listOf(TokenUsage(inputTokens = 107, outputTokens = 10)), day.charged)
+        assertEquals(listOf(TokenUsage(inputTokens = 7, outputTokens = 0)), day.charged)
+    }
+
+    @Test
+    fun `a provider failing on the opening turn charges the request and not the day`(): Unit = runBlocking {
+        // The failure is the only thing carrying what the turn was billed. It is taken, so the
+        // request's own budget hears of it; it is the opening call's, so the day's reading does not.
+        val billed = TokenUsage(inputTokens = 9, outputTokens = 3)
+        val model = FakeModelProvider(listOf(Reply.unavailable(usage = billed)))
+        val day = FakeDay()
+        val trace = RecordingTrace()
+
+        assertFailsWith<ModelUnavailable> {
+            loop(model, Reading(listOf(FakeRead()), allowance = day, trace = trace)).settle()
+        }
+
+        assertEquals(listOf(TokenUsage.NONE), day.charged)
+        assertEquals(billed, trace.spent)
     }
 
     @Test
@@ -380,6 +534,7 @@ class ReadLoopTest {
     private class RecordingTrace : LoopTrace {
         val came = mutableListOf<LoopTrace.Came>()
         var stopped: Stopped? = null
+        var spent: TokenUsage = TokenUsage.NONE
 
         override fun read(step: Int, tool: String, came: LoopTrace.Came) {
             this.came += came
@@ -387,6 +542,7 @@ class ReadLoopTest {
 
         override fun ended(steps: Int, spent: TokenUsage, stopped: Stopped?) {
             this.stopped = stopped
+            this.spent = spent
         }
     }
 
@@ -412,20 +568,23 @@ class ReadLoopTest {
             model: FakeModelProvider,
             reading: Reading,
             retrieval: FakeRetrieval = FakeRetrieval(),
-            grouping: FakeGrouping = FakeGrouping(),
+            grouping: Grouping = FakeGrouping(),
         ) = ReadLoop(model, reading, retrieval, grouping, ZoneOffset.UTC)
 
         /** The stage run over an exchange holding the ranked read and the prompt built from it. */
-        suspend fun ReadLoop.settle(budget: Budget = Budget(Budget.DEFAULT_CEILING)): Progress.Settled =
+        suspend fun ReadLoop.settle(
+            budget: Budget = Budget(Budget.DEFAULT_CEILING),
+            seeds: List<Span> = listOf(SEED),
+        ): Progress.Settled =
             assertIs<Progress.Settled>(
                 apply(
                     Exchange(
                         request = Request(text = "what did we agree"),
-                        retrieved = listOf(SEED),
+                        retrieved = seeds,
                         assembled = Assembled(
                             system = "Answer from the material.",
                             prompt = PROMPT,
-                            offer = Offer(listOf(SEED.id)),
+                            offer = Offer(seeds.map { it.id }),
                         ),
                         budget = budget,
                     ),

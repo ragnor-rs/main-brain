@@ -1822,7 +1822,10 @@ They are the three reads a model client outside reaches the corpus by, taking th
 those take and bounded as those are bounded, so there is one tool set and not two. They are made
 through the ports the read surface is served from and not through that surface: a request leaving
 the backend to come back into it would be a cycle. A test asks both the same arguments and holds
-them to accepting and refusing alike.
+them to accepting and refusing alike, over every parameter either declares. An argument neither
+declares is the one place they part: the conversation and search routes ignore one, as a stray key
+in a query string is ignored, where a read refuses it, because a model that wrote an argument has
+no other way to learn the read took none.
 
 **What a read returns is material, numbered on from what the ranked read offered.** A client
 outside is handed span identifiers and decides for itself what to show; an answer composed here
@@ -1834,6 +1837,9 @@ it. A claim resting on something the model read for itself passes the same gate 
 the ranking. The exception is a directory entry: a contact and a body of work are names this
 system holds rather than anything anybody wrote, so they are listed without a number, each with
 what leads to material — a body of work's conversation, the facts recorded about a contact.
+A result too long to hand over whole is cut by size, says how much of it was shown, and numbers
+only that: a read is bounded in rows and a row is not bounded in size, and the bounds below are
+read between rounds.
 
 **The ranked read stays in front of all of it.** The exchange opens with the prompt assembly built
 from that read, so a question it answers costs the one call it always did, and the instruction
@@ -1845,7 +1851,7 @@ reading is bounded out.
 | Bound | What it counts |
 |---|---|
 | rounds | how many times the model has asked — a model that keeps finding one more thing to look up is stopped however cheap each round is |
-| a cost ceiling per question | input and output tokens across the exchange, what was written to cache counted as input — every round re-reads the exchange so far, so a few rounds over long conversations cost what many over short ones do |
+| a cost ceiling | input and output tokens across the turns after the opening one, what was written to cache counted as input — every round re-reads the exchange so far, so a few rounds over long conversations cost what many over short ones do |
 | a day | what every question's reading has been billed since the day began, read from the spend ledger under an account of its own, against a fixed share of the configured daily pair |
 | the request's own budget | what is left of it, less a reserve kept for the turn that answers |
 
@@ -1857,6 +1863,26 @@ the store or the index not answering — is answered as a failure and the loop g
 the instruction asks for the gap to be named rather than filled: what was set out to be read and
 could not be, in a sentence of its own. Nothing checks that sentence, since a statement about a
 read that did not happen cites nothing, so it is the instruction's to carry.
+
+**What counts as reading is every turn after the opening one.** The opening call is the one the
+fallback made before it could read at all, so it is charged to no day and counted against no
+ceiling: a question that reads nothing costs the day nothing, and a day of ordinary questions
+cannot withdraw the reads from the one that needs them. Once a question has read on, the rest of
+its exchange is what the reading cost, the turn that answers included.
+
+**The rounds and the ceiling are counted per attempt.** A reply the gate rejects is re-rolled once,
+and the second attempt reads again from the ranked read, so what one request may read is bounded at
+twice either. The day is charged for both attempts and is read again before the second.
+
+**The closing turn is the dearest one.** Withdrawing the tools changes the request in a way that
+invalidates what was cached of its messages, so the turn sent when the exchange is longest is
+billed for all of it at the full input rate. That is the price of the exchange being certain to end
+on prose, paid once by a question that runs into a bound and not at all by one that finishes on its
+own.
+
+**The request's own budget is the one bound that can end the answer.** The reserve is consulted
+between turns; a single turn that spends through it leaves too little for a call worth making, and
+the request then settles as any request that has spent its budget does.
 
 **The rounds and the ceiling are the code's, and the day is a share and not a setting.** A bound
 lowered to save money buys answers that stop short and say so, which is the argument a single
@@ -2814,10 +2840,12 @@ path would not have returned, and a stream whose reply fails validation ends on 
 that path reports. A draft is shown only once it holds as many alternatives as the shape
 promises, the count that decides whether an answer renders as a reply or as a choice.
 
-The watcher reaches the one stage that calls the model as a coroutine context element rather
+The watcher reaches the stage that calls the model as a coroutine context element rather
 than as a parameter of every stage, and is absent from every other caller's run, which asks the
 model exactly as it would unwatched; a draft that fails is skipped rather than allowed to end the
-call. The model port's streamed call hands over the reply's text and nothing else, its outcome is
+call. The fallback's stage is an exchange of several turns, and which of them is the answer is not
+known until it ends, so each is shown as it is written and what a turn drafted on its way to a read
+is withdrawn, as a rejected attempt's is. The model port's streamed call hands over the reply's text and nothing else, its outcome is
 the one the unstreamed call returns, and a provider breaking off mid-stream is unreachable as a
 refused call is. The bot does not ask for a stream.
 
@@ -2907,12 +2935,14 @@ re-derive.
   leaves one unanswered is refused. Tools are withdrawn with `tool_choice: none` and stay
   declared, since the turns being re-sent call them. A call is made only where the stop
   reason says the model is waiting on one: a turn cut off after writing a call was truncated.
-- **A loop's cache breakpoint moves to the newest results on every turn.** Each turn re-sends
+- **A loop's cache breakpoint moves to the newest results on every turn but the last.** Each turn re-sends
   everything before it, so without one a question is billed for the whole exchange at the full
   input rate every round. A breakpoint on the last block caches the exchange up to it and the
   next turn reads it back; it moves rather than accumulates because a request takes a handful
   of breakpoints at most. That entry is the five-minute kind and sits after the hour-long one
-  on the system prompt, which is the order two lifetimes in one request have to come in.
+  on the system prompt, which is the order two lifetimes in one request have to come in. A turn
+  the tools are withdrawn for carries none: `tool_choice` moving invalidates the cached messages,
+  so it reads nothing back, and nothing follows it to read what it would write.
 - **Removed parameters:** `temperature`, `top_p`, `top_k` and `budget_tokens` all
   return 400. Steer with prompting and `effort`.
 - **Check `stop_reason` before reading content.** A safety decline returns HTTP 200

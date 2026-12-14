@@ -117,11 +117,15 @@ class FakeModelProvider(
      * a stage that withdrew its tools before asking is asserted through the same list a stage with
      * none is.
      */
-    override suspend fun converse(request: ModelRequest, tools: List<ToolSpec>): ToolTurn {
-        if (tools.isEmpty()) return ToolTurn.Finished(respond(request))
+    override suspend fun converse(
+        request: ModelRequest,
+        tools: List<ToolSpec>,
+        written: (String) -> Unit,
+    ): ToolTurn {
+        if (tools.isEmpty()) return ToolTurn.Finished(respond(request, written))
         _requests += request
         offered += tools
-        return turn()
+        return turn(written)
     }
 
     override suspend fun resume(
@@ -129,16 +133,23 @@ class FakeModelProvider(
         results: List<ToolResult>,
         maxTokens: Int,
         withdrawn: String?,
+        written: (String) -> Unit,
     ): ToolTurn {
         resumed += Resumed(results, maxTokens, withdrawn)
-        return turn()
+        return turn(written)
     }
 
-    private fun turn(): ToolTurn = when (val reply = replies[minOf(asked++, replies.size - 1)]) {
-        is Reply.Returns -> ToolTurn.Finished(reply.outcome)
-        is Reply.Fails -> throw reply.failure
-        is Reply.Calls -> ToolTurn.Calling(reply.calls, Thread, reply.usage)
-    }
+    /** The next scripted reply as a turn, its text handed to [written] the way a stream would. */
+    private fun turn(written: (String) -> Unit): ToolTurn =
+        when (val reply = replies[minOf(asked++, replies.size - 1)]) {
+            is Reply.Returns -> ToolTurn.Finished(reply.outcome).also {
+                (reply.outcome as? ModelOutcome.Answered)?.let { written(it.text) }
+            }
+            is Reply.Fails -> throw reply.failure
+            is Reply.Calls -> ToolTurn.Calling(reply.calls, Thread, reply.usage).also {
+                reply.said?.let(written)
+            }
+        }
 
     /** What a turn waiting on calls is carried on by. The fake keeps nothing behind it. */
     private object Thread : ToolThread
@@ -272,7 +283,12 @@ class FakeModelProvider(
         data class Fails(val failure: Throwable) : Reply
 
         /** The model stops to ask for [calls], which only a request offering tools can come to. */
-        data class Calls(val calls: List<ToolCall>, val usage: TokenUsage = SAMPLE_USAGE) : Reply
+        data class Calls(
+            val calls: List<ToolCall>,
+            val usage: TokenUsage = SAMPLE_USAGE,
+            /** What the turn wrote before it asked, where a case is about what a watcher was shown. */
+            val said: String? = null,
+        ) : Reply
 
         companion object {
             /** A complete answer. */

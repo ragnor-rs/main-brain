@@ -491,13 +491,16 @@ private class IndexSearch(
  * bound at the integer ceiling would wrap.
  */
 private fun bound(raw: String?, standard: Int, allowed: IntRange): Int? =
-    if (raw == null) standard else raw.trim().toIntOrNull()?.takeIf { it in allowed }
+    if (raw == null) standard else raw.toIntOrNull()?.takeIf { it in allowed }
 
 /**
  * Why [arguments] names something [spec] does not take, or `null` where it names nothing of the kind.
  *
- * **Refused rather than ignored**, as the read surface refuses it: a misspelt parameter answered as
- * the default read is a read the model did not ask for, and nothing in the result would say so.
+ * **Refused rather than ignored, on every read.** The entity route refuses one for the same
+ * reason; the conversation and search routes ignore one, as a stray key in a query string is
+ * ignored, and this is the one place a read is stricter than its route. A misspelt parameter
+ * answered as the default read is a read the model did not ask for, and nothing in the result
+ * would say so — and a model, unlike a client's author, has no other way to learn it.
  */
 private fun unknown(arguments: Map<String, String>, spec: ToolSpec): String? {
     val takes = spec.parameters.map { it.name }

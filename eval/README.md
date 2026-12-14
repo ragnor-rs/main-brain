@@ -233,11 +233,15 @@ an admitted gap:
   where this tier would measure it only when somebody bought a run. A deterministic property owned
   by a tier that is asked for is a property nobody owns.
 - **What bounds a free-text answer's reading** — the round limit, the cost ceiling, the day's
-  allowance, and what the model is told when one of them stops it. None can be provoked by a
-  question over a corpus this size, and a case that depended on the day's spend would score the
-  runs before it. They are asserted hermetically, against a scripted model, on every merge. What
-  the cases here hold is the other half: that an aggregate and a follow-up are answered at all,
-  one of them by naming something no ranking can reach.
+  allowance, and what the model is told when one of them stops it. None is meant to be provoked by
+  a question over a corpus this size, and they are asserted hermetically, against a scripted
+  model, on every merge. What the cases here hold is the other half: that an aggregate and a
+  follow-up are answered at all, one of them by naming something no ranking can reach. **The day's
+  allowance can still reach these cases**: the evaluation backend allows its reading half of the
+  pair `docker-compose.yml` states, counted across every run of a day until a reseed. A run that
+  finds it spent answers those cases from their first search, and they fail on the name they could
+  not reach. The backend's log says which it was, as a reading that `stopped on day`, and that red
+  is the setting's rather than the change's.
 - **The inbox scope** — `status` asked with no subject reads entities across everything, which
   depends on what inference extracted from the fixtures rather than on the fixtures themselves.
 - **Whether an answer's sections group the right things** — one case spans two bodies of work and

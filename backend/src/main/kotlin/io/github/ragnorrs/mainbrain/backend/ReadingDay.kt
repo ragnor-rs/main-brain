@@ -37,13 +37,30 @@ internal class ReadingDay(
     /**
      * What is left of the day on each axis, floored at nothing.
      *
+     * **Never raised**, for the reason [charge] is not: this is asked before the model is, and a
+     * ledger that did not answer would otherwise cost a question its answer over a figure. Nothing
+     * is what it says instead.
+     *
      * What writing a cache entry cost counts on the input side, as [DayAllowance] counts it: a loop
      * reads its own prefix back from cache on every round, so most of what it writes it writes
      * there, and a figure reading fresh input alone would call a day barely touched that was spent.
      */
+    @Suppress("TooGenericExceptionCaught")
     override suspend fun left(): LoopAllowance.Left {
         val day = Day.around(clock.instant())
-        val spent = ledger.readingSpentBetween(day.from, day.until)
+        val spent = try {
+            ledger.readingSpentBetween(day.from, day.until)
+        } catch (failure: Exception) {
+            rethrowIfCancelled(failure)
+            // Nothing left rather than everything: a day nobody could read is not a day with room,
+            // and the cost of being wrong this way is a question answered from its first search.
+            log.warn(
+                "What today's reading has cost could not be read, so this question is offered no " +
+                    "reads beyond its first search.",
+                failure,
+            )
+            return LoopAllowance.Left(0, 0)
+        }
         return LoopAllowance.Left(
             inputTokens = (allowance.inputTokens - spent.inputTokens - spent.cacheWriteTokens).coerceAtLeast(0),
             outputTokens = (allowance.outputTokens - spent.outputTokens).coerceAtLeast(0),

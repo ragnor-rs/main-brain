@@ -88,6 +88,16 @@ class ReadingDayTest {
     }
 
     @Test
+    fun `a ledger that cannot be read leaves nothing to read by, rather than failing the question`(): Unit =
+        runBlocking {
+            // Asked before the model is. Raised, it would cost a question its answer over a figure;
+            // answered as plenty, a day nobody could read would be a day with no bound.
+            val ledger = FakeSpendLedger().apply { failingRead = IllegalStateException("the store went away") }
+
+            assertEquals(LoopAllowance.Left(0, 0), ReadingDay(ledger, allowance, noon).left())
+        }
+
+    @Test
     fun `the reading's allowance is a share of the configured pair, strictly less than it`() {
         val configured = passes()
 

@@ -336,9 +336,18 @@ services:
       # day's recorded spend on this store along with the corpus, so what an allowance has to cover
       # is one rebuild, not a day of them. It is still a backstop, against a run that reads
       # something larger than the fixtures. A stage it stops fails the run before any case is
-      # asked, naming these two settings. They bound recognition alone: the cases are asked of
-      # the answer path, which no daily allowance bounds and `eval/README.md` prices.
-      RECOGNITION_INPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_INPUT_TOKENS_PER_DAY:-400000}
+      # asked, naming these two settings.
+      #
+      # **Half of each is also what the cases' own reading may spend in a day**, on an account of
+      # its own that recognition's spend does not touch. A free-text case may read past its first
+      # search, and that reading is bounded by a day as a pass's is; the opening call of a case is
+      # not counted, so only the cases that read on draw on it. The input figure is sized for that
+      # half rather than for the rebuild, which it now clears several times over: it has not been
+      # measured for the cases, and a day of several runs can still spend it. A reseed clears it
+      # with the rest. When it is spent, a case that needs a listing is answered from its first
+      # search and fails on what it could not name — a red that is this setting's and not the
+      # change's, which the backend's log says as a reading that `stopped on day`.
+      RECOGNITION_INPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_INPUT_TOKENS_PER_DAY:-1200000}
       RECOGNITION_OUTPUT_TOKENS_PER_DAY: ${EVAL_RECOGNITION_OUTPUT_TOKENS_PER_DAY:-400000}
       # Off here as it is everywhere, and deliberately so rather than by omission: the fixture
       # corpus names every conversation after the body of work it carries, so the pass would judge

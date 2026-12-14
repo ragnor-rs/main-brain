@@ -221,15 +221,22 @@ class ClaudeProvider internal constructor(
      * ask and what a call may cost are the caller's bounds. What this adapter keeps for the caller
      * is the exchange itself, as a [ClaudeThread].
      *
-     * **Read as a stream and handed on to nobody.** A turn is asked for with the room an answer
-     * needs, and a reply that long is streamed or risks the connection timing out before it lands.
-     * What it writes on the way is not shown to a watcher, though: a turn heading for a call is
-     * commentary, and which turn is the last is not known until it has ended.
+     * **Read as a stream, its text handed on as it arrives.** A turn is asked for with the room an
+     * answer needs, and a reply that long is streamed or risks the connection timing out before it
+     * lands. Every turn's text is handed to [written], a turn heading for a call included: which
+     * turn is the last is not known until it has ended, so what to do with a line written on the
+     * way to a call is the caller's.
      */
-    override suspend fun converse(request: ModelRequest, tools: List<ToolSpec>): ToolTurn {
-        if (tools.isEmpty()) return ToolTurn.Finished(respond(request))
+    override suspend fun converse(
+        request: ModelRequest,
+        tools: List<ToolSpec>,
+        written: (String) -> Unit,
+    ): ToolTurn {
+        if (tools.isEmpty()) return ToolTurn.Finished(respond(request, written))
         val opened = ClaudeThread.Opened(paramsFor(model, request, tools), request.effort)
-        return turnVia(request.effort) { toolTurn(opened, opened.params, emptyList(), open = true, ::sendUnwatched) }
+        return turnVia(request.effort) {
+            toolTurn(opened, opened.params, emptyList(), open = true) { params -> sendStreaming(params, written) }
+        }
     }
 
     /**
@@ -244,18 +251,16 @@ class ClaudeProvider internal constructor(
         results: List<ToolResult>,
         maxTokens: Int,
         withdrawn: String?,
+        written: (String) -> Unit,
     ): ToolTurn {
         val held = thread as? ClaudeThread
             ?: error("A thread this provider did not hand out cannot be resumed by it.")
         val answered = held.answered + ClaudeThread.Answered(held.waiting, results)
         val params = resumed(held.opened.params, answered, maxTokens, withdrawn)
         return turnVia(held.opened.effort) {
-            toolTurn(held.opened, params, answered, open = withdrawn == null, ::sendUnwatched)
+            toolTurn(held.opened, params, answered, open = withdrawn == null) { sent -> sendStreaming(sent, written) }
         }
     }
-
-    /** One request read as a stream, its text handed on to nobody. */
-    private fun sendUnwatched(params: MessageCreateParams): Message = sendStreaming(params) {}
 
     /** One tool turn, hopped to the blocking dispatcher and logged like any other call. */
     private suspend fun turnVia(effort: Effort, ask: () -> ToolTurn): ToolTurn =
@@ -815,6 +820,12 @@ internal fun toolTurn(
  * [withdrawn] takes the tools off the table for the turn this starts and says why, after the
  * results, where the model reads it last. The tools stay declared, because the turns being re-sent
  * call them and a request naming a tool it does not declare is refused.
+ *
+ * **That closing turn is the one that reads nothing back, and carries no breakpoint.** Forbidding a
+ * call changes the request in a way that invalidates what was cached of its messages, so the turn
+ * sent when the exchange is longest is billed for all of it at the full rate. It is the price of the
+ * exchange being certain to end on prose, paid once per question that runs into a bound. No later
+ * turn exists to read an entry written here, so none is written.
  */
 internal fun resumed(
     opening: MessageCreateParams,
@@ -826,7 +837,8 @@ internal fun resumed(
     answered.forEachIndexed { index, past ->
         val newest = index == answered.lastIndex
         builder.addMessage(past.turn)
-        builder.addUserMessageOfBlockParams(past.results.answering(withdrawn.takeIf { newest }, newest))
+        val note = withdrawn.takeIf { newest }
+        builder.addUserMessageOfBlockParams(past.results.answering(note, breakpoint = newest && note == null))
     }
     if (withdrawn != null) builder.toolChoice(ToolChoiceNone.builder().build())
     return builder.build()
@@ -836,7 +848,7 @@ internal fun resumed(
  * These results as the user turn that answers a turn's calls, [note] after them where there is one.
  *
  * The results lead, because the provider reads a turn answering calls results first. [breakpoint]
- * puts the cache breakpoint on the turn's last block, whichever kind that is.
+ * puts the cache breakpoint on the last result, where a later turn will read it back.
  */
 internal fun List<ToolResult>.answering(note: String?, breakpoint: Boolean): List<ContentBlockParam> {
     val soon = CacheControlEphemeral.builder().build()
@@ -846,15 +858,11 @@ internal fun List<ToolResult>.answering(note: String?, breakpoint: Boolean): Lis
                 .toolUseId(result.call)
                 .content(result.text)
                 .isError(result.failed)
-                .apply { if (breakpoint && note == null && index == lastIndex) cacheControl(soon) }
+                .apply { if (breakpoint && index == lastIndex) cacheControl(soon) }
                 .build(),
         )
     }
-    val said = note?.let { text ->
-        ContentBlockParam.ofText(
-            TextBlockParam.builder().text(text).apply { if (breakpoint) cacheControl(soon) }.build(),
-        )
-    }
+    val said = note?.let { text -> ContentBlockParam.ofText(TextBlockParam.builder().text(text).build()) }
     return results + listOfNotNull(said)
 }
 

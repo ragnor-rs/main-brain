@@ -74,9 +74,18 @@ interface ModelProvider {
      * With no [tools] this is [respond], which is what the default says for every tool list: an
      * implementation that cannot hand a tool over is still one that answers, from what the request
      * itself carried.
+     *
+     * [written] hears the turn's text as it is produced, as the streamed [respond] hands it on and
+     * under the same terms: text and nothing else, on whichever thread it arrives. **It hears every
+     * turn's, the ones that end in a call included**, because which turn is the answer is not known
+     * until it ends — so a caller showing it withdraws what it showed where the turn comes back
+     * waiting.
      */
-    suspend fun converse(request: ModelRequest, tools: List<ToolSpec>): ToolTurn =
-        ToolTurn.Finished(respond(request))
+    suspend fun converse(
+        request: ModelRequest,
+        tools: List<ToolSpec>,
+        written: (String) -> Unit = {},
+    ): ToolTurn = ToolTurn.Finished(respond(request, written))
 
     /**
      * Carry [thread] on with what the calls it was waiting on came back with.
@@ -93,6 +102,8 @@ interface ModelProvider {
      * [maxTokens] is this turn's ceiling, asked for again because each turn is a fresh request and
      * what the caller has left to spend has moved since the last one.
      *
+     * [written] hears this turn's text as [converse]'s does.
+     *
      * No implementation returns [ToolTurn.Calling] without implementing this, so the default is the
      * statement that one did.
      */
@@ -101,6 +112,7 @@ interface ModelProvider {
         results: List<ToolResult>,
         maxTokens: Int,
         withdrawn: String? = null,
+        written: (String) -> Unit = {},
     ): ToolTurn = error("This provider returned a turn waiting on tools and cannot resume one.")
 
     /**
