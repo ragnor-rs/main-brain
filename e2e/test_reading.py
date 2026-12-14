@@ -165,6 +165,51 @@ def test_a_vowel_final_word_keeps_its_declension_allowance():
     assert reading.mentions("с Петра", "Пётр"), "ё and е are one letter to a reader"
 
 
+#: A party the store holds in Latin letters, and a Russian sentence that writes it in Cyrillic so
+#: as to decline it. Invented, like every name in this file.
+LATIN_STORED = "Ivan Petrovski"
+CYRILLIC_DECLINED = "Договорённость с Иваном Петровским остаётся без подтверждения."
+
+#: The same pair the other way round: stored in Cyrillic, written in Latin by an English reply.
+CYRILLIC_STORED = "Иван Петровский"
+LATIN_WRITTEN = "The arrangement with Ivan Petrovsky is still unconfirmed."
+
+#: Somebody else in the other script, for the arm that has to go red.
+CYRILLIC_ANOTHER = "Договорённость с Игорем Соколовым остаётся без подтверждения."
+
+
+def test_a_name_written_in_the_other_script_is_still_the_one_the_store_holds():
+    """A stored spelling is found in a reply that writes it in the other alphabet.
+
+    The store keeps a profile name as its owner typed it, and a Russian reply routinely writes a
+    Latin one in Cyrillic. Read as stored only, such a reply names nobody, and the naming assertion
+    goes red on a reply that names its subject in every sentence.
+    """
+    assert reading.mentions(CYRILLIC_DECLINED, LATIN_STORED), (
+        f"A Latin spelling was not found in a sentence that writes it in Cyrillic. Looked for "
+        f"{reading.stems(reading.romanised(LATIN_STORED))} in "
+        f"{reading.romanised(CYRILLIC_DECLINED)!r}"
+    )
+    assert reading.mentions(LATIN_WRITTEN, CYRILLIC_STORED), (
+        f"A Cyrillic spelling was not found in a sentence that writes it in Latin letters. Looked "
+        f"for {reading.stems(reading.romanised(CYRILLIC_STORED))} in "
+        f"{reading.romanised(LATIN_WRITTEN)!r}"
+    )
+
+
+def test_reading_across_scripts_does_not_make_another_name_this_one():
+    """The arm that has to stay red: crossing scripts lets no other name stand for the stored one."""
+    assert not reading.mentions(CYRILLIC_ANOTHER, LATIN_STORED), (
+        "A reply naming somebody else, in the other script, read as naming the stored party."
+    )
+    assert not reading.mentions(NAMELESS, LATIN_STORED), (
+        "A reply naming nobody read as naming a party stored in Latin letters."
+    )
+    assert not reading.mentions("Иван подтвердил сроки.", LATIN_STORED), (
+        "One word of a two-word spelling carried it across scripts; every word has to be there."
+    )
+
+
 #: One day, written the ways a reply can write it. The last two are what the material itself
 #: carries, so a brief that repeats the date as it was given is covered too.
 DUE = date(2026, 3, 12)

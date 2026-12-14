@@ -90,7 +90,8 @@ one query; `store.py` is the shape of it.
 A full dev deploy (`./scripts/deploy.sh --env dev`, which the deploy role runs) runs this after
 bringing the stack up and waiting for the index pass to catch up. When it has not caught up, the deploy runs everything here except the tests marked `corpus` —
 the ones that need material to answer from, each of which could then only have failed for want of
-it. By hand:
+it. It then waits for recognition, and when that has not caught up it leaves out the tests marked
+`derived` — the ones answered from what recognition derived rather than from the index. By hand:
 
 ```bash
 MB_E2E_TARGET=dev python3 -m pytest e2e/ -v
@@ -114,6 +115,7 @@ checks still run. An unrun check is never reported as a passing one.
 | `test_commands.py` | the interface's own furniture, as delivered rather than as worded: the command list arrives whole and as one message, a command that does not exist is answered from the catalogue rather than composed, and the formatting the bundle asked for survived the platform's parse. It declares no `corpus` marker, so it needs no indexed material and runs on a cold deploy, costing round trips rather than a model call |
 | `test_sign_in.py` | signing in to the app as the app does it: the code `/login` delivers is taken once at the port the backend publishes for the app, the session it buys opens a route, and signing out in the app or `/logout` in the bot closes it; and that listener admits nothing that carries no session. It declares no `corpus` marker and makes no model call |
 | `test_reading.py` | that each reader behind those assertions can tell the property held from the property broken, and that every case needing the world declares a marker — hermetic, as are the catalogue cases in `test_answer.py`, and those are what CI runs of this tree |
+| `test_passes.py` | that the deploy's reading of recognition's sweeps tells a pass that has caught up from one that owes work, one the allowance stopped and one that has said nothing — hermetic, and what decides whether a deploy asks the cases marked `derived` |
 
 The first two are shallow, and deliberately so. They cover the failures that otherwise waste the
 most time: a container that exited at boot, and a session string that was revoked. Each of those

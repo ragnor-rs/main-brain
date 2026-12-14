@@ -6,11 +6,13 @@ computed before the prompt is assembled. So each of these is a *relation* betwee
 the store rather than a vocabulary — which is the one form of assertion over composed prose that
 does not go stale the next time the prompt is reworded.
 
-**Two concessions to language, both of them bounded.** A name is declined where the answer is in
-Russian, so it is matched by a stem rather than whole; and a date can reach a reader written half
-a dozen ways, so every form is looked for and the earliest hit is the one reported. Neither
-concession reads the model's own choice of words: the stem comes from the store's spelling of the
-name and every date form is generated from the store's own date.
+**Three concessions to language, each of them bounded.** A name is declined where the answer is in
+Russian, so it is matched by a stem rather than whole; a name the store holds in one script reaches
+a reader in the other, so where the stem is not found as spelled both sides are read in Latin
+letters; and a date can reach a reader written half a dozen ways, so every form is looked for and
+the earliest hit is the one reported. None of them reads the model's own choice of words: the stem
+comes from the store's spelling of the name and every date form is generated from the store's own
+date.
 
 **What these cannot do is say which item a sentence is about.** A claim is restated by the
 composer in its own words, so nothing in a rendered brief can be matched back to the row it came
@@ -81,7 +83,49 @@ def mentions(answer: str, name: str) -> bool:
     """
     said = folded(answer)
     found = stems(name)
-    return bool(found) and all(stem in said for stem in found)
+    if found and all(stem in said for stem in found):
+        return True
+    # **The other script, tried only where the spelling as stored was not found.** A profile name
+    # is in whichever script its owner typed, and a reply in Russian routinely writes a Latin one
+    # in Cyrillic so that it can decline it. Read as stored only, that reply names nobody — which
+    # is the red this assertion exists for, raised on a reply that named its subject throughout.
+    across = stems(romanised(name))
+    return bool(across) and all(stem in romanised(answer) for stem in across)
+
+
+#: What each Cyrillic letter is written as in Latin ones, one conventional spelling apiece.
+#:
+#: A romanisation has several, which is why [romanised] reduces the Latin side as well rather than
+#: expecting it to have chosen this one.
+_LATIN = {
+    "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ж": "zh", "з": "z", "и": "i",
+    "й": "i", "к": "k", "л": "l", "м": "m", "н": "n", "о": "o", "п": "p", "р": "r", "с": "s",
+    "т": "t", "у": "u", "ф": "f", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch",
+    "ъ": "", "ы": "i", "ь": "", "э": "e", "ю": "iu", "я": "ia",
+}  # fmt: skip
+
+#: The Latin spellings that stand for one sound, reduced to the form [_LATIN] writes it in.
+_ONE_SOUND = (("kh", "h"), ("w", "v"), ("y", "i"), ("j", "i"))
+
+
+def romanised(text: str) -> str:
+    """`text` in Latin letters, reduced until the two scripts' spellings of a name agree.
+
+    **Both sides of a comparison go through this, which is what makes it a comparison.** Cyrillic
+    is written out letter by letter, and then the Latin is reduced: the spellings a romanisation
+    varies between are folded to one, and a doubled letter to a single one, because a surname's
+    ending is two letters in one script and one in the other. What comes out is not a
+    transliteration anybody would print — it is a form in which a name written either way is the
+    same run of letters.
+
+    **Looser than the stored spelling, and used only behind it** — see [mentions]. Folding sounds
+    together is what lets two scripts meet, and it is also what would let two different names
+    meet, so the spelling as stored is always tried first and this is the fallback.
+    """
+    said = "".join(_LATIN.get(letter, letter) for letter in folded(text))
+    for written, sound in _ONE_SOUND:
+        said = said.replace(written, sound)
+    return re.sub(r"([a-z])\1+", r"\1", said)
 
 
 def folded(text: str) -> str:

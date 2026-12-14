@@ -505,10 +505,19 @@ says a record was looked at and keeps whatever version wrote it. When the pass h
 in time, the deploy deselects the tests that need material and runs the others, so the checks
 that say the stack came up at all still fail when it did not. Those tests are selected by the
 marker each carries rather than by a list of their names, so one added later is covered by the
-rule instead of going red for a reason that is about the deploy's timing. The wait is narrower
-than the evaluation harness's, which also waits on recognition because its cases assert on bodies
-of work: inference is off by default here and bounded by the budget when it is on, so recognition
-may never drain, and these are answered out of spans.
+rule instead of going red for a reason that is about the deploy's timing. The pass counts as
+caught up when it owes nothing twice running over the same number of records: ingestion runs
+throughout, and a store being filled from empty is drained for a moment between two of its
+batches, which is a pass keeping up and not a corpus that has arrived.
+
+Recognition is waited for after it, and for one kind of case. A request that names nobody is
+answered from what recognition derived and from no ranked read of messages, so on a store
+recognition has not reached it is told there is nothing to answer from. The deploy reads the line
+each sweep of recognition ends on, from the moment the index was seen caught up, and waits until
+a sweep owes nothing in any stage. Inference is bounded by a daily allowance, so recognition may
+never drain: when it has not within its bound, or the allowance has stopped it, the deploy
+deselects the tests marked `derived` and runs the rest, which are answered out of spans. That is
+announced in a `==>` line as the index's is.
 
 A store the deploy cannot read is not a cold corpus and does not wait: it stops the deploy and
 reports what the store said, because the two have the same shape from outside and only one of

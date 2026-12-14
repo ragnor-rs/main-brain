@@ -10,9 +10,10 @@
 #   ./scripts/deploy.sh --env dev [--eval] [--all | --backend --bot --ingest --postgres --embeddings]
 #
 # A full dev deploy is: build the fat jars, build the images, bring the stack up, wait for the
-# index pass to catch up with the corpus, then run the end-to-end suite — and, from a working tree
-# rather than the main checkout, bring the stack down again once it ends. If the index has not
-# caught up in time the suite still runs, less the tests that need material to answer from
+# index pass and then recognition to catch up with the corpus, then run the end-to-end suite — and,
+# from a working tree rather than the main checkout, bring the stack down again once it ends. If
+# the index has not caught up in time the suite still runs, less the tests that need material to
+# answer from; if recognition has not, less the ones that need what it derives
 # — so a stack that came up broken still fails rather than passing in silence. A selective one
 # (--bot, --backend, ...) builds and starts only what was asked and runs no suite at all — they
 # assert against the whole stack.
@@ -65,6 +66,16 @@ SIDECAR_READY_SECONDS=720
 # at once is the case that makes it large. A redeploy onto a corpus already indexed ends on the
 # first poll and pays none of it.
 INDEX_DRAIN_SECONDS=1800
+
+# How long to let recognition catch up, once the index has, before the tests needing what it
+# derives are dropped.
+#
+# **Bounded by a provider's turnaround, which nothing here can hurry.** Inference hands its work
+# to the batch endpoint and reads it back a sweep later, so a store filled from empty owes
+# recognition for minutes after its index is whole. A redeploy onto a store recognition has
+# already read ends on the first sweep written after the index was seen caught up, which is
+# within one cadence.
+RECOGNITION_DRAIN_SECONDS=900
 
 # How long to let the evaluation stack come up healthy before the evaluation set is refused. Set
 # well past the point at which `backend-eval`'s own healthcheck in `docker-compose.yml` would have
@@ -357,12 +368,10 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['ready']
   # omitted because indexing passes none.
   #
   # Narrower than `eval/corpus.py`, which waits on recognition's two marks as well: a body of work
-  # is a conversation's label, and its fixture cases assert on sectioning. Here inference is off by
-  # default and bounded by the model budget when it is on, so recognition may never drain — and
-  # these tests need none of it. Measured rather than assumed, on the free-text question: it passes
-  # on a corpus holding no commitments and no events at all, answering out of spans. The shapes a
-  # command selects read those same message turns, so the same should hold for them — but that is
-  # reasoning and not a measurement, and they ask more of the reply than that one does.
+  # is a conversation's label, and its fixture cases assert on sectioning. Here inference is
+  # bounded by the model budget, so recognition may never drain — and the shapes a command selects
+  # need none of it, reading message turns out of the index. The one request that does need it
+  # names nobody, and it is waited for separately below, under a marker of its own.
   say "Waiting for the index pass to catch up with the corpus"
   # Read out of `.env` the way every other value here is, and defaulted the way `docker-compose.yml`
   # defaults them. Compose prefers a value exported in the shell to the one in the file, so this
@@ -428,9 +437,14 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
 
   caught_up=0
   last=""
+  settled=""
+  since=""
   deadline=$(( SECONDS + INDEX_DRAIN_SECONDS ))
   while :; do
     probe=0
+    # Taken before the read, so the recognition wait below asks for the backend's log from a moment
+    # no later than the one the index was seen caught up at.
+    stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
     corpus_owed || probe=$?
     # **A store this script cannot read is an environment fault and stops the deploy**, rather
     # than polling out the whole bound and then reporting a timing skip it has not established.
@@ -443,10 +457,22 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
        pass's own definition of owed, so an unapplied migration reaches it as a missing column.
        What came back: ${PROBE_OUT:-nothing at all}"
     fi
+    # **Owing nothing twice running over the same number of records, not once.** Ingestion runs
+    # throughout and a store being filled from empty is drained between two of its batches again
+    # and again, each time for a moment — so one reading of nothing owed says the pass is keeping
+    # up, and the suite then asks its questions of a corpus a third of which has not arrived. The
+    # count standing still across a poll is what says the corpus has stopped growing under it. A
+    # redeploy onto an indexed store pays one poll for this.
     if (( probe == 0 )); then
-      caught_up=1
-      say "The index has caught up: $RECORDS record(s), none owed."
-      break
+      if [[ $RECORDS == "$settled" ]]; then
+        caught_up=1
+        say "The index has caught up: $RECORDS record(s), none owed."
+        break
+      fi
+      settled=$RECORDS
+      since=$stamp
+    else
+      settled=""
     fi
     # Nothing ingested is answered at once rather than waited out: no sweep can make this true,
     # because there is nothing for one to do.
@@ -456,7 +482,7 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     # Checked after the poll, not before it, so a pass that drains during the last sleep is still
     # seen rather than reported as having run out of time.
     (( SECONDS < deadline )) || break
-    if [[ "$OWED/$RECORDS" != "$last" ]]; then
+    if (( OWED > 0 )) && [[ "$OWED/$RECORDS" != "$last" ]]; then
       say "Indexing: $OWED of $RECORDS record(s) still owed."
     fi
     last="$OWED/$RECORDS"
@@ -474,9 +500,63 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
   # **Selected by marker and not by name.** Every such case carries `corpus`, so one added later is
   # covered by this rule; a list of node identifiers would leave it going red for a reason that is
   # about the deploy rather than the change. `conftest.py` registers the marker and says the same.
+  # **An index that is whole is not a derived layer that is, and one case reads only the second.**
+  # A request naming nobody is answered from what recognition derived — commitments, events and
+  # what holds about a party, across everything — and from no ranked read of messages. On a store
+  # recognition has not reached, that request is told there is nothing to answer from, which is
+  # the reply this whole block exists to keep a deploy's timing from producing. The index pass
+  # says nothing about it: recognition is another pass, a model call and usually a provider's
+  # batch turnaround behind.
+  #
+  # **Asked of the pass itself, through the line each sweep ends on.** `e2e/passes.py` reads the
+  # backend's log from the moment the index was seen caught up and says whether the last sweep of
+  # recognition owed anything; a second definition of owed kept in SQL here is how a working pass
+  # comes to look stalled. A sweep ends within a cadence even while a batch is out, so no sweep
+  # at all inside the bound is the pass failing, and it is reported as that below.
+  #
+  # **Not waited for where it cannot come.** Inference is bounded by a daily allowance, and a
+  # stage that allowance has stopped owes work no sweep will do today — so the wait ends at once
+  # rather than spending its bound to learn that.
+  derived=0
+  derived_why=""
   if (( caught_up == 1 )); then
+    say "Waiting for recognition to catch up with the corpus"
+    last=""
+    deadline=$(( SECONDS + RECOGNITION_DRAIN_SECONDS ))
+    while :; do
+      standing=0
+      derived_why=$(docker compose logs --no-log-prefix --since "$since" backend 2>/dev/null \
+        | "$PYTHON" e2e/passes.py) || standing=$?
+      if (( standing == 0 )); then
+        derived=1
+        say "Recognition has caught up."
+        break
+      fi
+      # Stopped by the allowance, which no later sweep changes. Any status but the three the
+      # reader gives is the reader itself failing, and is not waited on either.
+      if (( standing != 1 && standing != 3 )); then
+        break
+      fi
+      (( SECONDS < deadline )) || break
+      if [[ $derived_why != "$last" ]]; then
+        say "Recognition: ${derived_why}."
+      fi
+      last=$derived_why
+      sleep 10
+    done
+  fi
+
+  if (( caught_up == 1 && derived == 1 )); then
     say "Running the end-to-end suite"
     MB_E2E_TARGET=dev "$PYTHON" -m pytest e2e/ -v -rs
+  elif (( caught_up == 1 )); then
+    say "Every test that needs what recognition derives is DESELECTED and this run is not evidence
+    that a request naming nobody is answered: recognition had not caught up
+    (${derived_why:-its state could not be read}). Such a test could only have failed for want of
+    derived material, which reads identically to the answer path being broken. The tests that
+    answer from the index still run. Deploy again once the pass has caught up; it reports itself
+    each sweep in \`docker compose logs backend\`, on the line that begins \`pass-state\`."
+    MB_E2E_TARGET=dev "$PYTHON" -m pytest e2e/ -v -rs -m "not derived"
   else
     if (( RECORDS == 0 )); then
       why="the corpus holds no records at all, so nothing has been ingested and no sweep could
