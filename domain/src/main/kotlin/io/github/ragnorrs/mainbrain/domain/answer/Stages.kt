@@ -241,13 +241,7 @@ class Assemble(
      * numbering follows that order for the same reason: it is the order the model reads, so the
      * first thing offered is the first thing numbered.
      */
-    private fun material(label: String, span: Span, key: GroupingKey?): String = buildString {
-        appendLine()
-        append("$label ${written(span.sourceTime)}")
-        key?.let { append(" ${belonging(it)}") }
-        appendLine()
-        appendLine(span.text)
-    }
+    private fun material(label: String, span: Span, key: GroupingKey?): String = offered(label, span, key, zone)
 
     /**
      * When a piece of material was written, as the correspondents themselves would have read a
@@ -276,18 +270,6 @@ class Assemble(
      */
     private fun written(at: Instant): String = Moment.written(at, zone)
 
-    /**
-     * Where a piece of material belongs, as the model sees it.
-     *
-     * The two cases are spelled out rather than rendered as one label, because they are not the same
-     * claim: naming a body of work says the material belongs to it, and naming a person says nothing
-     * does. A prompt that called both a body of work would be asserting the second into the first.
-     */
-    private fun belonging(key: GroupingKey): String = when (key) {
-        is GroupingKey.OfBodyOfWork -> "(Body of work: ${key.label})"
-        is GroupingKey.OfPerson -> "(Person: ${key.label})"
-    }
-
     private companion object {
         /**
          * What a candidate with no name is called in the prompt.
@@ -309,9 +291,39 @@ class Assemble(
 }
 
 /**
+ * One piece of material as the model is shown it: [label], when it was written in [zone], where it
+ * belongs where [key] says, and its text.
+ *
+ * **One function for every block a request offers, whenever it offers it.** Assembly prints the
+ * material a shape retrieved before the model was asked, and the shape whose model reads further
+ * prints what each read came back with — and both are cited by the same rule and read by the same
+ * instructions, so a block worded two ways would be one rule obeyed against two forms.
+ */
+internal fun offered(label: String, span: Span, key: GroupingKey?, zone: ZoneId): String = buildString {
+    appendLine()
+    append("$label ${Moment.written(span.sourceTime, zone)}")
+    key?.let { append(" ${belonging(it)}") }
+    appendLine()
+    appendLine(span.text)
+}
+
+/**
+ * Where a piece of material belongs, as the model sees it.
+ *
+ * The two cases are spelled out rather than rendered as one label, because they are not the same
+ * claim: naming a body of work says the material belongs to it, and naming a person says nothing
+ * does. A prompt that called both a body of work would be asserting the second into the first.
+ */
+internal fun belonging(key: GroupingKey): String = when (key) {
+    is GroupingKey.OfBodyOfWork -> "(Body of work: ${key.label})"
+    is GroupingKey.OfPerson -> "(Person: ${key.label})"
+}
+
+/**
  * The one model call, and the reading of what came back.
  *
- * **Shared, parameterised, and the only place on the answer path that spends the model on prose.**
+ * **Shared, parameterised, and where every shape but the fallback spends the model on prose.** The
+ * fallback's call is an exchange its model may read on from, which is a stage of its own.
  * A shape chooses how its call is sized and whether it may search the open web; everything else —
  * sizing the call against what the request has left, reading the stop reason before the text,
  * turning a reply into variants, charging what it cost — is the same everywhere and is machinery.

@@ -21,6 +21,8 @@ import io.github.ragnorrs.mainbrain.domain.answer.Reach
 import io.github.ragnorrs.mainbrain.domain.answer.Retrieval
 import io.github.ragnorrs.mainbrain.domain.answer.Subject
 import io.github.ragnorrs.mainbrain.domain.answer.Turn
+import io.github.ragnorrs.mainbrain.domain.answer.shape.freeform.Found
+import io.github.ragnorrs.mainbrain.domain.answer.shape.freeform.corpusReads
 import io.github.ragnorrs.mainbrain.domain.entity.Client
 import io.github.ragnorrs.mainbrain.domain.entity.Cluster
 import io.github.ragnorrs.mainbrain.domain.entity.Commitment
@@ -386,6 +388,98 @@ class ReadsTest {
         assertEquals(HttpStatusCode.BadRequest, blank.status)
         assertEquals(HttpStatusCode.ServiceUnavailable, unindexed.status)
         assertEquals(MessageKey.CANNOT_ANSWER_RIGHT_NOW, unindexed.body<Failure>().key)
+    }
+
+    // --- the same reads, offered to the answer path's own model ------------------------------
+
+    @Test
+    fun `the reads a model is offered accept and refuse exactly what these routes do`(): Unit = testApplication {
+        // One tool set and not two: what a client outside reaches the corpus by is what an answer
+        // composed here may read on by, parameter for parameter and bound for bound. The two are
+        // written apart — a route parses a query string and a read parses a call — so what holds
+        // them together is this, asked of both with the same arguments.
+        //
+        // Over what either declares. An argument neither declares is the one place they part: the
+        // conversation and search routes ignore one, as a query string's stray key is ignored,
+        // where a read refuses it — a model that wrote an argument meant something by it, and
+        // answered as though it had not it would never learn the read took none.
+        val corpus = Corpus()
+        serving(corpus)
+        val offered = corpusReads(
+            retrieval = corpus,
+            directory = corpus,
+            lookup = Lookup(corpus, corpus),
+            conversation = corpus::conversation,
+            clock = Clock.fixed(NOW, ZoneOffset.UTC),
+            zone = ZoneOffset.UTC,
+        ).associateBy { it.spec.name }
+        val room = Citation.render(SpanId(RecordKind.CONVERSATION, ROOM))
+        val asked = listOf(
+            "read_conversation" to mapOf("id" to room),
+            "read_conversation" to mapOf("id" to room, "limit" to "500"),
+            "read_conversation" to mapOf("id" to room, "limit" to "501"),
+            "read_conversation" to mapOf("id" to room, "limit" to "0"),
+            "read_conversation" to mapOf("id" to "not an identifier"),
+            "read_conversation" to mapOf("id" to Citation.render(SpanId(RecordKind.MESSAGE, said(1)))),
+            "list_entities" to mapOf("kind" to "commitments"),
+            "list_entities" to mapOf("kind" to "statements", "limit" to "500"),
+            "list_entities" to mapOf("kind" to "contacts", "limit" to "501"),
+            "list_entities" to mapOf("kind" to "clients", "offset" to "10000000"),
+            "list_entities" to mapOf("kind" to "clients", "offset" to "10000001"),
+            "list_entities" to mapOf("kind" to "events"),
+            "list_entities" to mapOf("kind" to "events", "when" to "past", "days" to "3650"),
+            "list_entities" to mapOf("kind" to "events", "when" to "past", "days" to "3651"),
+            "list_entities" to mapOf("kind" to "events", "when" to "undated"),
+            "list_entities" to mapOf("kind" to "events", "when" to "undated", "days" to "7"),
+            "list_entities" to mapOf("kind" to "events", "when" to "soon"),
+            "list_entities" to mapOf("kind" to "commitments", "when" to "past"),
+            "list_entities" to mapOf("kind" to "commitments", "days" to "7"),
+            "list_entities" to mapOf("kind" to "statements", "wehn" to "past"),
+            "list_entities" to mapOf("kind" to "everything"),
+            "search_index" to mapOf("q" to "a question naming nobody"),
+            "search_index" to mapOf("q" to "a question", "limit" to "100"),
+            "search_index" to mapOf("q" to "a question", "limit" to "101"),
+            "search_index" to mapOf("q" to "  "),
+        )
+
+        for ((tool, arguments) in asked) {
+            val route = when (tool) {
+                "read_conversation" -> CONVERSATION
+                "search_index" -> SEARCH
+                else -> "/entities/${arguments.getValue("kind")}"
+            }
+            val response = asked(route) {
+                arguments.filterKeys { it != "kind" }.forEach { (name, value) -> parameter(name, value) }
+            }
+            val refused = offered.getValue(tool).read(arguments) is Found.Refused
+
+            assertTrue(response.status == HttpStatusCode.OK || response.status == HttpStatusCode.BadRequest) {
+                "$tool $arguments came back ${response.status} from the route, which this case does not cover."
+            }
+            assertEquals(response.status == HttpStatusCode.BadRequest, refused) {
+                "$tool $arguments: the route answered ${response.status} and the read " +
+                    (if (refused) "refused it" else "made it") + ", so the two take different things."
+            }
+        }
+    }
+
+    @Test
+    fun `the reads a model is offered take the parameters these routes read, and no others`() {
+        // The names, which the case above cannot hold on its own: a parameter one side had and the
+        // other lacked would simply never be asked of both.
+        val takes = corpusReads(
+            retrieval = Corpus(),
+            directory = Corpus(),
+            lookup = Lookup(Corpus(), Corpus()),
+            conversation = { null },
+            clock = Clock.fixed(NOW, ZoneOffset.UTC),
+            zone = ZoneOffset.UTC,
+        ).associate { read -> read.spec.name to read.spec.parameters.map { it.name }.toSet() }
+
+        assertEquals(setOf("id", "limit"), takes["read_conversation"])
+        // The kind is the route's last path segment, and a parameter here.
+        assertEquals(setOf("kind", "limit", "offset", "when", "days"), takes["list_entities"])
+        assertEquals(setOf("q", "limit"), takes["search_index"])
     }
 
     // --- the application under test -----------------------------------------------------------

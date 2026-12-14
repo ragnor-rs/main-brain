@@ -732,6 +732,48 @@
       }
     },
     {
+      "id": "ask-every-body-of-work",
+      "note": "An aggregate over entities, which is one of the two questions the fallback reads past its first search for. One of the bodies of work this must name holds no message at all, so nothing is indexed under it and no ranking of the corpus can put it in front of the model: it is reachable only by listing what the system has recognised. An answer naming it has paged the listing; one built from the ranked read alone names the bodies of work that happen to have been written in and stops there. The names are a directory and not material, so they are reported uncited and retrieval is opted out: there is no span to require. Organisation names are the whole of what is asserted, and only ones no recognition count is taken over.",
+      "shape": "ask",
+      "command": "ask",
+      "text": "Перечисли все рабочие темы, которые у нас заведены, включая те, где пока ничего не написано.",
+      "scores_retrieval": false,
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["Fenwick Dairy", "Linden Park", "Harbor Grain", "Orchard Mills"],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "ask-body-of-work-with-nothing-said",
+      "note": "A follow-up that depends on a first lookup, which is the other question the fallback reads on for. Which body of work is silent cannot be read off any message, since the answer is the one nothing was written under: it takes the listing of what is recognised and then a read of the conversations it names, and the one that comes back empty is the answer. Guards against the absence being guessed from the ranked read, where every body of work that appears has by construction been written in. Retrieval is opted out for the reason the case above gives: the answer rests on a read returning nothing, and there is no span to require.",
+      "shape": "ask",
+      "command": "ask",
+      "text": "В какой из заведённых рабочих тем нет ни одного сообщения?",
+      "scores_retrieval": false,
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["Fenwick Dairy"],
+        "must_not_mention": []
+      }
+    },
+    {
+      "id": "ask-what-followed-a-request",
+      "note": "A question about what came after something, asked through the exchange that may read on. The thread is short enough that the ranked read's widening can hold all of it, so this does not show that a second read was needed; what it holds is that an answer composed by that exchange still reads to the end of a thread and cites the turn that settles it, with reads on offer. The figure is the rate the last turn fixes, which an answer stopping at the first rate quoted does not carry alone.",
+      "shape": "ask",
+      "command": "ask",
+      "text": "Что нам ответили после того, как мы попросили шаблон транспортной накладной, и какая ставка в итоге зафиксирована?",
+      "retrieval": {
+        "must_include": ["MESSAGE/TELEGRAM/-1001:2002:25#0"],
+        "must_exclude": []
+      },
+      "answer": {
+        "outcome": "text",
+        "must_mention": ["1140"],
+        "must_not_mention": []
+      }
+    },
+    {
       "id": "research-open",
       "note": "Research answers from material the corpus never held, so a fixed corpus can pin neither what it retrieves nor what figures its prose should carry: both dimensions are ungraded here. What is still worth asserting is that it answers at all, comes back as text, and claims nothing ungrounded — which is what routing, the outcome kind and the citation score cover.",
       "shape": "research",

@@ -3,7 +3,6 @@ package io.github.ragnorrs.mainbrain.domain.answer.shape.freeform
 import io.github.ragnorrs.mainbrain.domain.ModelProvider
 import io.github.ragnorrs.mainbrain.domain.answer.Assemble
 import io.github.ragnorrs.mainbrain.domain.answer.Exchange
-import io.github.ragnorrs.mainbrain.domain.answer.Generate
 import io.github.ragnorrs.mainbrain.domain.answer.Grouping
 import io.github.ragnorrs.mainbrain.domain.answer.Lookup
 import io.github.ragnorrs.mainbrain.domain.answer.Material
@@ -31,13 +30,13 @@ import java.time.ZoneId
  * for them; this one has to work from a ranking, which is why it has no fixtures and why it is where
  * a request goes rather than where one is sent.
  *
- * **Its retrieval is a ranked lookup rather than a loop, and that is less than the design asks for.**
- * An agentic fallback would let the model search, read, and search again — deciding for itself what
- * to look for next — and that needs a model call that can be handed a tool and resumed with its
- * result. [ModelProvider] offers one tool, the provider's own web search, which runs on the
- * provider's side; there is no entry point for a tool this system implements, so the corpus cannot be
- * put inside the loop. A single ranked read is what the port supports, and widening the port is a
- * change to the model seam rather than to a shape.
+ * **Its retrieval opens with a ranked lookup and goes on as a loop where the model asks it to.** One
+ * ranking cannot reach an aggregate over everything of a kind, or a second lookup that depends on
+ * what the first turned up, so the model is offered the corpus's own reads — [Reading.reads] — and
+ * may search, read and search again, deciding for itself what to look for next. The ranked read
+ * stays in front of all of it: a question it answers costs the one call it always did, and it is
+ * what the answer is composed from when the loop is bounded out or there is nothing to read by.
+ * [ReadLoop] is the stage and says what bounds it.
  *
  * **It states the present, which the shape reporting where things stand also does.** A ranking is the only thing
  * between the question and the whole corpus, so what one reply carries can be months apart in date —
@@ -49,11 +48,13 @@ import java.time.ZoneId
  *   date against. Required rather than defaulted, for the reason `Assemble` gives for taking none: a
  *   shape whose instruction mentions the present and was handed no clock states a rule about a line
  *   that is not there, and the omission would be silent.
+ * @param reading what the model may read beyond the ranking, and what bounds the reading. Defaulted
+ *   to nothing, which is this shape answering from its ranked read in one call.
  */
-// Seven parameters is the count detekt refuses, and `Assemble` carries the same suppression for the
-// same reason: each one is a port or a fact about this shape's own material, and collapsing the
-// zone and the clock into a time object would hide two different questions — which calendar the
-// material is dated on, and when now is — behind one type.
+// More parameters than detekt allows, and `Assemble` carries the same suppression for the same
+// reason: each one is a port or a fact about this shape's own material, and collapsing the zone and
+// the clock into a time object would hide two different questions — which calendar the material is
+// dated on, and when now is — behind one type.
 @Suppress("LongParameterList")
 class FreeformShape(
     model: ModelProvider,
@@ -63,6 +64,7 @@ class FreeformShape(
     zone: ZoneId,
     clock: Clock,
     sizing: Sizing = Sizing.ANSWERING,
+    reading: Reading = Reading(),
 ) : Shape {
 
     override val id = ShapeId("ask")
@@ -77,7 +79,7 @@ class FreeformShape(
      */
     override val description =
         "Anything that is not one of the others, answered from whatever the corpus ranks highest " +
-            "for the question."
+            "for the question and whatever is read on from there."
 
     /**
      * Nothing.
@@ -122,13 +124,78 @@ class FreeformShape(
      */
     override val assertsFindings = false
 
+    /**
+     * The ranked read, the prompt built from it, and the call that may read on from there.
+     *
+     * **The instruction says what the reads are only where there are reads**, so a shape built with
+     * none sends the prompt it always sent. It is decided here, once, and not per request: the
+     * system block is the cached prefix, and one that changed with what a day had left would be
+     * rewritten on the questions that could least afford it.
+     */
     override val stages: List<Stage> = listOf(
         RetrieveByRanking(lookup, retrieval),
-        Assemble(INSTRUCTION, variants, grouping, zone = zone, clock = clock),
-        Generate(model, sizing),
+        Assemble(
+            if (reading.reads.isEmpty()) INSTRUCTION else "$INSTRUCTION\n\n$READING",
+            variants,
+            grouping,
+            zone = zone,
+            clock = clock,
+        ),
+        ReadLoop(model, reading, retrieval, grouping, zone, sizing),
     )
 
     private companion object {
+
+        /**
+         * What the model is told about reading further, where it may.
+         *
+         * **It says when not to read before it says how**, because a model handed tools uses them:
+         * the ranked read answers most questions that arrive here, and a search made out of
+         * diligence costs the asker the wait and the day its allowance.
+         *
+         * **A count is permitted here and nowhere else in this instruction, and the paragraph says
+         * which count.** The rule against turning what can be seen into a count of the corpus was
+         * written over a ranked sample, where no count is knowable. A listing paged to its end is
+         * the opposite case — it is the whole of a kind, as far as this system has recognised it —
+         * and an aggregate is one of the two questions the loop exists for. So the count is tied to
+         * the listing having been read to its end, and to being stated as a count of what was
+         * recognised; without that sentence the two rules are obeyed against each other and the
+         * model picks.
+         *
+         * **What it may not do when a read is denied it is the paragraph the bounds rest on.** Every
+         * bound ends the reading and not the answer — see [ReadLoop] — so the last turn is composed
+         * by a model that was mid-way through looking something up. The gap is named in prose
+         * because nothing can be cited for a read that did not happen, which is the same reason the
+         * scope and the absence sentences above are prose.
+         */
+        val READING = """
+            You may read further than the material you were given. Three reads are on offer:
+            search_index ranks the corpus against words of your choosing, read_conversation reads
+            one thread, and list_entities pages through what this system has recognised across every
+            conversation — commitments, events, statements about a contact, contacts and clients.
+            Where the material in front of you answers the question, answer it: a read costs the
+            asker a wait. Read where the material does not answer, where the question is about all
+            of something rather than about one thread, or where the answer depends on something a
+            first read turned up.
+
+            What a read returns is material like the rest. Each piece carries a number that
+            continues the numbering you were given, and is cited by it. A Thread line under a piece
+            names the conversation it is from, which is what read_conversation takes. A name a read
+            lists without a number is what this system calls somebody or something: it is not
+            material and is not cited.
+
+            A read returns a page. Where it says more is held, what you have is a part of it: page
+            on before you report how many there are or say that something is not there. A listing
+            you have read to its end is the one thing here you may count, and the count is of what
+            this system has recognised, said as that; what a ranking or a search returned is still a
+            sample, and the rule above against counting it still holds.
+
+            Reads are bounded. Where one fails, or where you are told that no further reads are
+            available, do not guess at what it would have returned. Answer from what you have, and
+            say in a sentence of its own what you set out to read and could not. That sentence is
+            about this search rather than about the material, so it is ordinary prose and carries no
+            citation.
+        """.trimIndent()
 
         /**
          * What the fallback is told, the half of its own read it has to be told about, and the

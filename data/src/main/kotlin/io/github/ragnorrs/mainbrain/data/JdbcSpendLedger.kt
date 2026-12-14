@@ -24,12 +24,27 @@ class JdbcSpendLedger(private val database: Database) : SpendLedger {
             "A span from $from until $until covers no time, so it would total nothing and read as " +
                 "a span that was paid for and cost nothing."
         }
-        return database.query { connection -> connection.readSpend(deriver, from, until) }
+        return database.query { connection -> connection.readSpend(deriver.account(), from, until) }
     }
 
     override suspend fun charge(deriver: Deriver, usage: TokenUsage) {
-        database.transaction { connection -> connection.writeCharge(deriver, usage) }
+        database.transaction { connection -> connection.writeCharge(deriver.account(), usage) }
     }
+
+    override suspend fun readingSpentBetween(from: Instant, until: Instant): TokenUsage {
+        require(from < until) {
+            "A span from $from until $until covers no time, so it would total nothing and read as " +
+                "a span that was paid for and cost nothing."
+        }
+        return database.query { connection -> connection.readSpend(READING, from, until) }
+    }
+
+    override suspend fun chargeReading(usage: TokenUsage) {
+        database.transaction { connection -> connection.writeCharge(READING, usage) }
+    }
+
+    /** The name a pass's spend is kept under, which is the one the watermark keeps it under. */
+    private fun Deriver.account(): String = name.lowercase()
 
     /**
      * Both tables in one read, because a day's spend is the sum of them and neither alone is it.
@@ -38,13 +53,13 @@ class JdbcSpendLedger(private val database: Database) : SpendLedger {
      * total a span that never existed, which for a bound that stops a stage spending is the
      * direction that lets it overspend.
      */
-    private fun Connection.readSpend(deriver: Deriver, from: Instant, until: Instant): TokenUsage =
+    private fun Connection.readSpend(account: String, from: Instant, until: Instant): TokenUsage =
         prepareStatement(SELECT_SPEND).use { statement ->
             statement.bind {
-                string(deriver.name.lowercase())
+                string(account)
                 instant(from)
                 instant(until)
-                string(deriver.name.lowercase())
+                string(account)
                 instant(from)
                 instant(until)
             }
@@ -61,10 +76,10 @@ class JdbcSpendLedger(private val database: Database) : SpendLedger {
             }
         }
 
-    private fun Connection.writeCharge(deriver: Deriver, usage: TokenUsage) {
+    private fun Connection.writeCharge(account: String, usage: TokenUsage) {
         prepareStatement(INSERT_CHARGE).use { statement ->
             statement.bind {
-                string(deriver.name.lowercase())
+                string(account)
                 long(usage.inputTokens)
                 long(usage.outputTokens)
                 long(usage.cacheReadTokens)
@@ -75,6 +90,14 @@ class JdbcSpendLedger(private val database: Database) : SpendLedger {
     }
 
     private companion object {
+
+        /**
+         * The account a question's reading is kept under, beside the passes' own.
+         *
+         * One value in the column the passes are named in, admitted by the same constraint, so a
+         * day's reading is totalled by the statement that totals a pass's and cannot drift from it.
+         */
+        const val READING = "answer"
 
         /**
          * The four counters, summed across the collections and the charges of one pass in a span.

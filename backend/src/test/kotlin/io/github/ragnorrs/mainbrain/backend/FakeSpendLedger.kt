@@ -58,4 +58,27 @@ class FakeSpendLedger(
     override suspend fun charge(deriver: Deriver, usage: TokenUsage) {
         charges += deriver to usage
     }
+
+    /** What questions have been charged for reading, in the order they were charged. */
+    val reading = mutableListOf<TokenUsage>()
+
+    /** What the store is to say a day's reading had cost before anything here charged it. */
+    var readingBefore: TokenUsage = TokenUsage.NONE
+
+    /** Set to have the store refuse the next charge, as a store that has gone away does. */
+    var failingCharge: Exception? = null
+
+    /** Set to have the store refuse the next read of a day's reading. */
+    var failingRead: Exception? = null
+
+    override suspend fun readingSpentBetween(from: Instant, until: Instant): TokenUsage {
+        require(from < until) { "A span from $from until $until covers no time." }
+        failingRead?.let { throw it }
+        return reading.fold(readingBefore) { total, charge -> total + charge }
+    }
+
+    override suspend fun chargeReading(usage: TokenUsage) {
+        failingCharge?.let { throw it }
+        reading += usage
+    }
 }

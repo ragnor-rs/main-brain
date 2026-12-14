@@ -158,6 +158,16 @@ never does, so no message a reader is shown moves with them. Their behaviour is 
 `ReadsTest` and the store's half by `DirectoryStoreTest`; the case that reads them through a
 running stack arrives with that server.
 
+**No case for a free-text answer reading past its first search.** `test_answer.py` asks a question
+naming nobody, and the exchange that answers it is the one that may read further, so the
+composition is covered where the first search answers. Whether the model then asks for a read is
+its own decision question by question, and whether a bound stops it depends on what the day has
+spent — so a case could assert neither from outside without planting material that only a second
+lookup reaches, which is the closed loop above. Until then the rounds, the bounds and what the
+model is told when one bites are held in-process by `ReadLoopTest`, the reads themselves by
+`CorpusReadsTest`, and whether an aggregate and a follow-up are answered at all by the evaluation
+set's own cases.
+
 **No case for the derived passes' state line.** The backend's `pass-state` line says where each
 stage of a sweep ended, and its one reader is the evaluation set's corpus wait, which holds the
 cases until every recognition stage has caught up. Nothing a reader of the bot is shown moves with

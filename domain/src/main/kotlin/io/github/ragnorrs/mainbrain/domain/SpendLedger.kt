@@ -62,4 +62,20 @@ interface SpendLedger {
      * pass charging its own call knows the stage by a name of its own that nothing else reads.
      */
     suspend fun charge(deriver: Deriver, usage: TokenUsage)
+
+    /**
+     * What the answer path's reading was billed in `[from, until)`.
+     *
+     * **The one spend here that no pass made.** A question answered by reading further into the
+     * corpus is billed per round, and those rounds are bounded by a day as a pass's reading is — so
+     * they are recorded where a day's spend is recorded, under an account of their own. Not a
+     * [Deriver]: that is the watermark's notion of a pass, with an exclusion and a mark behind it,
+     * and a question has neither.
+     *
+     * The span is half-open and asked for, for the reasons [spentBetween] gives.
+     */
+    suspend fun readingSpentBetween(from: Instant, until: Instant): TokenUsage
+
+    /** Record that the provider billed [usage] for one question's reading. */
+    suspend fun chargeReading(usage: TokenUsage)
 }

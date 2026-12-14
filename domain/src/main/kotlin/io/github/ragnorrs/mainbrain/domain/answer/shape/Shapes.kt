@@ -9,6 +9,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.ShapeRegistry
 import io.github.ragnorrs.mainbrain.domain.answer.Sizing
 import io.github.ragnorrs.mainbrain.domain.answer.shape.draft.DraftShape
 import io.github.ragnorrs.mainbrain.domain.answer.shape.freeform.FreeformShape
+import io.github.ragnorrs.mainbrain.domain.answer.shape.freeform.Reading
 import io.github.ragnorrs.mainbrain.domain.answer.shape.prepare.PrepareShape
 import io.github.ragnorrs.mainbrain.domain.answer.shape.research.ResearchShape
 import io.github.ragnorrs.mainbrain.domain.answer.shape.status.StatusShape
@@ -44,7 +45,8 @@ import java.time.ZoneId
  * @param classifier what reads free text when no command named a shape. Absent is a working
  *   configuration: free text then takes the fallback, which is what an interface that only ever sends
  *   commands wants.
- * @param answering how the four corpus-reading shapes and the fallback size their one model call.
+ * @param answering how the four corpus-reading shapes size their one model call, and the fallback
+ *   each turn of its exchange.
  *   One value for all five, because they do the same kind of work on the same kind of material —
  *   a per-shape effort would be five numbers nobody could tune against each other.
  * @param researching and how the open-web shape sizes its own, which is deliberately separate: it
@@ -70,6 +72,10 @@ import java.time.ZoneId
  *   one. A shape that composes text needs no present: a drafted reply is read when it is sent, and
  *   the open-web answer is not dated by this corpus. Which it is is each shape's own declaration,
  *   which is why this is passed per shape rather than read off a list of them here.
+ * @param reading what the fallback's model may read beyond its ranking, and what bounds the reading.
+ *   The fallback's alone: the three shapes that read the corpus are handed a fixed query set, and
+ *   the open-web shape's loop is the provider's. Absent is a working configuration, as an absent
+ *   classifier is: the fallback then answers from its ranked read in one call.
  */
 @Suppress("LongParameterList")
 fun shapes(
@@ -82,6 +88,7 @@ fun shapes(
     classifier: Classifier? = null,
     answering: Sizing = Sizing.ANSWERING,
     researching: Sizing = Sizing.RESEARCHING,
+    reading: Reading = Reading(),
 ): ShapeRegistry = ShapeRegistry(
     shapes = listOf(
         // In delivery order, which is also roughly the order they are used in: the daily driver
@@ -129,6 +136,7 @@ fun shapes(
         sizing = answering,
         zone = zone,
         clock = clock,
+        reading = reading,
     ),
     classifier = classifier,
 )

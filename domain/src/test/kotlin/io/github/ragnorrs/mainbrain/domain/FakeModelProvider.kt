@@ -99,14 +99,73 @@ class FakeModelProvider(
 
     override fun version(): String = version
 
+    /** The tools each request that offered any was sent with, in order. */
+    val offered = mutableListOf<List<ToolSpec>>()
+
+    /** Every turn carried on, in order: what its calls were answered with and what was asked of it. */
+    val resumed = mutableListOf<Resumed>()
+
+    data class Resumed(val results: List<ToolResult>, val maxTokens: Int, val withdrawn: String?)
+
+    /** How many scripted replies have been handed back, across every way of asking. */
+    private var asked = 0
+
+    /**
+     * A request with tools on offer takes the next scripted reply, as [respond] does.
+     *
+     * With no tools it *is* [respond], which is what the port's default says of every provider — so
+     * a stage that withdrew its tools before asking is asserted through the same list a stage with
+     * none is.
+     */
+    override suspend fun converse(
+        request: ModelRequest,
+        tools: List<ToolSpec>,
+        written: (String) -> Unit,
+    ): ToolTurn {
+        if (tools.isEmpty()) return ToolTurn.Finished(respond(request, written))
+        _requests += request
+        offered += tools
+        return turn(written)
+    }
+
+    override suspend fun resume(
+        thread: ToolThread,
+        results: List<ToolResult>,
+        maxTokens: Int,
+        withdrawn: String?,
+        written: (String) -> Unit,
+    ): ToolTurn {
+        resumed += Resumed(results, maxTokens, withdrawn)
+        return turn(written)
+    }
+
+    /** The next scripted reply as a turn, its text handed to [written] the way a stream would. */
+    private fun turn(written: (String) -> Unit): ToolTurn =
+        when (val reply = replies[minOf(asked++, replies.size - 1)]) {
+            is Reply.Returns -> ToolTurn.Finished(reply.outcome).also {
+                (reply.outcome as? ModelOutcome.Answered)?.let { written(it.text) }
+            }
+            is Reply.Fails -> throw reply.failure
+            is Reply.Calls -> ToolTurn.Calling(reply.calls, Thread, reply.usage).also {
+                reply.said?.let(written)
+            }
+        }
+
+    /** What a turn waiting on calls is carried on by. The fake keeps nothing behind it. */
+    private object Thread : ToolThread
+
     override suspend fun respond(request: ModelRequest): ModelOutcome {
         _requests += request
         // The last entry repeats rather than the queue being exhausted. Running off the end
         // of a list of replies would fail as an index error inside the fake, which reads as a
         // bug in the double rather than as the test asking for more calls than it scripted.
-        return when (val reply = replies[minOf(_requests.size - 1, replies.size - 1)]) {
+        return when (val reply = replies[minOf(asked++, replies.size - 1)]) {
             is Reply.Returns -> reply.outcome
             is Reply.Fails -> throw reply.failure
+            is Reply.Calls -> error(
+                "The script has the model ask for a tool on a request that offered none, which " +
+                    "no provider does. The test scripted more rounds than the stage took.",
+            )
         }
     }
 
@@ -223,10 +282,26 @@ class FakeModelProvider(
 
         data class Fails(val failure: Throwable) : Reply
 
+        /** The model stops to ask for [calls], which only a request offering tools can come to. */
+        data class Calls(
+            val calls: List<ToolCall>,
+            val usage: TokenUsage = SAMPLE_USAGE,
+            /** What the turn wrote before it asked, where a case is about what a watcher was shown. */
+            val said: String? = null,
+        ) : Reply
+
         companion object {
             /** A complete answer. */
             fun of(text: String, usage: TokenUsage = SAMPLE_USAGE): Reply =
                 Returns(ModelOutcome.Answered(text, usage))
+
+            /** One call, identified by the tool it names so a result can be matched to it. */
+            fun calling(
+                tool: String,
+                arguments: Map<String, String> = emptyMap(),
+                usage: TokenUsage = SAMPLE_USAGE,
+                id: String = "call-$tool",
+            ): Reply = Calls(listOf(ToolCall(id, tool, arguments)), usage)
 
             /** A call that ran out of room. */
             fun truncated(partial: String, usage: TokenUsage = SAMPLE_USAGE): Reply =
