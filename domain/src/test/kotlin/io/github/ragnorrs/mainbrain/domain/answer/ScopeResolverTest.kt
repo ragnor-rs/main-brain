@@ -336,23 +336,31 @@ class ScopeResolverTest {
         assertEquals(setOf(one, another, partial), ask.options.toSet())
     }
 
+    /**
+     * One subject named whole is often two records, a client and the conversation its label was
+     * read from. Among the exact matches they still compose, so a partial match beside them leaves
+     * the narrow record answered with the broad one as context, rather than three readings asked
+     * between.
+     */
     @Test
-    fun `an exact match among related ones still composes as before`(): Unit = runBlocking {
-        val organisation = client("north", exact = true)
+    fun `the subject named whole composes with its own records over a partial match`(): Unit = runBlocking {
+        val organisation = client("north", score = 0.5, exact = true)
         val thread = Candidate(
             Referent.OfConversation(ExternalId(Source.TELEGRAM, "north")),
             "north",
-            1.0,
+            0.5,
             parents = listOf(organisation.referent),
             exact = true,
         )
-        val search = FakeSearch(matches = listOf(organisation, thread))
+        val longer = client("north harbour", score = 0.7)
+        val search = FakeSearch(matches = listOf(longer, organisation, thread))
 
         val scope = ScopeResolver(search).resolve("north", setOf(SubjectKind.CLIENT, SubjectKind.CONVERSATION))
 
         val resolved = assertIs<Scope.Resolved>(scope)
         assertEquals(thread, resolved.subject.focus)
         assertEquals(listOf(organisation), resolved.subject.context)
+        assertEquals(listOf(longer), resolved.alternatives)
     }
 
     /**

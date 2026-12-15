@@ -1683,9 +1683,15 @@ In order:
   same way and is the same rule: the work is what is answered and its strands — each a
   client and the conversation that client's label was read from — are what it is answered
   against, so what reaches retrieval is the whole of the work rather than a strand of it.
-- **Several and unrelated — ask, with something to answer by.** Two different clients
-  matching one name is a menu, and a chat interface can afford a question where a batch
-  process cannot. A menu is answered by naming the option that was meant, so an option
+- **Several and unrelated, one of them named whole — resolve to it.** A name that is one
+  subject's whole label means that subject, however many others it only begins or sits
+  inside. The rules above are applied again to the subjects named whole alone; one narrow
+  subject among them is the answer, and the partial matches are offered as alternatives.
+  Whole means equal once both sides are folded, so the form the reduction below reads as one
+  name counts as named whole.
+- **Several and unrelated otherwise — ask, with something to answer by.** Two different
+  clients matching one name, or both named whole by it, is a menu, and a chat interface can
+  afford a question where a batch process cannot. A menu is answered by naming the option that was meant, so an option
   carries the handle its subject goes by where there is one: a label is not a key, and two
   people who share one would otherwise be offered a choice whose every answer returns the
   same question. Where nothing on offer can be told apart that way, it is said rather than
@@ -1754,7 +1760,9 @@ rather than a transliteration of it; such a subject resolves by the surname besi
 
 The reduction is paid for in the other direction, which is stated rather than implied: two
 names differing only by what it removes are read as one name, and offered as two readings
-of it.
+of it. And a label that folds to the typed name counts as that name given whole, so it is
+resolved to over partial matches without a menu, even where it differs from what was typed by
+what the fold removes.
 
 The comparison also aligns to the start of a word. The ways somebody under-specifies a
 name are to give one of its words or to give the beginning of one, and both of those begin a

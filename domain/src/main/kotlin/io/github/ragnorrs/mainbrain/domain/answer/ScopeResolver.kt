@@ -596,8 +596,10 @@ sealed interface Referent {
  * [exact] says the name agreed with this subject's stored label or handle as a whole, rather than
  * with its beginning or a word inside it. It is carried apart from [score] because the score folds
  * in rarity, so a whole name carried by two subjects can score below a word of a rarer one — and
- * which match is the whole name is what decides between unrelated readings. False for anything no
- * name was compared with: the inbox, and a subject reached by traversal.
+ * which match is the whole name is what decides between unrelated readings. *As a whole* is under
+ * the same comparison [SubjectSearch.matching] makes, so a label that differs from the typed name
+ * only by what crossing a script reduces counts as given whole. False for anything no name was
+ * compared with: the inbox, and a subject reached by traversal.
  */
 data class Candidate(
     val referent: Referent,
