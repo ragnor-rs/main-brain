@@ -885,6 +885,25 @@ class OutcomeRendererTest {
         }
     }
 
+    @Test
+    fun `an age English does not word is counted by the floor's rule, in the floor's words`() {
+        // A bundle without the entry English's rule picks for twenty-one falls back to the floor's
+        // noun — and the floor puts twenty-one in its one form, not the many form English chose.
+        val holed = Catalogue.read(Catalogue.ENGLISH) - "bot.${BotKey.AGE_DAYS_MANY.name}"
+        val partial = Catalogue.checked(
+            mapOf(Catalogue.FLOOR to Catalogue.read(Catalogue.FLOOR), Catalogue.ENGLISH to holed),
+            Catalogue.FLOOR,
+        )
+        val rendered = OutcomeRenderer(partial, Clock.fixed(NOW, ZoneOffset.UTC), ZoneOffset.UTC)
+        val response = AnswerResponse(
+            outcome = Outcome.SendStatus(MessageKey.NOTHING_TO_ANSWER_FROM),
+            freshness = Freshness(completeThrough = NOW.minus(Duration.ofDays(21)).toString()),
+        )
+        val floorAge = partial.text(BotKey.AGE_DAYS_ONE, Catalogue.FLOOR, "21")
+        val footer = assertNotNull(rendered.render(response, Catalogue.ENGLISH).single().footer)
+        assertTrue(floorAge in footer) { "Expected the floor's one form for 21 days in: $footer" }
+    }
+
     /** What is said about the corpus, for material gathered [elapsed] before now. */
     private fun freshnessLine(elapsed: Duration, locale: String? = null): String {
         val response = AnswerResponse(

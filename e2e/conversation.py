@@ -55,6 +55,7 @@ def bundle(language: str) -> Path:
     """The bot's catalogue file for `language`, beside the Russian one `CATALOGUE` names."""
     return CATALOGUE.with_name(f"messages_{language}.properties")
 
+
 #: What separates one cited assertion from the next in a composed answer.
 #:
 #: Asserted on because the assertions are most of an answer: they were validated and then

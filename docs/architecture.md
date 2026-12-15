@@ -1753,7 +1753,7 @@ a wrong subject recoverable in one turn instead of invisible. The pipeline choos
 subject; the model is told what it chose against.
 
 **A name is compared in a form that crosses the script it was written in.** The corpus is
-Russian and the interface answers in Russian, so a reader writes a name as their own
+Russian and a reader asks in their own language, so a reader writes a name as their own
 question writes it, while a source stores whatever script the display name was registered
 in — and a label is copied from the source rather than transliterated, so the two forms
 share no character. Both sides are folded to one comparable form instead: the letters that

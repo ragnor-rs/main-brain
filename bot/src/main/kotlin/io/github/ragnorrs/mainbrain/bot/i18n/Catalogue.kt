@@ -90,9 +90,19 @@ internal class Catalogue private constructor(
      *
      * For whoever has to apply a language's own rules to what this returns — a plural is chosen
      * between entries, and the rule choosing has to be the one of the language the entries are
-     * written in. A bundle shipped complete is what makes this one answer for every key of it.
+     * written in. A key that language's bundle lacks is in the floor's words; [translates] says
+     * which.
      */
     fun language(locale: String?): String = languageOf(locale)?.takeIf(locales::containsKey) ?: floor
+
+    /**
+     * Whether [language]'s own bundle words [key], rather than the floor's standing in for it.
+     *
+     * For whoever applies [language]'s rules to the entry: a key that falls back is in the floor's
+     * words, and has to be treated by the floor's rules.
+     */
+    fun translates(key: BotKey, language: String): Boolean =
+        !locales[language]?.get(BOT_PREFIX + key.name).isNullOrBlank()
 
     /** The language part of a tag, whether its region follows a hyphen or an underscore. */
     private fun languageOf(locale: String?): String? =

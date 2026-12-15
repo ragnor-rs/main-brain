@@ -118,18 +118,21 @@ internal class Age(
      * catalogue substitutes literally rather than through `MessageFormat` — see `Catalogue.fill`,
      * where that is a deliberate choice — so a plural is picked by choosing between entries.
      *
-     * **The rule is the one of the language the entries are written in**, which the catalogue
-     * names: a reader of a locale nothing ships reads the floor's nouns, and has to have them
-     * counted by the floor's rule. How many categories a language has is its own business — one
-     * whose categories differ from both below takes a branch here, and English, which has two,
-     * never reaches its few entry.
+     * **The rule is the one of the language the entry is written in**, which the catalogue names:
+     * a reader of a locale nothing ships reads the floor's nouns, and has to have them counted by
+     * the floor's rule — and so does a reader whose bundle lacks the entry its rule picked, which
+     * would otherwise get the floor's noun in a category the floor would not have chosen. How many
+     * categories a language has is its own business — one whose categories differ from both below
+     * takes a branch here, and English, which has two, never reaches its few entry.
      */
     private fun counted(count: Long, one: BotKey, few: BotKey, many: BotKey, locale: String?): String {
-        val key = when (catalogue.language(locale)) {
-            Catalogue.ENGLISH -> if (count == 1L) one else many
-            else -> floorCategory(count, one, few, many)
+        val english = if (count == 1L) one else many
+        val (key, language) = when {
+            catalogue.language(locale) == Catalogue.ENGLISH && catalogue.translates(english, Catalogue.ENGLISH) ->
+                english to Catalogue.ENGLISH
+            else -> floorCategory(count, one, few, many) to Catalogue.FLOOR
         }
-        return catalogue.text(key, locale, count.toString())
+        return catalogue.text(key, language, count.toString())
     }
 
     /** The floor locale's three categories, for a whole count. */
