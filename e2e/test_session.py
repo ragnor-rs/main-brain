@@ -9,18 +9,14 @@ defect in the bot.
 import asyncio
 
 import pytest
-from telethon import TelegramClient
-from telethon.sessions import StringSession
+
+from conversation import telegram_client
 
 
 @pytest.mark.telegram
 def test_the_user_session_is_authorized(telegram_account):
     async def check():
-        client = TelegramClient(
-            StringSession(telegram_account.session_string()),
-            telegram_account.api_id(),
-            telegram_account.api_hash(),
-        )
+        client = telegram_client(telegram_account)
         await client.connect()
         try:
             authorized = await client.is_user_authorized()

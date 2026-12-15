@@ -79,23 +79,51 @@ internal class Catalogue private constructor(
      * look like one untranslated line, not send the whole reply back to Russian.
      */
     private fun resolve(name: String, locale: String?, arguments: Array<out String>): String {
-        val language = locale?.substringBefore('-')?.substringBefore('_')?.lowercase()
-        val text = language?.let { locales[it]?.get(name)?.takeIf(String::isNotBlank) }
+        val text = languageOf(locale)?.let { locales[it]?.get(name)?.takeIf(String::isNotBlank) }
             ?: locales.getValue(floor).getValue(name)
         return fill(text, arguments)
     }
 
+    /**
+     * The loaded language a reader with [locale] is answered in: theirs where it ships, the floor
+     * otherwise.
+     *
+     * For whoever has to apply a language's own rules to what this returns — a plural is chosen
+     * between entries, and the rule choosing has to be the one of the language the entries are
+     * written in. A key that language's bundle lacks is in the floor's words; [translates] says
+     * which.
+     */
+    fun language(locale: String?): String = languageOf(locale)?.takeIf(locales::containsKey) ?: floor
+
+    /**
+     * Whether [language]'s own bundle words [key], rather than the floor's standing in for it.
+     *
+     * For whoever applies [language]'s rules to the entry: a key that falls back is in the floor's
+     * words, and has to be treated by the floor's rules.
+     */
+    fun translates(key: BotKey, language: String): Boolean =
+        !locales[language]?.get(BOT_PREFIX + key.name).isNullOrBlank()
+
+    /** The language part of a tag, whether its region follows a hyphen or an underscore. */
+    private fun languageOf(locale: String?): String? =
+        locale?.substringBefore('-')?.substringBefore('_')?.lowercase()
+
     companion object {
 
         /**
-         * The locale every key resolves in, and the one this build ships.
+         * The locale every key resolves in, and the reader's default.
          *
          * Which further locales ship is this interface's decision rather than the corpus's: the
          * material being Russian and Georgian says nothing about what language the team reads its
-         * own assistant in. One locale is what was decided, and the fallback above is built and
-         * exercised regardless — so a second is a file beside the first rather than a code change.
+         * own assistant in. Every other shipped locale falls back here per key.
          */
         const val FLOOR = "ru"
+
+        /** English, for a reader whose client reports it. */
+        const val ENGLISH = "en"
+
+        /** The locales this interface ships, which is what production loads. */
+        val SHIPPED = listOf(FLOOR, ENGLISH)
 
         /** Keys the backend emits, namespaced so the two enums cannot collide in one bundle. */
         private const val BACKEND_PREFIX = "backend."
@@ -106,20 +134,28 @@ internal class Catalogue private constructor(
         private const val RESOURCE_DIRECTORY = "/i18n"
 
         /**
-         * Read the bundles, or say what is missing from the floor.
+         * Read the bundles, or say what is wrong with them.
          *
-         * Both parameters exist for the tests, and for one reason: this build ships a single
-         * locale, so the two behaviours that matter most — a partial locale falling back, and a
-         * holed floor being refused — have no production configuration that exercises either.
-         * [languages] lets a deliberately partial bundle be loaded beside the real one, and
-         * [floorLanguage] lets a deliberately holed one be loaded *as* the floor, so the check
-         * below is proven to bite rather than assumed to.
+         * Both parameters exist for the tests, and for one reason: every shipped bundle is complete,
+         * so the two behaviours that matter most — a partial locale falling back, and a holed floor
+         * being refused — have no production configuration that exercises either. [languages] lets
+         * a deliberately partial bundle be loaded beside the real one, and [floorLanguage] lets a
+         * deliberately holed one be loaded *as* the floor, so the check below is proven to bite
+         * rather than assumed to.
          */
         fun loaded(
-            languages: List<String> = listOf(FLOOR),
+            languages: List<String> = SHIPPED,
             floorLanguage: String = FLOOR,
-        ): Catalogue {
-            val locales = languages.associateWith { read(it) }
+        ): Catalogue = checked(languages.associateWith { read(it) }, floorLanguage)
+
+        /**
+         * The same checks over entries already in hand.
+         *
+         * What lets a test hold the refusals to a shipped bundle with one entry taken out, renamed
+         * or broken, rather than only to a fixture written to fail.
+         */
+        internal fun checked(locales: Map<String, Map<String, String>>, floorLanguage: String): Catalogue {
+            val languages = locales.keys
             val floor = locales[floorLanguage]
                 ?: error("The floor locale '$floorLanguage' has to be among $languages.")
             verifyComplete(floorLanguage, floor)
@@ -206,7 +242,8 @@ internal class Catalogue private constructor(
             }
         }
 
-        private fun read(language: String): Map<String, String> {
+        /** One bundle's entries, as a locale's properties file holds them. */
+        internal fun read(language: String): Map<String, String> {
             val resource = "$RESOURCE_DIRECTORY/messages_$language.properties"
             val stream = Catalogue::class.java.getResourceAsStream(resource)
                 ?: error("No bundle at $resource. A locale this interface claims to ship has to have one.")

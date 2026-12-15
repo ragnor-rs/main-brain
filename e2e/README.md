@@ -143,6 +143,18 @@ the store.
 
 ## What arrives with the rest of the build
 
+**No case for a reader answered in their own language.** The bot answers in the language the
+platform reports for the sender, which is the one the account's Telegram app is set to: a
+client connecting with another language was measured not to change it. So a case could only
+drive another language by switching the language of the account this suite drives, and that
+is the account's owner's setting, not the suite's. What it would assert is held elsewhere —
+`CatalogueTest` and `OutcomeRendererTest` in `:bot` hold the English bundle, the tag resolving
+to it and the fallback, and a person checks the language through a real client. The same
+measurement is why the suite needs the account it drives set to Russian: every case reads the
+Russian bundle, and set to English they fail on English text. A person checking the bot by hand
+does it outside a suite run — the account, the chat and the bot are the suite's for the length
+of one.
+
 **The closed loop.** Planting a message for ingestion to find and then asking about it is what
 makes a check deterministic. Until then a case cannot assert a particular fact reached the reader,
 only that what did reach them is consistent with what the store holds — which is why the cases

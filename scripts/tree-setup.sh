@@ -4,13 +4,15 @@
 #
 #   scripts/tree-setup.sh [<tree>]     the tree defaults to the one the call is made in
 #
-# One step: the main checkout's `.env` is linked into the tree. `.env` is git-ignored, so a tree is
-# cut without it and the deploy refuses on its first precondition. It is linked rather than copied
-# so the machine holds one file and an edit reaches every tree; a copy would drift, and would put a
-# second copy of every secret on the disk.
+# The main checkout's git-ignored settings are linked into the tree: `.env`, which the deploy reads
+# before it builds, and `e2e/.env.local`, which holds the end-to-end suite's Telegram account and
+# which `e2e/config.py` reads from beside itself. A tree is cut without either, so the deploy
+# refuses on its first precondition and the suite skips every case that drives Telegram. They are
+# linked rather than copied so the machine holds one copy of each and an edit reaches every tree;
+# a copy would drift, and would put a second copy of every secret on the disk.
 #
-# A tree that already holds a `.env`, as a file or a link, is left as it is, and the main checkout
-# itself is never touched, so this is safe to run again.
+# A tree that already holds one of them, as a file or a link, keeps it, and the main checkout itself
+# is never touched, so this is safe to run again.
 set -uo pipefail
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -26,12 +28,23 @@ if [[ $top == "$main" ]]; then
   exit 0
 fi
 
-if [[ -e $top/.env || -L $top/.env ]]; then
-  printf 'left %s/.env as it is\n' "$top"
-  exit 0
-fi
+# Links one file the main checkout holds into the tree. `required` decides whether its absence
+# there is a failure: the deploy cannot build without `.env`, while a machine with no Telegram
+# account for the suite still deploys, and the suite says what it skipped.
+link() {
+  local path=$1 required=$2
+  if [[ -e $top/$path || -L $top/$path ]]; then
+    printf 'left %s/%s as it is\n' "$top" "$path"
+    return 0
+  fi
+  if [[ ! -f $main/$path ]]; then
+    [[ $required == yes ]] && fail "the main checkout holds no $path to link; copy $path.example there first."
+    printf 'the main checkout holds no %s, so none is linked\n' "$path"
+    return 0
+  fi
+  ln -s "$main/$path" "$top/$path" || fail "could not link $main/$path into $top."
+  printf 'linked %s/%s -> %s/%s\n' "$top" "$path" "$main" "$path"
+}
 
-[[ -f $main/.env ]] || fail "the main checkout holds no .env to link; copy .env.example there first."
-
-ln -s "$main/.env" "$top/.env" || fail "could not link $main/.env into $top."
-printf 'linked %s/.env -> %s/.env\n' "$top" "$main"
+link .env yes
+link e2e/.env.local no

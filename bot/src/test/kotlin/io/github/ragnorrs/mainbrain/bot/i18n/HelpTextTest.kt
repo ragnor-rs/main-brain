@@ -35,16 +35,35 @@ import kotlin.test.assertTrue
  */
 class HelpTextTest {
 
-    private val help = Catalogue.loaded().text(BotKey.HELP, null)
+    private val catalogue = Catalogue.loaded()
+
+    /**
+     * The command list as each shipped locale words it, keyed by the locale.
+     *
+     * **Every locale a reader is served is held to the coverage and emphasis rules**, because those
+     * are about the declaration rather than the language: a command added to one bundle's list and
+     * not another's is reachable by one reader and not the next, with the build green. The three
+     * probes in the companion are the exception — they are written in the floor's own words, so
+     * the cases that read them read the floor.
+     */
+    private val shipped = Catalogue.SHIPPED.associateWith { catalogue.text(BotKey.HELP, it) }
+
+    /** The floor's list, for the cases whose probes are written in its language. */
+    private val help = shipped.getValue(Catalogue.FLOOR)
 
     @Test
     fun `every command the backend answers is listed`() {
         assertFalse(Command.entries.isEmpty(), "This asserts nothing unless some command is declared.")
+        shipped.forEach { (language, help) -> listsEveryBackendCommand(language, help) }
+    }
+
+    private fun listsEveryBackendCommand(language: String, help: String) {
         Command.entries.forEach { command ->
             assertTrue(
                 "/${command.word}" in help,
-                "The help text does not mention /${command.word}, which the backend answers. " +
-                    "A command nothing lists is reachable only by somebody who already knew it was there.",
+                "The '$language' help text does not mention /${command.word}, which the backend " +
+                    "answers. A command nothing lists is reachable only by somebody who already " +
+                    "knew it was there.",
             )
         }
     }
@@ -55,23 +74,30 @@ class HelpTextTest {
             Commands.ownWords.isEmpty(),
             "This asserts nothing unless the interface answers some command itself.",
         )
+        shipped.forEach { (language, help) -> listsEveryOwnCommand(language, help) }
+    }
+
+    private fun listsEveryOwnCommand(language: String, help: String) {
         Commands.ownWords.forEach { word ->
             assertTrue(
                 "/$word" in help,
-                "The help text does not mention /$word, which this interface answers out of its " +
-                    "own catalogue. The platform sends one of these when a conversation opens, so " +
-                    "a first-time reader is shown this text and not told how to get it back.",
+                "The '$language' help text does not mention /$word, which this interface answers " +
+                    "out of its own catalogue. The platform sends one of these when a conversation " +
+                    "opens, so a first-time reader is shown this text and not told how to get it back.",
             )
         }
     }
 
     @Test
     fun `every kind a command accepts is named on that command's own line`() {
-        val catalogue = Catalogue.loaded()
         assertFalse(
             Command.entries.all { it.accepts.isEmpty() },
             "This asserts nothing unless some command accepts a kind.",
         )
+        shipped.forEach { (language, help) -> namesEveryAcceptedKind(language, help) }
+    }
+
+    private fun namesEveryAcceptedKind(language: String, help: String) {
         Command.entries.forEach { command ->
             // On the command's own line, not anywhere in the text. Containment over the whole of
             // it was measured passing the very defect this case is for: the opening sentence says
@@ -80,15 +106,15 @@ class HelpTextTest {
             val lines = help.lines().filter { "/${command.word}" in it }
             assertFalse(
                 lines.isEmpty(),
-                "No line of the help text mentions /${command.word} at all.",
+                "No line of the '$language' help text mentions /${command.word} at all.",
             )
             command.accepts.forEach { kind ->
-                val word = catalogue.text(kind.key(), null)
+                val word = catalogue.text(kind.key(), language)
                 assertTrue(
                     lines.any { word in it },
-                    "/${command.word} accepts $kind, which no line mentioning it names. This is " +
-                        "the word this interface names that kind by where it stands on its own, " +
-                        "so the two texts it shows a reader would disagree about what one " +
+                    "/${command.word} accepts $kind, which no '$language' line mentioning it names. " +
+                        "This is the word this interface names that kind by where it stands on its " +
+                        "own, so the two texts it shows a reader would disagree about what one " +
                         "command takes. Lines found: $lines",
                 )
             }
@@ -102,17 +128,20 @@ class HelpTextTest {
         // is a legitimate re-scoping, so nothing else objects — leaves the word standing in the
         // text and a reader is invited to ask for a scope that no longer exists. Measured: with
         // only the forward check, both suites stayed green on exactly that edit.
-        val catalogue = Catalogue.loaded()
-        val everyKind = SubjectKind.entries.associateWith { catalogue.text(it.key(), null) }
+        shipped.forEach { (language, help) -> namesNoKindNotAccepted(language, help) }
+    }
+
+    private fun namesNoKindNotAccepted(language: String, help: String) {
+        val everyKind = SubjectKind.entries.associateWith { catalogue.text(it.key(), language) }
         Command.entries.forEach { command ->
             val lines = help.lines().filter { "/${command.word}" in it }
             lines.forEach { line ->
                 everyKind.forEach { (kind, word) ->
                     assertFalse(
                         word in line && kind !in command.accepts,
-                        "A line for /${command.word} names $kind, which it does not accept: " +
-                            "\"$line\". The command takes ${command.accepts}, so this offers a " +
-                            "reader a scope the build refuses.",
+                        "A '$language' line for /${command.word} names $kind, which it does not " +
+                            "accept: \"$line\". The command takes ${command.accepts}, so this " +
+                            "offers a reader a scope the build refuses.",
                     )
                 }
             }
@@ -147,6 +176,10 @@ class HelpTextTest {
             words.isEmpty(),
             "No command is declared anywhere, so this iterates nothing and passes vacuously.",
         )
+        shipped.forEach { (language, help) -> setsEveryCommandOff(language, help, words) }
+    }
+
+    private fun setsEveryCommandOff(language: String, help: String, words: List<String>) {
         words.forEach { word ->
             // On the command's own line, not anywhere in the text, for the reason the kind case
             // above records: the parameter paragraphs name the same commands again, so emphasis
@@ -156,11 +189,11 @@ class HelpTextTest {
             val listed = help.lines().filter { "/$word" in it && bold("/$word") in it }
             assertTrue(
                 listed.isNotEmpty(),
-                "No line of the help text both mentions /$word and sets it off. On the delivered " +
-                    "message it then reads as more of the sentence around it. The list is the one " +
-                    "text every reader sees — a platform sends it when a conversation opens — and " +
-                    "scanning it for a command is the only thing anybody does with it. Lines " +
-                    "mentioning it: ${help.lines().filter { "/$word" in it }}",
+                "No line of the '$language' help text both mentions /$word and sets it off. On the " +
+                    "delivered message it then reads as more of the sentence around it. The list is " +
+                    "the one text every reader sees — a platform sends it when a conversation " +
+                    "opens — and scanning it for a command is the only thing anybody does with " +
+                    "it. Lines mentioning it: ${help.lines().filter { "/$word" in it }}",
             )
         }
     }
@@ -177,18 +210,20 @@ class HelpTextTest {
             "No command is declared anywhere, so every emphasised run would read as stray and " +
                 "this would fail for the wrong reason.",
         )
-        val emphasised = EMPHASISED.findAll(help).map { it.groupValues[1] }.toList()
-        assertFalse(
-            emphasised.isEmpty(),
-            "Nothing in the help text is emphasised at all, so this asserts nothing.",
-        )
-        emphasised.forEach { run ->
-            assertTrue(
-                run in words,
-                "The help text emphasises \"$run\", which is not a command a reader can type. " +
-                    "Only the token they act on is set off; everything else competes with it. " +
-                    "Commands are $words.",
+        shipped.forEach { (language, help) ->
+            val emphasised = EMPHASISED.findAll(help).map { it.groupValues[1] }.toList()
+            assertFalse(
+                emphasised.isEmpty(),
+                "Nothing in the '$language' help text is emphasised at all, so this asserts nothing.",
             )
+            emphasised.forEach { run ->
+                assertTrue(
+                    run in words,
+                    "The '$language' help text emphasises \"$run\", which is not a command a " +
+                        "reader can type. Only the token they act on is set off; everything else " +
+                        "competes with it. Commands are $words.",
+                )
+            }
         }
     }
 
@@ -229,7 +264,11 @@ class HelpTextTest {
         // a reader is sent to after getting a command wrong cannot be a second, older list. Both
         // halves are asserted — that it takes the argument, and that it names no command of its
         // own — because an entry could take the placeholder and restate the list beside it.
-        val entry = Catalogue.loaded().text(BotKey.UNKNOWN_COMMAND, null)
+        Catalogue.SHIPPED.forEach { language -> checkUnknownCommandEntry(language) }
+    }
+
+    private fun checkUnknownCommandEntry(language: String) {
+        val entry = catalogue.text(BotKey.UNKNOWN_COMMAND, language)
         assertTrue(
             ARGUMENT in entry,
             "The unknown-command entry does not take an argument, so nothing fills the command " +
@@ -264,17 +303,20 @@ class HelpTextTest {
     fun `the unknown-command reply, as delivered, names every command`() {
         // The forward half: the entry taking an argument says nothing about what reaches a reader.
         // Filled the way the handler fills it, so what this reads is the message as sent.
-        val delivered = Catalogue.loaded().text(BotKey.UNKNOWN_COMMAND, null, listOf(BotKey.HELP))
         val words = Command.entries.map { it.word } + Commands.ownWords
         assertFalse(
             words.isEmpty(),
             "No command is declared anywhere, so this iterates nothing and passes vacuously.",
         )
-        words.forEach { word ->
-            assertTrue(
-                "/$word" in delivered,
-                "The delivered reply to a mistyped command does not name /$word. Delivered: $delivered",
-            )
+        Catalogue.SHIPPED.forEach { language ->
+            val delivered = catalogue.text(BotKey.UNKNOWN_COMMAND, language, listOf(BotKey.HELP))
+            words.forEach { word ->
+                assertTrue(
+                    "/$word" in delivered,
+                    "The delivered '$language' reply to a mistyped command does not name /$word. " +
+                        "Delivered: $delivered",
+                )
+            }
         }
     }
 

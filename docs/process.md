@@ -267,7 +267,8 @@ What follows is what the configuration cannot say: how to read a deploy and what
 stack it leaves.
 
 - **What a full deploy needs before it builds.** A `.env` in the root it runs from — a tree holds
-  the main checkout's as a link, made by `scripts/tree-setup.sh` when the tree is cut — and the
+  the main checkout's as a link, made by `scripts/tree-setup.sh` when the tree is cut, beside a
+  link to `e2e/.env.local`, without which the suite skips every case that drives Telegram — and the
   suites' client libraries: `pip install -r e2e/requirements.txt` and the evaluation set's
   requirements file, into a virtual environment at the main checkout's `.venv`, which the script
   runs the suites under wherever it exists, or else into whichever `python3` comes first on the

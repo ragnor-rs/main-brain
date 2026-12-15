@@ -112,26 +112,37 @@ internal class Age(
     }
 
     /**
-     * [count] with its noun, in the grammatical number the floor locale puts that count in.
+     * [count] with its noun, in the grammatical number the reader's language puts that count in.
      *
      * **A key per category, because the count cannot be formatted into one sentence.** The
      * catalogue substitutes literally rather than through `MessageFormat` — see `Catalogue.fill`,
      * where that is a deliberate choice — so a plural is picked by choosing between entries.
      *
-     * The rule below is the floor locale's own, and how many categories a language has is its own
-     * business: a locale whose categories differ takes three entries of its own and a branch here,
-     * and one with no distinction points all three at the same entry.
+     * **The rule is the one of the language the entry is written in**, which the catalogue names:
+     * a reader of a locale nothing ships reads the floor's nouns, and has to have them counted by
+     * the floor's rule — and so does a reader whose bundle lacks the entry its rule picked, which
+     * would otherwise get the floor's noun in a category the floor would not have chosen. How many
+     * categories a language has is its own business — one whose categories differ from both below
+     * takes a branch here, and English, which has two, never reaches its few entry.
      */
     private fun counted(count: Long, one: BotKey, few: BotKey, many: BotKey, locale: String?): String {
-        val key = when {
-            // The teens first, and the order is load-bearing. Eleven ends in a one and takes the
-            // many form anyway, so testing the last digit before this would never reach them.
-            count % TEEN_BASE in TEENS -> many
-            count % UNIT_BASE == 1L -> one
-            count % UNIT_BASE in SMALL_PLURAL -> few
-            else -> many
+        val english = if (count == 1L) one else many
+        val (key, language) = when {
+            catalogue.language(locale) == Catalogue.ENGLISH && catalogue.translates(english, Catalogue.ENGLISH) ->
+                english to Catalogue.ENGLISH
+            else -> floorCategory(count, one, few, many) to Catalogue.FLOOR
         }
-        return catalogue.text(key, locale, count.toString())
+        return catalogue.text(key, language, count.toString())
+    }
+
+    /** The floor locale's three categories, for a whole count. */
+    private fun floorCategory(count: Long, one: BotKey, few: BotKey, many: BotKey): BotKey = when {
+        // The teens first, and the order is load-bearing. Eleven ends in a one and takes the
+        // many form anyway, so testing the last digit before this would never reach them.
+        count % TEEN_BASE in TEENS -> many
+        count % UNIT_BASE == 1L -> one
+        count % UNIT_BASE in SMALL_PLURAL -> few
+        else -> many
     }
 
     private companion object {

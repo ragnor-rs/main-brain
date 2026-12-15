@@ -23,12 +23,35 @@ from telethon.tl.types import MessageEntityBold
 
 #: Where the bot's Russian catalogue lives, read so that a status reply can be recognised.
 #:
-#: Russian is the floor and every key resolves in it, so this file alone is enough to know
-#: every sentence the bot can send that is not a model's prose.
+#: The bot ships more than one locale and answers each reader in the language the platform reports
+#: for them — the one the account's Telegram app is set to. The suite reads the Russian bundle, so
+#: the account it drives has to be set to Russian; set to English, every case recognising the bot's
+#: own words fails on English text. Russian is the floor, so every key has an entry here.
 CATALOGUE = (
     Path(__file__).resolve().parent.parent
     / "bot/src/main/resources/i18n/messages_ru.properties"
 )
+
+#: The language every client in this suite reports when it connects.
+#:
+#: Stated rather than left to the library, whose default is English, so the suite's own report
+#: agrees with the bundle it reads. It does not decide what the bot is told: a client connecting
+#: with English here was measured to be answered in Russian, and the same account set to English in
+#: its own app was answered in English whatever this said — which is why the account's app language
+#: is the precondition, not this.
+CLIENT_LANGUAGE = "ru"
+
+
+def telegram_client(account) -> TelegramClient:
+    """A user-account client for `account`, reporting `CLIENT_LANGUAGE`."""
+    return TelegramClient(
+        StringSession(account.session_string()),
+        account.api_id(),
+        account.api_hash(),
+        lang_code=CLIENT_LANGUAGE,
+        system_lang_code=CLIENT_LANGUAGE,
+    )
+
 
 #: What separates one cited assertion from the next in a composed answer.
 #:
@@ -444,11 +467,7 @@ def delivered(
     """
 
     async def conversation():
-        client = TelegramClient(
-            StringSession(account.session_string()),
-            account.api_id(),
-            account.api_hash(),
-        )
+        client = telegram_client(account)
         await client.connect()
         try:
             assert await client.is_user_authorized(), (
@@ -490,11 +509,7 @@ def emphasis(account, request: str) -> list[list[str]]:
     """
 
     async def conversation():
-        client = TelegramClient(
-            StringSession(account.session_string()),
-            account.api_id(),
-            account.api_hash(),
-        )
+        client = telegram_client(account)
         await client.connect()
         try:
             assert await client.is_user_authorized(), (

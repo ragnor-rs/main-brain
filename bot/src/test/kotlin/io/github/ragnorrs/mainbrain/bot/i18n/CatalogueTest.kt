@@ -223,15 +223,84 @@ class CatalogueTest {
         }
     }
 
+    // ---- the English bundle this build ships ----------------------------------------------------
+
+    @Test
+    fun `the shipped English bundle has an entry for every key and nothing else`() {
+        // Read off the file rather than through the catalogue, because the catalogue falls back:
+        // a key English omitted would still resolve, in Russian, and look translated here.
+        val english = Catalogue.read(Catalogue.ENGLISH)
+        val keys = MessageKey.entries.map { "backend.${it.name}" } + BotKey.entries.map { "bot.${it.name}" }
+        val missing = keys.filter { english[it].isNullOrBlank() }
+        assertTrue(missing.isEmpty()) { "The English bundle has no entry for: ${missing.joinToString()}" }
+        assertEquals(keys.toSet(), english.keys) { "The English bundle holds entries that are not keys." }
+    }
+
+    @Test
+    fun `the production configuration answers an English tag in English, region or not`() {
+        val catalogue = Catalogue.loaded()
+        listOf("en", "en-GB", "en_US", "EN").forEach { tag ->
+            assertEquals(Catalogue.ENGLISH, catalogue.language(tag)) { "$tag did not resolve to English" }
+            assertEquals(englishText(BotKey.HELP), catalogue.text(BotKey.HELP, tag)) { tag }
+        }
+        // And it is not the floor's text under another name, which would make the line above
+        // assert nothing.
+        assertFalse(catalogue.text(BotKey.HELP, "en") == catalogue.text(BotKey.HELP, Catalogue.FLOOR))
+    }
+
+    @Test
+    fun `a reader with no language or one nothing ships is answered from the floor`() {
+        val catalogue = Catalogue.loaded()
+        listOf(null, "", "fr", "ka").forEach { tag ->
+            assertEquals(Catalogue.FLOOR, catalogue.language(tag)) { "$tag" }
+            assertEquals(catalogue.text(BotKey.HELP, Catalogue.FLOOR), catalogue.text(BotKey.HELP, tag)) { "$tag" }
+        }
+    }
+
+    @Test
+    fun `a key the English bundle lacks renders the floor's text, never a code`() {
+        // The shipped bundle with one entry taken out, which is the case of a key added later and
+        // not yet translated.
+        val holed = Catalogue.read(Catalogue.ENGLISH) - "bot.${BotKey.KIND_CONTACT.name}"
+        val catalogue = Catalogue.checked(
+            mapOf(Catalogue.FLOOR to Catalogue.read(Catalogue.FLOOR), Catalogue.ENGLISH to holed),
+            Catalogue.FLOOR,
+        )
+        assertEquals(
+            catalogue.text(BotKey.KIND_CONTACT, Catalogue.FLOOR),
+            catalogue.text(BotKey.KIND_CONTACT, Catalogue.ENGLISH),
+        )
+        assertEquals(englishText(BotKey.KIND_CLIENT), catalogue.text(BotKey.KIND_CLIENT, Catalogue.ENGLISH))
+    }
+
+    @Test
+    fun `an English entry that is not a key, or that the platform would not render, is refused by name`() {
+        val english = Catalogue.read(Catalogue.ENGLISH)
+        val misspelled = assertFailsWith<IllegalStateException> {
+            withEnglish(english + ("bot.HELPP" to "x"))
+        }
+        assertTrue("bot.HELPP" in misspelled.message.orEmpty()) { "It said: ${misspelled.message}" }
+
+        val broken = assertFailsWith<IllegalStateException> {
+            withEnglish(english + ("bot.${BotKey.VARIANT.name}" to "<b>Option {0}"))
+        }
+        assertTrue("bot.${BotKey.VARIANT.name}" in broken.message.orEmpty()) { "It said: ${broken.message}" }
+    }
+
+    private fun withEnglish(english: Map<String, String>): Catalogue = Catalogue.checked(
+        mapOf(Catalogue.FLOOR to Catalogue.read(Catalogue.FLOOR), Catalogue.ENGLISH to english),
+        Catalogue.FLOOR,
+    )
+
+    private fun englishText(key: BotKey): String = Catalogue.read(Catalogue.ENGLISH).getValue("bot.${key.name}")
+
     private companion object {
 
         /**
-         * The locales this build ships, which is what the production loader is given.
-         *
-         * The floor alone today. A second one joins this and is held to the same pattern rule by
-         * the case above, rather than shipping a date nobody compiled.
+         * The locales this build ships, which is what the production loader is given, and every
+         * one of them is held to the date pattern rule above.
          */
-        private val SHIPPED = listOf(Catalogue.FLOOR)
+        private val SHIPPED = Catalogue.SHIPPED
 
         /** A handful of keys and no more; everything else has to fall back. */
         private const val PARTIAL = "xx"

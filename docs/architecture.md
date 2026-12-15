@@ -1753,7 +1753,7 @@ a wrong subject recoverable in one turn instead of invisible. The pipeline choos
 subject; the model is told what it chose against.
 
 **A name is compared in a form that crosses the script it was written in.** The corpus is
-Russian and the interface answers in Russian, so a reader writes a name as their own
+Russian and a reader asks in their own language, so a reader writes a name as their own
 question writes it, while a source stores whatever script the display name was registered
 in — and a label is copied from the source rather than transliterated, so the two forms
 share no character. Both sides are folded to one comparable form instead: the letters that
@@ -3130,7 +3130,8 @@ main-brain/
 │   ├── e2e-report.sh                # what an end-to-end run executed, and what it skipped
 │   ├── e2e-report.py                # the translation itself
 │   ├── stack.sh                     # a tree's Compose stack: brought down before the tree goes, and counted for the stack cap
-│   └── tree-setup.sh                # a new tree's setup: the main checkout's .env linked in
+│   └── tree-setup.sh                # a new tree's setup: the main checkout's .env and
+│                                    #   e2e/.env.local linked in
 │
 ├── contract/                        # the backend's wire DTOs.       depends on no module
 │   └── <src>/contract/
@@ -3218,8 +3219,9 @@ main-brain/
 │   │   ├── client/BackendClient.kt  # the only way the frontend reaches the backend
 │   │   ├── i18n/Catalogue.kt        # resolves (key, locale) → text; Russian is the floor
 │   │   └── core/                    # Handlers, AuthGuard, OutcomeRenderer
-│   └── src/main/resources/i18n/     # messages_ru.properties, one file per locale —
-│                                    #   the only place display text exists
+│   └── src/main/resources/i18n/     # messages_ru.properties, messages_en.properties,
+│                                    #   one file per locale — the only place display
+│                                    #   text exists
 │
 ├── backend/                         # process.            → :domain :data :contract
 │   ├── Dockerfile
@@ -3435,7 +3437,11 @@ rendering a key or an empty string. The floor is whichever locale is always comp
 which makes a missing translation a visible gap rather than a broken screen. Which
 further locales ship is a decision for the interface that needs them: the team's
 reading language is what sets the floor, and the corpus being Russian and Georgian
-does not settle it on its own.
+does not settle it on its own. The bot ships Russian and English, both complete, and
+answers each reader in the one their Telegram client reports; a client reporting no
+language, or one the bot does not ship, is answered in Russian. A count is worded by
+the plural rule of the language its entries are written in, so English nouns are not
+counted in Russian's categories.
 
 **The mobile app owns its own catalogue**, and borrows nothing from the bot's: the same key
 is worded for a screen there and for a chat message here. Russian is complete in it and
