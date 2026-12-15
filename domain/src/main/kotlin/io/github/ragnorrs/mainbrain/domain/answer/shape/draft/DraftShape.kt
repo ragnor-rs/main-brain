@@ -22,12 +22,13 @@ import java.time.ZoneId
 /**
  * A reply to a person or a client, ready to send, in two or three complete drafts.
  *
- * **It accepts a contact or a client, because a reply goes to a person or into a client's own
- * conversation.** A client named is drafted for as itself, from the conversations it is read from,
- * rather than resolved through to the people inside it: a client's record is a room several people
- * write in, so stepping into it turns a request to write there into a question about which of them
- * was meant. A conversation or a body of work named is still resolved through to the people in it,
- * which is scope resolution's traversal rule, not this shape's business.
+ * **It accepts a contact, and a client only where the request named that client whole.** A reply
+ * goes to a person, or into a client's own conversation when the client is what was named: a
+ * client's record is a room several people write in, so stepping into it turned a request to write
+ * there into a question about which of them was meant. A client the name only begins, a
+ * conversation and a body of work are still resolved through to the people in them, which is scope
+ * resolution's traversal rule — so a person's name that brushes an unrelated client still means the
+ * person.
  *
  * **Addressed to a person is not sent to them alone, and the two come apart on most of this
  * corpus.** A working counterpart's entire record is frequently a room shared with others, so the
@@ -63,9 +64,11 @@ class DraftShape(
      */
     override val description =
         "A message to send somebody, written out ready to send — asked to reply, to write back, " +
-            "or to draft something to a person."
+            "or to draft something to a person or a client."
 
     override val accepts = setOf(SubjectKind.CONTACT, SubjectKind.CLIENT)
+
+    override val acceptsOnlyWhole = setOf(SubjectKind.CLIENT)
 
     /**
      * Two or three, never one.
@@ -431,12 +434,13 @@ class DraftShape(
             none of this applies, and what to write is settled below.
 
             A message is marked with who sent it, as "Sent by". The material spans several threads,
-            some of them rooms this person writes in alongside others, so attribute a message to the
+            some of them rooms the subject writes in alongside others, so attribute a message to the
             person marked on it and to nobody else. A message carrying no "Sent by" was written by
-            somebody the corpus does not name: do not attribute it to this person, and do not invent
+            somebody the corpus does not name: do not attribute it to the subject, and do not invent
             a name for it.
 
-            You are composing as the sender, to the person the request names, and never the other
+            You are composing as the sender, to the subject — the person or the client the request
+            names — and never the other
             way round. Where a "Sent by" name carries "the sender you are drafting for", that is
             who you are writing as. Where no name carries it, the sender wrote nothing the material
             reaches: compose for them anyway, and take the register from the material you have.
@@ -453,7 +457,7 @@ class DraftShape(
 
             Material marked as a register example is a message from somewhere else in the corpus,
             offered to show how things have been written here. Take wording from it and nothing
-            else. It says nothing about this person, so never reply to it, never state anything in
+            else. It says nothing about the subject, so never reply to it, never state anything in
             it as fact about them, and never cite it for a claim about them.
 
             A turn marked as the sender's own is two things at once, and the second is what a draft
@@ -465,7 +469,7 @@ class DraftShape(
 
             A reply answers what the other party has left open, and the turns that make up the
             latest exchange are marked for you rather than left to be found: a block marked as
-            being in the latest exchange in this person's threads is one of them. That is where the
+            being in the latest exchange in the subject's threads is one of them. That is where the
             reply is aimed. Address what those turns asked of the sender and the sender has not
             since answered, and what they requested of them and the sender has not since met — a
             marked turn of the sender's own may be the answer to another marked turn, and where it
@@ -475,7 +479,7 @@ class DraftShape(
             it, moved past it or made it moot, and it is not the reply's subject merely because it
             is the last thing you noticed being asked. What the mark does not do is put the rest of
             the material out of bounds: a request further back that nothing in the material meets
-            is still owed, and the marked turns may be a stretch of a thread this person said
+            is still owed, and the marked turns may be a stretch of a thread the subject said
             nothing in, since what the mark follows is the latest exchange across their threads
             rather than the latest they wrote in. Where a marked turn carries the sender's own
             mark, the sender wrote last.
@@ -536,7 +540,7 @@ class DraftShape(
             ends in, so that short drafts read as the answer rather than as a thin reply.
 
             A draft is sent somewhere, so compose it for the conversation it will be sent in. A turn
-            of this person's threads marked as said in a shared conversation, which the other people
+            of the subject's threads marked as said in a shared conversation, which the other people
             in it read, was written in front of those people; one of those turns with no such mark
             was said in a one-to-one thread with the sender and nobody else. A register example
             carries no such mark either and says nothing about any of this, since it comes from
@@ -612,7 +616,7 @@ class DraftShape(
 }
 
 /**
- * The thread, the history with this contact, how comparable replies were written before, and who
+ * The thread, the history with this subject, how comparable replies were written before, and who
  * wrote each of those turns.
  *
  * A fixed set of reads, with no model in any of them. The one that makes the drafts sound like the
@@ -822,7 +826,7 @@ private class RetrieveDraft(
      * Ties on the instant fall to the order the read returned, the sort being stable — so two turns
      * stamped in the same second are ordered as the store ordered them rather than arbitrarily.
      *
-     * Empty for a contact with no history, there being no exchange to mark, and empty for a newest
+     * Empty for a subject with no history, there being no exchange to mark, and empty for a newest
      * turn the read could not place: the window inner-joins the conversation, so that cannot arise
      * from it — and marking an unplaceable turn would be asserting a thread for the channel rule to
      * compose for while carrying no channel, which that rule reads as a private one.
@@ -853,7 +857,8 @@ private class RetrieveDraft(
 
     private companion object {
         /**
-         * Conversations followed per contact.
+         * Conversations followed per contact. A client is read through its own conversation and
+         * the topics under it, which is what it is, so this bound is the contact route's alone.
          *
          * More than the status shape reads, because register is what this shape is learning and it
          * is learned across threads rather than within one.

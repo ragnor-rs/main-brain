@@ -75,11 +75,31 @@ class DraftShapeTest {
                 }
             }
 
-            val scope = ScopeResolver(search).resolve(SubjectName.Given("harbour works"), shape().accepts)
+            val scope = ScopeResolver(search)
+                .resolve(SubjectName.Given("harbour works"), shape().accepts, shape().acceptsOnlyWhole)
 
             assertEquals(client, assertIs<Scope.Resolved>(scope).subject.focus)
             assertTrue(search.hops.isEmpty(), "Resolution stepped inside the client: ${search.hops}")
         }
+
+    @Test
+    fun `a person's name that only begins an unrelated client still means the person`(): Unit = runBlocking {
+        // A client is answered for by a draft only where the name gave it whole. One the name merely
+        // begins is no reading a draft takes, so it does not compete with the person the name means.
+        val person = Candidate(Referent.OfContact(EntityId.mint()), "harbour lane", 0.7)
+        val client = Candidate(Referent.OfClient(EntityId.mint()), "harbour works", 0.7)
+        val search = object : SubjectSearch {
+            override val covers = setOf(SubjectKind.CONTACT, SubjectKind.CLIENT)
+            override suspend fun matching(name: String) = listOf(person, client)
+            override suspend fun nearest(name: String) = emptyList<Candidate>()
+            override suspend fun within(referent: Referent) = emptyList<Candidate>()
+        }
+
+        val scope = ScopeResolver(search)
+            .resolve(SubjectName.Given("harbour"), shape().accepts, shape().acceptsOnlyWhole)
+
+        assertEquals(person, assertIs<Scope.Resolved>(scope).subject.focus)
+    }
 
     @Test
     fun `two is a choice and one is not`() {
@@ -1752,7 +1772,7 @@ class DraftShapeTest {
                 "the material marks a turn as the sender's and the instruction never says so: $system",
             )
             assertTrue(
-                system.contains("composing as the sender, to the person the request names"),
+                system.contains("composing as the sender, to the subject"),
                 "nothing tells the model which side of the thread it writes from, which is how a " +
                     "draft comes back in the counterpart's voice: $system",
             )
@@ -1870,8 +1890,8 @@ class DraftShapeTest {
          * must not restate it is the instruction's — the model is told what the mark means, and a
          * second copy of the wording there would let the two drift.
          */
-        const val LATEST = "In the latest exchange in this person's threads"
-        const val LATEST_ALSO = ", in the latest exchange in this person's threads"
+        const val LATEST = "In the latest exchange in the subject's threads"
+        const val LATEST_ALSO = ", in the latest exchange in the subject's threads"
 
         /** What marks a turn as the sender's own, which the nothing-open signal is read off. */
         const val IS_THE_SENDER = "(the sender you are drafting for)"

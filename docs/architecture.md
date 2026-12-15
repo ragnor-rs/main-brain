@@ -1698,11 +1698,12 @@ In order:
   asked.
 - **Unacceptable kind, reachable in one hop — traverse.** A preparation requested for a
   client resolves to that client's contacts and re-applies these rules, rather than
-  objecting that a meeting is not held with an organisation. A draft accepts a client as
-  well as a contact, so a client named for one is drafted for as itself, into its own
-  conversation, and never stepped into: its record is a room several people write in, and
+  objecting that a meeting is not held with an organisation. A draft accepts a client only
+  where the name gave its whole label: such a client is drafted for as itself, into its own
+  conversation, and never stepped into, since its record is a room several people write in and
   stepping in would turn a request to write there into a question about which of them was
-  meant.
+  meant. A client the name only begins is stepped into as before, so a person's name that
+  brushes an unrelated client still means the person.
 - **No match, and nothing spelled nearly like the name either — say so, and say where the
   name was looked for.** Not a guess. That is the
   kinds the search covers, which it declares, and not the kinds the shape accepts: a search

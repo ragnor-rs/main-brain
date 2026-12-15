@@ -57,6 +57,15 @@ interface Shape {
     val accepts: Set<SubjectKind>
 
     /**
+     * The kinds among [accepts] this shape answers for only where the name gave one whole.
+     *
+     * A kind here is answered for when the request named it by its whole label, and is otherwise
+     * stepped into as though it were not accepted. Empty for every shape that answers for each kind
+     * it accepts however it was named.
+     */
+    val acceptsOnlyWhole: Set<SubjectKind> get() = emptySet()
+
+    /**
      * How many variants an answer from this shape may carry.
      *
      * Part of the shape's contract and checked mechanically, because a shape promising
