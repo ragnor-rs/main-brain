@@ -73,8 +73,8 @@ enum class Command(
         ),
     ),
 
-    /** Replies to a contact, as variants somebody picks from. */
-    DRAFT(accepts = setOf(SubjectKind.CONTACT)),
+    /** Replies to a contact or a client, as variants somebody picks from. */
+    DRAFT(accepts = setOf(SubjectKind.CONTACT, SubjectKind.CLIENT)),
 
     /** What to know before speaking to a contact. */
     PREPARE(accepts = setOf(SubjectKind.CONTACT)),
