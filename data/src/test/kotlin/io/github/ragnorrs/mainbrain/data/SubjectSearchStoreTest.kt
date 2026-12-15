@@ -324,6 +324,52 @@ class SubjectSearchStoreTest {
     }
 
     @Test
+    fun `only the subject whose whole label was given is marked exact`(): Unit = runBlocking {
+        // What the resolver decides between unrelated matches by, so it has to be the label agreeing
+        // whole and not the score, which a crowd carrying the name can lower below a partial match.
+        val exact = unique("Whole")
+        aContact(aPerson("whole-exact"), displayName = exact)
+        aContact(aPerson("whole-longer"), displayName = "$exact Partner")
+
+        val found = search.matching(exact).associateBy { it.name }
+
+        assertTrue(found.getValue(exact).exact, "The label given whole was not marked exact.")
+        assertFalse(found.getValue("$exact Partner").exact, "A label the name only opens was marked exact.")
+    }
+
+    @Test
+    fun `a subject keeps the reading that named it whole over a better-scoring partial one`(): Unit =
+        runBlocking {
+            // Two accounts of one human: one labelled with the name whole, which a stranger also
+            // carries and so scores at half, and one the name only opens, which scores higher. The
+            // reading kept is the whole one, or the human loses the mark that decides between it and
+            // unrelated partial matches.
+            val shared = unique("Kept")
+            val head = aContact(aPerson("kept head"), displayName = shared)
+            val other = aContact(aPerson("kept other"), displayName = "$shared Partner")
+            link(merged = other, into = head)
+            aContact(aPerson("kept stranger"), displayName = shared)
+
+            val human = search.matching(shared).single { it.referent == Referent.OfContact(head) }
+
+            assertTrue(human.exact, "The partial reading was kept over the one that named the human whole.")
+            assertEquals(shared, human.name)
+        }
+
+    @Test
+    fun `a body of work is named whole where one of its strands is`(): Unit = runBlocking {
+        val work = oneWord("Wholefield")
+        listOf(work, "$work delivery").forEach { label ->
+            val conversation = aConversation("whole-strand-$label", name = label)
+            clients.upsert(listOf(Client(id = EntityId.mint(), conversation = conversation, name = label)))
+        }
+
+        val body = search.matching(work).single { it.kind == SubjectKind.BODY_OF_WORK }
+
+        assertTrue(body.exact, "A strand was named whole, but the work it belongs to was not marked so.")
+    }
+
+    @Test
     fun `a name written in another script resolves the subject whose label is in the other`(): Unit =
         runBlocking {
             // **The case the corpus makes ordinary.** Sources store a display name in whatever script
