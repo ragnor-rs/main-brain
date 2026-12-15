@@ -22,6 +22,7 @@ rather than four requests.
 """
 
 import json
+import time
 from datetime import date
 
 import pytest
@@ -29,6 +30,7 @@ import pytest
 import ask
 import corpus
 import harness
+import progress
 import recognition
 import results
 import scoring
@@ -36,6 +38,7 @@ import stack
 
 
 def pytest_configure(config):
+    progress.attach(config)
     config.addinivalue_line("markers", "retrieval: scores whether the right material came back")
     config.addinivalue_line("markers", "citations: scores whether every claim rests on it")
     config.addinivalue_line("markers", "answers: scores what the prose says")
@@ -271,7 +274,14 @@ def graded(ready, request) -> dict[str, dict]:
         for item in request.session.items
         if "case" in getattr(getattr(item, "callspec", None), "params", {})
     }
-    for case in (case for case in cases() if case["id"] in selected):
+    asked = [case for case in cases() if case["id"] in selected]
+    for position, case in enumerate(asked, start=1):
+        # **A line before each case and one after it, shown live.** Every case is asked inside this
+        # one fixture, so the runner writes nothing per case, and a long research case would look
+        # the same as a hung stack without these.
+        label = f"eval case {position}/{len(asked)} {case['id']}"
+        progress.say(f"{label}: asking, shape {case.get('shape') or 'none stated'}")
+        started = time.monotonic()
         # **One case that cannot be asked must not take the run down with it.** Raising here would
         # abort the fixture, error every test in every module, and lose the scores for the cases
         # that did answer — which is the report, on the run where it is most wanted. A backend
@@ -281,6 +291,10 @@ def graded(ready, request) -> dict[str, dict]:
         try:
             response, attempts, asking = ask.answer(case)
         except ask.AskError as exc:
+            progress.say(
+                f"{label}: could not be asked, after {time.monotonic() - started:.1f}s, "
+                f"{'retried' if exc.retried else 'not retried'} — {exc}"
+            )
             # **Every dimension a case opted out of stays ungraded here too.** A case that cannot
             # be asked fails on `error` whatever these say, so what the zeroes would move is the
             # headline mean the suite exists to compare between runs — a dimension the fixture
@@ -309,6 +323,13 @@ def graded(ready, request) -> dict[str, dict]:
             }
             continue
 
+        status = ask.status_key(response)
+        progress.say(
+            f"{label}: answered {ask.outcome_kind(response)}"
+            + (f" ({status})" if status else "")
+            + f", after {time.monotonic() - started:.1f}s, "
+            + ("retried" if ask.RETRIED in asking else "not retried")
+        )
         prose = ask.prose(response)
         grades_retrieval = case.get("scores_retrieval", True)
         retrieved = attempts[-1]["retrieved"] if attempts else []

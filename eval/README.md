@@ -159,6 +159,21 @@ recreated mid-run, or where it grew by no model call at all — the last meaning
 has changed shape, not that the run was free. `scripts/check-docs.sh` holds the README's table to
 the last line.
 
+## What a run says while it runs
+
+A run writes its progress as it goes, one timestamped line at a time, past the runner's capture —
+so the lines appear whether the run passes or fails, with no flag asked for. The waits for the
+evaluation backend's migrations and for the corpus to be indexed and recognised write a line
+whenever what they read changes and at least once a minute when it does not, giving the time waited
+against the bound and, for the corpus, which count or which recognition stage is behind. The wait
+for the embeddings sidecar writes one after every probe that went unanswered, with how long that
+probe held, so its lines are at most a probe's timeout and the pause after it apart. Each case
+writes a line before it is asked, with its position, its id and its shape, and one after, with the
+outcome, the seconds it took and whether it was retried. Nothing is written while a case is being
+answered, so the last line says which case is in flight and since when; whether that is a long
+answer or a stuck one is read against the case's shape and, past the read timeout, from the line
+that says it could not be asked.
+
 ## Its own stack, and its own corpus
 
 The `eval` Compose profile adds two services: a store nothing else writes, and a second backend

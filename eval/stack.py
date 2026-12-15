@@ -23,6 +23,7 @@ import time
 
 import corpus
 import harness
+import progress
 
 SERVICE = "embeddings"
 
@@ -140,15 +141,22 @@ def await_embeddings(verbose: bool = True) -> float | None:
     """
     payload = probe_payload()
     deadline = time.monotonic() + READY_BUDGET_SECONDS
-    announced = False
+    wait = progress.Wait(READY_BUDGET_SECONDS)
     while time.monotonic() < deadline:
+        probed = time.monotonic()
         latency = embeddings_latency(payload)
         if latency is not None:
             if verbose:
-                print(f"eval stack: the sidecar embeds in {latency}s")
+                progress.say(f"eval stack: the sidecar embeds in {latency}s")
             return latency
-        if verbose and not announced:
-            print("eval stack: waiting for the embeddings sidecar to load its weights")
-            announced = True
+        # **A line after every probe that did not answer, not once a minute.** A probe blocks for up
+        # to its own timeout, so nothing can be written during one: the lines are as far apart as a
+        # probe and the pause after it, and each says how long that probe held.
+        if verbose:
+            progress.say(
+                "eval stack: waiting for the embeddings sidecar to load its weights — "
+                f"{wait.elapsed()}, the last probe went {time.monotonic() - probed:.0f}s "
+                f"unanswered (it gives up at {PROBE_TIMEOUT_SECONDS}s)"
+            )
         time.sleep(15)
     return None

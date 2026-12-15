@@ -27,6 +27,7 @@ import psycopg
 
 import ask
 import harness
+import progress
 
 SOURCE = "TELEGRAM"
 
@@ -135,7 +136,9 @@ def ensure(verbose: bool = True) -> dict:
         reason = _why_rebuild(current, digest)
         if reason is None:
             if verbose:
-                print(f"eval corpus: reusing the snapshot seeded at {current[1].isoformat()}")
+                progress.say(
+                    f"eval corpus: reusing the snapshot seeded at {current[1].isoformat()}"
+                )
             # **A current snapshot is not a caught-up one, so the stages are read on reuse too.**
             # A snapshot recorded before the wait read every stage was recorded with collapse and
             # closure still owing work, and a backend deployed since may owe a stage again under a
@@ -144,7 +147,7 @@ def ensure(verbose: bool = True) -> dict:
             _await_stages(time.monotonic() + harness.derivation_timeout_seconds(), verbose)
             return {"rebuilt": False, "reason": None, "messages": len(fixture["messages"])}
         if verbose:
-            print(
+            progress.say(
                 f"eval corpus: seeding the evaluation store with the fixture corpus — {reason}. "
                 "Recognition then reads it, which is the part of a rebuild that waits on the "
                 "provider and can take a while."
@@ -184,7 +187,7 @@ def _await_schema(verbose: bool) -> None:
     creates, erroring every case before one is asked.
     """
     deadline = time.monotonic() + SCHEMA_BUDGET_SECONDS
-    announced = False
+    wait = progress.Wait(SCHEMA_BUDGET_SECONDS)
     while True:
         try:
             with urllib.request.urlopen(f"{harness.backend_url()}/health", timeout=5):
@@ -196,12 +199,11 @@ def _await_schema(verbose: bool) -> None:
                     f"its store may not be migrated and nothing was seeded: {exc}. Check "
                     f"`docker compose --profile eval logs {harness.BACKEND_SERVICE}`."
                 ) from exc
-        if verbose and not announced:
-            print(
+        if verbose and wait.due("migrating"):
+            progress.say(
                 "eval corpus: waiting for the evaluation backend to finish migrating its store "
-                "before seeding it"
+                f"before seeding it — {wait.elapsed()}"
             )
-            announced = True
         time.sleep(2)
 
 
@@ -370,6 +372,7 @@ def _await_derivation(fixture: dict, verbose: bool, timeout_seconds: int | None 
         "recognition/conversation": conversations,
     }
     deadline = time.monotonic() + timeout_seconds
+    wait = progress.Wait(timeout_seconds)
     last = None
     with psycopg.connect(harness.store_dsn(), autocommit=True) as connection:
         while time.monotonic() < deadline:
@@ -386,17 +389,22 @@ def _await_derivation(fixture: dict, verbose: bool, timeout_seconds: int | None 
             }
             if all(marks[key] >= count for key, count in wanted.items()):
                 if verbose:
-                    print(
+                    progress.say(
                         f"eval corpus: {messages} message(s) indexed and recognised, "
-                        f"{conversations} conversation(s) recognised"
+                        f"{conversations} conversation(s) recognised — {wait.elapsed()}"
                     )
-                _await_stages(deadline, verbose)
+                _await_stages(deadline, verbose, wait)
                 return
-            if verbose and marks != last:
-                print(
-                    f"eval corpus: waiting — indexed {marks['index/message']}/{messages}, "
+            # A line on every change, and one a minute when nothing moved: a wait that reports only
+            # on a change is silent exactly when something is stuck.
+            if verbose and wait.due(marks):
+                behind = [key for key, count in wanted.items() if marks[key] < count]
+                progress.say(
+                    f"eval corpus: waiting {wait.elapsed()} — "
+                    f"indexed {marks['index/message']}/{messages}, "
                     f"recognised {marks['recognition/message']}/{messages}, "
-                    f"conversations {marks['recognition/conversation']}/{conversations}"
+                    f"conversations {marks['recognition/conversation']}/{conversations}; "
+                    f"behind: {', '.join(behind)}"
                 )
             # Outside the reporting branch, because it is also what the timeout reports. Kept inside
             # it, a quiet run that ran out of time said the marks were `None` — the one diagnostic a
@@ -440,7 +448,7 @@ PASS_STATE = "pass-state"
 ALLOWANCES = ("EVAL_RECOGNITION_INPUT_TOKENS_PER_DAY", "EVAL_RECOGNITION_OUTPUT_TOKENS_PER_DAY")
 
 
-def _await_stages(deadline: float, verbose: bool) -> None:
+def _await_stages(deadline: float, verbose: bool, wait: progress.Wait | None = None) -> None:
     """
     Wait for a sweep of recognition that owes nothing in any of its stages.
 
@@ -464,6 +472,9 @@ def _await_stages(deadline: float, verbose: bool) -> None:
     the wait starts a new log, so the count taken from the old one would skip the new container's
     first sweeps; a changed container is read from its first line.
     """
+    # Carried on from the wait for the marks where this follows one, so the elapsed time is the
+    # whole wait's rather than restarting at this half of it.
+    wait = wait or progress.Wait(deadline - time.monotonic())
     counted = ask.container()
     after = len(ask.log_lines())
     last = None
@@ -495,11 +506,22 @@ def _await_stages(deadline: float, verbose: bool) -> None:
                 )
             if all(stage["owed"] == 0 for stage in last):
                 if verbose:
-                    print(
+                    progress.say(
                         "eval corpus: every recognition stage has caught up — "
                         + ", ".join(stage["stage"] for stage in last)
+                        + f" — {wait.elapsed()}"
                     )
                 return
+        owed = [(stage["stage"], stage["owed"]) for stage in last or [] if stage["owed"]]
+        if verbose and wait.due(("stages", len(recognition), tuple(owed))):
+            progress.say(
+                f"eval corpus: waiting {wait.elapsed()} for recognition's stages — "
+                + (
+                    "behind: " + ", ".join(f"{stage} owes {count}" for stage, count in owed)
+                    if owed
+                    else "no sweep has finished since the marks were complete"
+                )
+            )
         time.sleep(5)
     if last is None:
         # No sweep finished at all, which a slow provider does not cause: a sweep waiting on a
