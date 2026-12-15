@@ -23,6 +23,7 @@ import time
 
 import corpus
 import harness
+import progress
 
 SERVICE = "embeddings"
 
@@ -140,15 +141,17 @@ def await_embeddings(verbose: bool = True) -> float | None:
     """
     payload = probe_payload()
     deadline = time.monotonic() + READY_BUDGET_SECONDS
-    announced = False
+    wait = progress.Wait(READY_BUDGET_SECONDS)
     while time.monotonic() < deadline:
         latency = embeddings_latency(payload)
         if latency is not None:
             if verbose:
-                print(f"eval stack: the sidecar embeds in {latency}s")
+                progress.say(f"eval stack: the sidecar embeds in {latency}s")
             return latency
-        if verbose and not announced:
-            print("eval stack: waiting for the embeddings sidecar to load its weights")
-            announced = True
+        if verbose and wait.due("loading"):
+            progress.say(
+                "eval stack: waiting for the embeddings sidecar to load its weights — "
+                f"{wait.elapsed()}"
+            )
         time.sleep(15)
     return None

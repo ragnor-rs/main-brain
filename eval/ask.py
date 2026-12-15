@@ -33,6 +33,9 @@ TRANSIENT = "CANNOT_ANSWER_RIGHT_NOW"
 # whole set retrying still fits inside a deploy.
 RETRY_PAUSE_SECONDS = 20
 
+# The note a case carries when it was asked twice, which the progress line reads as *retried*.
+RETRIED = f"the first ask was refused as {TRANSIENT} and was retried once"
+
 # **Sized for the research shape, which is minutes rather than seconds.** It is the one shape that
 # searches and reads inside the call, at the highest effort this build asks for, and the adapter
 # resumes a paused turn rather than giving up — so a single request legitimately runs far longer
@@ -44,6 +47,10 @@ READ_TIMEOUT_SECONDS = 900
 
 class AskError(RuntimeError):
     """The backend could not be reached, or answered in a way nothing can be scored from."""
+
+    # Whether the case was asked a second time before this was raised, which a run's progress line
+    # reports beside the outcome.
+    retried = False
 
 
 def answer(case: dict) -> tuple[dict, list[dict], list[str]]:
@@ -80,9 +87,13 @@ def answer(case: dict) -> tuple[dict, list[dict], list[str]]:
     except AskError as exc:
         if TRANSIENT not in str(exc):
             raise
-        notes.append(f"the first ask was refused as {TRANSIENT} and was retried once")
+        notes.append(RETRIED)
         time.sleep(RETRY_PAUSE_SECONDS)
-        response = _post(stated)
+        try:
+            response = _post(stated)
+        except AskError as again:
+            again.retried = True
+            raise
     attempts = [json.loads(line.split(MARKER, 1)[1].strip()) for line in _trace_lines()[before:]]
     return response, attempts, notes
 
