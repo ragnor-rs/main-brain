@@ -10,13 +10,21 @@
 #   stack.sh list     print every tree's running stack          (resources_running)
 #   stack.sh stop     bring one stack down                      (resource_stop)
 #   stack.sh count    print how many other trees hold the slot  (the stack cap's `probe`)
+#   stack.sh pause    stop the main checkout's Telegram services (a deploy from a tree)
+#   stack.sh resume   start them again once no tree's stack is up
 #
 # `count` is what the stack cap in `branch_model.exclusive_resources` compares against its cap of
-# one, run from the tree a claiming call is made in. A tree of this repository holds the slot while
-# its stack is up — the main checkout's included, since every stack's ingest reaches for the one
-# Telegram session — or while a deploy is in flight from it, since the deploy role starts the
-# script detached and no lease follows it. The calling tree is left out, so a redeploy is never
-# held back by its own stack.
+# one, run from the tree a claiming call is made in. A working tree holds the slot while its stack
+# is up, and any tree — the main checkout included — while a deploy is in flight from it, since the
+# deploy role starts the script detached and no lease follows it. The calling tree is left out, so a
+# redeploy is never held back by its own stack.
+#
+# **The main checkout's standing stack does not hold the slot.** It is always up, so counting it
+# kept every working tree out for good. What two stacks cannot share is the Telegram side — the
+# ingest's one session and the bot's one token — so a deploy from a working tree pauses those two
+# services of the main checkout's stack instead (`pause`), and they start again once no working
+# tree's stack is up (`resume`): when the deploy gives the slot back, or when the tree's stack is
+# dropped. The main checkout's store and backend keep running throughout.
 #
 # A stack is identified by its containers' `working_dir` label, never by a name derived from the
 # directory: a deploy may override the project name, and a stack nobody can name cannot be dropped.
@@ -81,6 +89,41 @@ drop() {
     fail "stack $project still has containers up; bring it down with: docker compose -p $project down"
   fi
   printf 'dropped the stack %s (containers only; its volumes are kept)\n' "$project"
+  resume "$root"
+}
+
+# The main checkout's services that reach Telegram: the ingest holds the one session and the bot
+# the one token, so neither can run beside a working tree's.
+TELEGRAM_SERVICES=(ingest bot)
+
+# Stop them in the main checkout's stack, where it is up. Nothing else of that stack is touched.
+pause() {
+  local root="$1" project
+  project=$(basename "$root" | tr '[:upper:]' '[:lower:]')
+  project_is_up "$project" || return 0
+  ( cd "$root" && docker compose -p "$project" stop "${TELEGRAM_SERVICES[@]}" ) >/dev/null 2>&1 \
+    || fail "could not pause the main checkout's ${TELEGRAM_SERVICES[*]}; start nothing beside them."
+  printf 'paused the main checkout'"'"'s %s while a working tree'"'"'s stack runs\n' "${TELEGRAM_SERVICES[*]}"
+}
+
+# Start them again, once no working tree's stack is up and no deploy runs from one. A tree still
+# up holds them, and its own drop or slot release resumes them later. The calling tree is left out,
+# since a deploy giving the slot back is still running when it asks.
+resume() {
+  local root="$1" project listing self
+  project=$(basename "$root" | tr '[:upper:]' '[:lower:]')
+  project_is_up "$project" || return 0
+  self=$(git rev-parse --show-toplevel 2>/dev/null && true)
+  listing=$(running) || fail "could not list the running containers; the main checkout's ${TELEGRAM_SERVICES[*]} stay paused."
+  if { printf '%s\n' "$listing" | cut -f1; deploying; } \
+    | awk -v m="$WORKTREE_MARK" -v s="$self" 'index($0, m) > 0 && $0 != s' | grep -q .; then
+    printf 'left the main checkout'"'"'s %s paused: a working tree'"'"'s stack or deploy is still up\n' \
+      "${TELEGRAM_SERVICES[*]}"
+    return 0
+  fi
+  ( cd "$root" && docker compose -p "$project" start "${TELEGRAM_SERVICES[@]}" ) >/dev/null 2>&1 \
+    || fail "could not start the main checkout's ${TELEGRAM_SERVICES[*]} again; start them with: docker compose -p $project start ${TELEGRAM_SERVICES[*]}"
+  printf 'resumed the main checkout'"'"'s %s\n' "${TELEGRAM_SERVICES[*]}"
 }
 
 need_tree() {
@@ -122,10 +165,9 @@ count() {
     printf '%s\n' "$listing" | cut -f1 | while IFS= read -r dir; do
       [[ -n $dir ]] || continue
       (cd "$dir" 2>/dev/null && pwd -P) || printf '%s\n' "$dir"
-    done
-    deploying
-  } | awk -v r="$root" -v s="$self" -v m="$root$WORKTREE_MARK" \
-      '$0 != s && ($0 == r || index($0, m) == 1) {print}' \
+    done | awk -v m="$root$WORKTREE_MARK" 'index($0, m) == 1'
+    deploying | awk -v r="$root" -v m="$root$WORKTREE_MARK" '$0 == r || index($0, m) == 1'
+  } | awk -v s="$self" '$0 != s' \
     | sort -u | wc -l | tr -d ' '
 }
 
@@ -163,7 +205,12 @@ case "${1:-}" in
     root=$(main_checkout) || fail "not inside a repository, so the main checkout is unknown."
     drop "$MJOLNIR_RESOURCE" "$root"
     ;;
+  pause|resume)
+    need_docker
+    root=$(main_checkout) || fail "not inside a repository, so the main checkout is unknown."
+    "$1" "$(cd "$root" && pwd -P)"
+    ;;
   *)
-    fail "usage: stack.sh down|up|list|stop|count"
+    fail "usage: stack.sh down|up|list|stop|count|pause|resume"
     ;;
 esac

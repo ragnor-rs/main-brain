@@ -331,10 +331,12 @@ branch_model:
       claimed_by: "./gradlew"
       probe: null
       ttl: 1740
-    # One stack at a time, the main checkout's included: every stack's ingest reaches for the one
-    # Telegram session, and the second to start fails on its lock while its deploy looks green. The
-    # probe counts the other trees holding the slot — a stack up, or a deploy in flight — so a
-    # stack holds it for as long as it is up, and a deploy the deploy role started detached, which
+    # One working tree's stack at a time: every stack's ingest reaches for the one Telegram
+    # session, and the second to start fails on its lock while its deploy looks green. The main
+    # checkout's standing stack is not counted, since it never stops; a deploy from a working tree
+    # pauses its ingest and bot instead, and they start again once no working tree's stack is up.
+    # The probe counts the other trees holding the slot — a working tree's stack up, or a deploy in
+    # flight from any tree — so a working tree's stack holds it for as long as it is up, and a deploy the deploy role started detached, which
     # no lease follows, holds it from its first second. A full deploy from a working tree brings
     # its stack down when it ends, which is what frees the slot; the main checkout's stays up.
     # ⛔ The deploy role's start is listed, not only the script: the role reaches the script through
@@ -368,7 +370,7 @@ branch_model:
       # A full deploy holds the slot for most of an hour at worst — the sidecar's and the index's
       # own bounds in `scripts/deploy.sh` — so a wait is bounded by an hour and run in the
       # background, its end re-entering the session. A wait that runs out is a stop naming the
-      # holder: the main checkout's stack, which never frees the slot by itself, is the usual one.
+      # holder, which is always a working tree's stack or a deploy in flight.
       wait_up_to: 3600
       wait_holds_for: 120
       ttl: 120

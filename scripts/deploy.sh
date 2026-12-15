@@ -230,12 +230,13 @@ if [[ ${#SERVICES[@]} -eq 0 ]]; then
        pip install -r eval/requirements.txt"
 fi
 
-# **A full deploy from a working tree gives the stack slot back when it ends.** One stack of this
-# project runs at a time, because every stack's ingest reaches for the one Telegram session, and the
-# stack cap in `.claude/mjolnir.yaml` counts a tree as holding the slot for as long as its stack is
-# up. Once the suites have given their verdict — or the deploy stopped short of them, at the build
+# **A full deploy from a working tree gives the stack slot back when it ends.** One working tree's
+# stack runs at a time beside the main checkout's, because every stack's ingest reaches for the one
+# Telegram session, and the stack cap in `.claude/mjolnir.yaml` counts a working tree as holding the
+# slot for as long as its stack is up. Once the suites have given their verdict — or the deploy stopped short of them, at the build
 # included — the tree's stack has nothing left to say, so it comes down then rather than when the
-# item merges, and the next tree in line starts. Containers only: its volumes are kept, as on every
+# item merges, the main checkout's Telegram services it paused start again, and the next tree in
+# line starts. Containers only: its volumes are kept, as on every
 # teardown. The main checkout's stack serves the corpus and is never brought down here — by
 # directory, and by the project name Compose resolves, since a tree deployed under the main
 # checkout's name is that same stack. A selective deploy keeps its stack, since it ran no suite.
@@ -248,8 +249,12 @@ release_slot() {
     exit "$status"
   fi
   say "Bringing this tree's stack down to give the stack slot back (its volumes are kept)"
-  docker compose --profile eval down || printf 'could not bring the stack down; it still holds the
-    slot until: docker compose --profile eval down\n' >&2
+  if docker compose --profile eval down; then
+    ./scripts/stack.sh resume || true
+  else
+    printf 'could not bring the stack down; it still holds the slot until: docker compose
+    --profile eval down\n' >&2
+  fi
   exit "$status"
 }
 if [[ ${#SERVICES[@]} -eq 0 && "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
@@ -297,6 +302,15 @@ docker volume create mainbrain-embeddings-models >/dev/null || die "could not cr
 # no service arguments means every service.
 say "Building images"
 docker compose build ${SERVICES[@]+"${SERVICES[@]}"}
+
+# **A working tree's stack pauses the main checkout's Telegram side first.** The ingest's one
+# session and the bot's one token cannot be held by two stacks, so the main checkout's ingest and
+# bot stop while this tree's run, and start again when the slot is given back or the tree's stack is
+# dropped. Its store and backend keep serving throughout. `scripts/stack.sh` states the rule.
+if [[ "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
+  ./scripts/stack.sh pause || die "could not pause the main checkout's Telegram services, so this
+       tree's stack is not started beside them."
+fi
 
 say "Starting the stack"
 docker compose up -d ${SERVICES[@]+"${SERVICES[@]}"}

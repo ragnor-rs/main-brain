@@ -114,10 +114,13 @@ pins the cap until it expires. Refusal rather than a queue is what the lease buy
 there is no slot to wait for when the count cannot see everything that holds one.
 
 **The stack cap is held by what is running**, counted by `scripts/stack.sh count` from the tree
-asking: every other tree of this repository whose stack is up or whose deploy is in flight. A
-stack therefore holds the slot for as long as it is up, and a deploy the deploy role started
-detached holds it from its first second, though no lease follows it. The asking tree is left
-out, so a redeploy is never held back by its own stack. Because the count sees every holder, a
+asking: every other working tree whose stack is up, and every other tree, the main checkout
+included, whose deploy is in flight. A working tree's stack therefore holds the slot for as long
+as it is up, and a deploy the deploy role started detached holds it from its first second, though
+no lease follows it. The asking tree is left out, so a redeploy is never held back by its own
+stack. The main checkout's standing stack holds no slot, since it is always up: what a working
+tree's stack cannot share with it is the Telegram side, so a deploy from a working tree pauses the
+main checkout's ingest and bot, and they start again once no working tree's stack is up. Because the count sees every holder, a
 refused deploy can wait for the slot, in line and for up to an hour, rather than only being
 refused; a wait that runs out stops, naming the tree that holds the slot.
 
