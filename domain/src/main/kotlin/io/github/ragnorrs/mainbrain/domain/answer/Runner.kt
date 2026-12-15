@@ -144,7 +144,7 @@ class Runner(
         // so nothing is re-checked here. Which absence an absent name is, the binding says.
         val named = request.subjectName?.let(SubjectName::Given) ?: binding.subjectName
 
-        return when (val resolved = scope.resolve(named, shape.accepts)) {
+        return when (val resolved = scope.resolve(named, shape.accepts, shape.acceptsOnlyWhole)) {
             is Scope.Ask -> Answer.SubjectUnclear(resolved.options, freshness)
             is Scope.NotFound -> Answer.SubjectUnknown(resolved.searched, resolved.name, freshness)
             // Nothing matched, and the search found the corpus holding names spelled nearly like

@@ -1052,8 +1052,8 @@ internal object Material {
     // were theirs would be asserting what this caller has not asked — whose a turn is can be had
     // from the turn read, and `RetrieveDraft` does not ask for it; see `RetrieveDraft`, where the
     // narrower reading is argued and declined.
-    private const val IN_LATEST = "In the latest exchange in this person's threads"
-    private const val IN_LATEST_ALSO = ", in the latest exchange in this person's threads"
+    private const val IN_LATEST = "In the latest exchange in the subject's threads"
+    private const val IN_LATEST_ALSO = ", in the latest exchange in the subject's threads"
 
     // What marks a turn as the archive owner's, extending the name rather than standing in for it.
     // One wording per role the owner is in, which is what `OwnTurn` is about.

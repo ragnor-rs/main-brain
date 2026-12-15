@@ -125,7 +125,7 @@ Four properties hold across all five:
 
 | # | Request | Reads | Returns |
 |---|---|---|---|
-| **1** | **Draft a message ready to send** — reply to a client, partner or lead, in Telegram or email | The thread being answered, the full history with that contact, how comparable replies were written before | Two or three complete drafts, ready to send as-is. The person sends them — outbound is version 3.0 |
+| **1** | **Draft a message ready to send** — reply to a client, partner or lead, in Telegram or email | The thread being answered, the full history with that contact or client, how comparable replies were written before | Two or three complete drafts, ready to send as-is. The person sends them — outbound is version 3.0 |
 | **2** | **Offer and price for a specific lead** | What was offered to comparable accounts and at what price; the service catalogue; the lead's context | A recommendation plus two or three priced packages |
 | **3** | **Where we left off and what's next** — a client, a project, or the inbox | Recent exchanges, commitments outstanding in both directions, upcoming events | Status, what is owed, and next actions in priority order |
 | **4** | **Research with sources** — companies, leads, banks, providers, events in named markets | The open web, plus the network for who is already known | A list where every claim carries its source |
@@ -325,7 +325,7 @@ scoped in advance; everything scoped reads the corpus directly.
 
 | Request | Reads entities | Reads the corpus | Reads the index |
 |---|---|---|---|
-| #1 draft | the contact, to scope the history | **the prior messages themselves** — drafting needs real text, and a summary of it is worse | comparable past replies |
+| #1 draft | the contact, or the client named whole, to scope the history | **the prior messages themselves** — drafting needs real text, and a summary of it is worse | comparable past replies |
 | #3 for one client | commitments, events | recent messages in the client's conversations | the turns around each undischarged promise |
 | #3 inbox triage | commitments, events, contacts | — nothing scopes it, so no thread is read | the turns around each undischarged promise |
 | #2 offer | client, contact | — | **the knowledge base** — nothing names which file holds a rate |

@@ -356,7 +356,7 @@
     },
     {
       "id": "draft-no-subject",
-      "note": "Guards against a draft being written to nobody in particular. A draft takes a contact and is sent with none, so the reply has to say a subject is missing rather than fall back to the inbox, as status does, or guess a recipient from the request text. Settles in resolution, so all three scores are opted out by name and `shape` is null.",
+      "note": "Guards against a draft being written to nobody in particular. A draft takes a contact, or a client named whole, and is sent with none, so the reply has to say a subject is missing rather than fall back to the inbox, as status does, or guess a recipient from the request text. Settles in resolution, so all three scores are opted out by name and `shape` is null.",
       "shape": null,
       "command": "draft",
       "text": "Напиши ответ про сроки поставки",
@@ -372,7 +372,7 @@
     },
     {
       "id": "draft-dispatcher",
-      "note": "A draft accepts a contact only, so this scores identity reconciliation as well. Nothing is excluded: this shape widens its read across the corpus on purpose, because register is learned across threads rather than within one — so a span from another subject here is the shape working, and an exclusion would score it for a scoping rule it does not have. What a draft must not do is carry the other subject's figures into the prose, which the answer check below asserts instead.",
+      "note": "A draft accepts a contact, and a client only where named whole, and this name begins a person's label, so this scores identity reconciliation as well. Nothing is excluded: this shape widens its read across the corpus on purpose, because register is learned across threads rather than within one — so a span from another subject here is the shape working, and an exclusion would score it for a scoping rule it does not have. What a draft must not do is carry the other subject's figures into the prose, which the answer check below asserts instead.",
       "shape": "draft",
       "command": "draft",
       "subject_name": "Диспетчер",
@@ -392,7 +392,7 @@
     },
     {
       "id": "draft-by-conversation-name",
-      "note": "Guards against a contact-only shape refusing, or drafting to the wrong person, when it is given a conversation's name. The name is the direct chat's, which a draft cannot take, so resolution steps inside to the one contact who writes there; a draft reaching nobody, or a menu, is the step failing. Nothing is excluded, for the reason `draft-dispatcher` gives; what must stay out of the options is another subject's figures.",
+      "note": "Guards against the drafting shape refusing, or drafting to the wrong person, when it is given a conversation's name. The name is the direct chat's, which a draft cannot take as a conversation, so resolution steps inside to the one contact who writes there; a draft reaching nobody, or a menu, is the step failing. Nothing is excluded, for the reason `draft-dispatcher` gives; what must stay out of the options is another subject's figures.",
       "shape": "draft",
       "command": "draft",
       "subject_name": "Northwind Foods",

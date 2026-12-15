@@ -41,8 +41,17 @@ class ScopeResolver(private val search: SubjectSearch) {
      * by this shape, so it is not the inbox either. It is a request with its subject missing, which
      * is [Scope.SubjectMissing] and not a search — no name reached here, so nothing was looked
      * through and nothing below ran.
+     *
+     * **A kind in [onlyWhole] is acceptable only where the name gave it whole**, and is otherwise
+     * stepped into as an unacceptable kind is. A draft answers for a client named by its whole
+     * label, and resolves a client a name only begins to the people inside it as it always has, so
+     * a person's name that brushes an unrelated client still means the person.
      */
-    suspend fun resolve(name: SubjectName, accepts: Set<SubjectKind>): Scope {
+    suspend fun resolve(
+        name: SubjectName,
+        accepts: Set<SubjectKind>,
+        onlyWhole: Set<SubjectKind> = emptySet(),
+    ): Scope {
         require(accepts.isNotEmpty()) {
             "A shape that accepts no subject must not be resolved for: there is nothing this " +
                 "could return that such a shape could use, and asking means the runner " +
@@ -67,7 +76,12 @@ class ScopeResolver(private val search: SubjectSearch) {
             }
 
             SubjectName.Unread -> Scope.Unread
-            is SubjectName.Given -> decide(name.name, search.matching(name.name), accepts, traversed = false)
+            is SubjectName.Given -> decide(
+                name.name,
+                search.matching(name.name),
+                answers = { it.kind in accepts && (it.kind !in onlyWhole || it.exact) },
+                traversed = false,
+            )
         }
     }
 
@@ -82,13 +96,13 @@ class ScopeResolver(private val search: SubjectSearch) {
     private suspend fun decide(
         name: String,
         candidates: List<Candidate>,
-        accepts: Set<SubjectKind>,
+        answers: (Candidate) -> Boolean,
         traversed: Boolean,
     ): Scope {
-        val acceptable = candidates.filter { it.kind in accepts }
+        val acceptable = candidates.filter(answers)
         return when {
             candidates.isEmpty() -> nothing(name)
-            acceptable.isEmpty() -> traverse(name, candidates, accepts, traversed)
+            acceptable.isEmpty() -> traverse(name, candidates, answers, traversed)
             else -> judge(candidates, acceptable)
         }
     }
@@ -126,8 +140,8 @@ class ScopeResolver(private val search: SubjectSearch) {
     /**
      * Nothing of an acceptable kind matched, so look one hop inside what did.
      *
-     * A reply requested for a client resolves to that client's contacts rather than objecting
-     * that an organisation cannot receive a message. [traversed] having already been set is
+     * A preparation requested for a client resolves to that client's contacts rather than
+     * objecting that a meeting is not held with an organisation. [traversed] having already been set is
      * what stops a second hop — and it is checked before the read rather than after, so a
      * bounded walk costs one query rather than one per level.
      *
@@ -143,7 +157,7 @@ class ScopeResolver(private val search: SubjectSearch) {
     private suspend fun traverse(
         name: String,
         candidates: List<Candidate>,
-        accepts: Set<SubjectKind>,
+        answers: (Candidate) -> Boolean,
         traversed: Boolean,
     ): Scope {
         val hop = if (traversed) {
@@ -156,7 +170,7 @@ class ScopeResolver(private val search: SubjectSearch) {
         return if (hop.isEmpty()) {
             Scope.NotFound(searched = search.covers, name = name)
         } else {
-            decide(name, candidates + hop, accepts, traversed = true)
+            decide(name, candidates + hop, answers, traversed = true)
         }
     }
 
