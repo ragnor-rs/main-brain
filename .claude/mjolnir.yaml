@@ -369,8 +369,8 @@ branch_model:
       # A full deploy holds the slot for most of an hour at worst — the sidecar's and the index's
       # own bounds in `scripts/deploy.sh` — so a wait is bounded by an hour and run in the
       # background, its end re-entering the session. A wait that runs out is a stop; it says how
-      # many hold the slot and not which, and `docs/process.md`'s "What is actually up" is the
-      # reading that names them.
+      # many hold the slot and not which, and `docs/process.md`'s "What is actually up" gives the
+      # readings that name them.
       wait_up_to: 3600
       wait_holds_for: 120
       ttl: 120
@@ -558,8 +558,9 @@ spend_guard:
     - command: "docker-compose"
       args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*(up|start|restart|run)( |$)"
       reason: >-
-        A stack started through the standalone binary, which the stack cap's lease does not
-        count, so it reaches the session lock with nothing holding the slot.
+        A stack started through the standalone binary, outside the deploy that hands the stack slot
+        over from the main checkout's stack and back, so it runs beside that stack and reaches the
+        session lock.
 
 live_guard:
   # The deploy above reaches another machine through the command it runs, and ⛔ a shell opened on

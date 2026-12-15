@@ -100,7 +100,7 @@ project knows — the Compose stack a tree started — the facet names a project
 | Rule | What happens |
 |---|---|
 | At most two Gradle builds | the call is **refused** while every place is held; what unblocks it is a place coming back — a holder finishing, or its lease expiring |
-| At most one project Compose stack, the main checkout's included | refused while another tree's stack is up or another tree's deploy is in flight; the refusal names a wait that holds a place in line, served in the order the waits arrived |
+| At most one project Compose stack, the main checkout's included | refused while another working tree's stack is up or another tree's deploy is in flight; the refusal names a wait that holds a place in line, served in the order the waits arrived. The main checkout's standing stack is handed over by the deploy rather than waited on |
 | A merge of any pull request | refused until the change itself carries a recorded approval of the merge, given in answer to the ask put immediately before it |
 | A gate CI has already run green on this commit | declined locally, in its canonical form only, with `MB_LOCAL_GATE` as the one escape |
 | A command that spends | refused outright: the deploy, and the evaluation set |
@@ -277,12 +277,15 @@ stack it leaves.
   library.
 - **What is actually up**, which the build cap's leases do not say: a lease is held by a call,
   not by what is running, so the two disagree in both directions. The stack cap counts what is
-  running, and this is the reading behind it. A stack is identified by its
-  `working_dir` label and never by its project name, and a build is the greater of the Gradle
+  running, and these are the readings behind it: the stacks that are up, of which every working
+  tree's counts and the main checkout's does not, and the deploys in flight, each counting for
+  the tree it runs from. A stack is identified by its `working_dir` label and never by its project
+  name, a deploy by the directory its process runs in, and a build is the greater of the Gradle
   client count and the busy daemons, never their sum:
 
   ```bash
   docker ps --format '{{.Label "com.docker.compose.project.working_dir"}}\t{{.Label "com.docker.compose.project"}}' | sort -u
+  for pid in $(pgrep -f "scripts/deploy[.]sh"); do lsof -a -p "$pid" -d cwd -Fn | sed -n 's/^n//p'; done | sort -u
   ps ax -o pid,etime,command | grep "[G]radleWrapperMain"
   ps ax -o pid,%cpu,command | grep "[G]radleDaemon"
   ```

@@ -237,46 +237,72 @@ fi
 # default and never frees the slot by itself, so the stack cap in `.claude/mjolnir.yaml` does not
 # count it against a working tree; this script is what keeps the two from running at once instead.
 #
-# - A full deploy stops the main checkout's stack just before its own starts — after the builds, so
-#   the bot and ingestion pause for as little of the deploy as can be — and starts it again once
-#   its own stack is down. `stop` and `start` rather than `down` and `up`: the same containers come
-#   back, on the images and configuration they ran on, and nothing is removed, the store least of
-#   all. A main checkout's stack that was not up when the deploy began stays down.
+# - A full deploy stops the main checkout's running containers just before its own stack starts —
+#   after the builds, so the bot and ingestion pause for as little of the deploy as can be — and
+#   starts exactly those containers again once its own stack is down. The containers by their ids
+#   rather than the project by Compose: a profile the main checkout's file is not asked for would
+#   be left out of a project-wide stop, and a container that was stopped before would be started.
+#   `stop` and `start` rather than `down` and `up`: the same containers come back, on the images
+#   and configuration they ran on, and nothing is removed, the store least of all. A main
+#   checkout's stack that was not up when the deploy began stays down.
 # - The tree's own stack comes down once the suites have given their verdict, or once the deploy
 #   stopped short of them, the build included. Containers only: its volumes are kept, as on every
-#   teardown. Then the main checkout's stack starts.
-# - Every way out runs that, an interrupt included. A tree stack that would not come down keeps the
-#   main checkout's stopped, since starting it would put two ingestions on one session.
+#   teardown. Then the main checkout's containers start.
+# - Every way out runs that, an interrupt included, and once it has begun a further interrupt is
+#   ignored, by the handler and by what it runs, so it cannot be cut short between the two halves.
+#   A tree stack that would not come down, or whose project cannot be read, keeps the main
+#   checkout's stopped, since starting it would put two ingestions on one session, and the command
+#   that starts it is printed.
 # - A selective deploy does not hand over: it keeps its stack and runs no suite, so it has no end
-#   to hand back at. It is refused while the main checkout's stack is up.
+#   to hand back at. It is refused while the main checkout's stack is up, and while another tree
+#   holds the slot, which is when that stack is paused for another tree's deploy.
 # - A tree deployed under the main checkout's project name is that same stack, so it hands nothing
 #   over and is never brought down here.
 MAIN_PROJECT=$(basename "$MAIN_CHECKOUT" | tr '[:upper:]' '[:lower:]')
-MAIN_PAUSED=0
+MAIN_PAUSED=()
+# The store and the sidecar first, which the rest depend on: `docker start` takes them in this order
+# and waits on no health, and a service that comes up before its store is restarted by its
+# `unless-stopped` policy until the store answers.
+main_running() {
+  docker ps --filter "label=com.docker.compose.project=$MAIN_PROJECT" \
+      --format '{{.Label "com.docker.compose.service"}} {{.ID}}' \
+    | awk '{print ($1 ~ /^(postgres|embeddings)/ ? 0 : 1), $2}' | sort -k1,1 -s | cut -d' ' -f2
+}
 main_is_up() {
-  [[ -n $(docker ps --filter "label=com.docker.compose.project=$MAIN_PROJECT" --format '{{.Names}}') ]]
+  [[ -n $(main_running) ]]
+}
+start_main_hint() {
+  [[ ${#MAIN_PAUSED[@]} -gt 0 ]] || return 0
+  printf 'the main checkout'"'"'s stack is stopped; once this tree'"'"'s stack is down, start it
+    with: docker start %s\n' "${MAIN_PAUSED[*]}" >&2
 }
 release_slot() {
   local status=$? project
-  trap - EXIT INT TERM
-  project=$(docker compose config 2>/dev/null | sed -n 's/^name: //p')
-  if [[ -z $project || $project == "$MAIN_PROJECT" ]]; then
-    printf 'left the stack up: its project is %s, which is not this tree'"'"'s own, and the main
-    checkout'"'"'s stack is never brought down by a deploy.\n' "${project:-unresolved}" >&2
+  trap '' INT TERM
+  trap - EXIT
+  project=$(docker compose config 2>/dev/null | sed -n 's/^name: //p') || project=""
+  if [[ -z $project ]]; then
+    printf 'could not read this tree'"'"'s Compose project, so its stack was not brought down; it
+    holds the stack slot until: docker compose --profile eval down\n' >&2
+    start_main_hint
+    exit "$status"
+  fi
+  if [[ $project == "$MAIN_PROJECT" ]]; then
+    printf 'left the stack up: its project is %s, the main checkout'"'"'s own, which a deploy from a
+    tree only ever pauses.\n' "$project" >&2
     exit "$status"
   fi
   say "Bringing this tree's stack down to give the stack slot back (its volumes are kept)"
   if ! docker compose --profile eval down; then
     printf 'could not bring the stack down; it still holds the slot until: docker compose --profile
     eval down\n' >&2
-    (( MAIN_PAUSED )) && printf 'the main checkout'"'"'s stack stays stopped until then, and is
-    started after it with: (cd %s && docker compose start)\n' "$MAIN_CHECKOUT" >&2
+    start_main_hint
     exit "$status"
   fi
-  if (( MAIN_PAUSED )); then
+  if [[ ${#MAIN_PAUSED[@]} -gt 0 ]]; then
     say "Starting the main checkout's stack again"
-    ( cd "$MAIN_CHECKOUT" && docker compose start ) || printf 'could not start the main
-    checkout'"'"'s stack again; start it with: (cd %s && docker compose start)\n' "$MAIN_CHECKOUT" >&2
+    docker start "${MAIN_PAUSED[@]}" >/dev/null || printf 'could not start the main checkout'"'"'s
+    stack again; start it with: docker start %s\n' "${MAIN_PAUSED[*]}" >&2
   fi
   exit "$status"
 }
@@ -286,6 +312,9 @@ if [[ "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
        tree does not take the stack slot over from it: two stacks would contend for the one
        Telegram session. Deploy the whole stack from here (--all), which hands the slot over and
        back, or deploy these services from the main checkout."
+    [[ $(./scripts/stack.sh count) == 0 ]] || die "another tree holds the stack slot — its stack is
+       up or its deploy is in flight, with the main checkout's stack paused for it — so this
+       selective deploy would start a second stack. Deploy again once it has ended."
   else
     # The interrupt and the termination are routed through the exit, so that the one handler runs
     # on them too and runs once.
@@ -337,14 +366,22 @@ docker volume create mainbrain-embeddings-models >/dev/null || die "could not cr
 say "Building images"
 docker compose build ${SERVICES[@]+"${SERVICES[@]}"}
 
-# The hand-over's first half, described beside `release_slot` above. The flag is set before the
-# stop, so that a stop failing partway still starts whatever it did stop.
-if [[ ${#SERVICES[@]} -eq 0 && "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]] \
-    && [[ $(docker compose config 2>/dev/null | sed -n 's/^name: //p') != "$MAIN_PROJECT" ]] \
-    && main_is_up; then
-  say "Stopping the main checkout's stack for the length of this deploy (it starts again when this one ends)"
-  MAIN_PAUSED=1
-  ( cd "$MAIN_CHECKOUT" && docker compose stop )
+# The hand-over's first half, described beside `release_slot` above. The ids are kept before the
+# stop, so that a stop failing partway still starts whatever it did stop. A tree whose project
+# cannot be read is refused here rather than paused for: nothing could bring its stack down.
+if [[ ${#SERVICES[@]} -eq 0 && "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
+  OWN_PROJECT=$(docker compose config 2>/dev/null | sed -n 's/^name: //p') || OWN_PROJECT=""
+  [[ -n $OWN_PROJECT ]] || die "could not read this tree's Compose project (docker compose config
+       failed), so its stack could not be brought down again; nothing was paused or started."
+  if [[ $OWN_PROJECT != "$MAIN_PROJECT" ]]; then
+    while IFS= read -r container; do
+      [[ -n $container ]] && MAIN_PAUSED+=("$container")
+    done < <(main_running)
+    if [[ ${#MAIN_PAUSED[@]} -gt 0 ]]; then
+      say "Stopping the main checkout's stack for the length of this deploy (it starts again when this one ends)"
+      docker stop "${MAIN_PAUSED[@]}" >/dev/null
+    fi
+  fi
 fi
 
 say "Starting the stack"
