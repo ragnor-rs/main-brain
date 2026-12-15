@@ -60,7 +60,7 @@ class ScopeResolverTest {
 
     @Test
     fun `a broader subject the shape cannot answer for is still context, not a competitor`(): Unit = runBlocking {
-        // Shape #1 accepts a contact only, so the client it belongs to can never be the focus.
+        // A shape accepting a contact only can never make the client it belongs to the focus.
         // Reading the chain from the acceptable matches alone drops it, and it reappears as a
         // losing alternative — turning the hierarchy into the competition the rule forbids.
         val organisation = client("an organisation", score = 0.9)
@@ -463,8 +463,8 @@ class ScopeResolverTest {
 
     @Test
     fun `an unacceptable kind is traversed one hop and re-judged`(): Unit = runBlocking {
-        // A reply requested for a client resolves to that client's contacts rather than
-        // objecting that an organisation cannot receive a message.
+        // A preparation requested for a client resolves to that client's contacts rather than
+        // objecting that a meeting is not held with an organisation.
         val organisation = client("an organisation")
         val lead = contact("its lead")
         val search = FakeSearch(

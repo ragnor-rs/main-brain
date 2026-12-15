@@ -2,6 +2,7 @@ package io.github.ragnorrs.mainbrain.domain.answer.shape.draft
 
 import io.github.ragnorrs.mainbrain.domain.EmbeddingKind
 import io.github.ragnorrs.mainbrain.domain.FakeModelProvider
+import io.github.ragnorrs.mainbrain.domain.answer.Candidate
 import io.github.ragnorrs.mainbrain.domain.answer.Channel
 import io.github.ragnorrs.mainbrain.domain.answer.Exchange
 import io.github.ragnorrs.mainbrain.domain.answer.FakeEmbeddings
@@ -11,8 +12,14 @@ import io.github.ragnorrs.mainbrain.domain.answer.FakeRetrieval
 import io.github.ragnorrs.mainbrain.domain.answer.Lookup
 import io.github.ragnorrs.mainbrain.domain.answer.Material
 import io.github.ragnorrs.mainbrain.domain.answer.Progress
+import io.github.ragnorrs.mainbrain.domain.answer.Referent
 import io.github.ragnorrs.mainbrain.domain.answer.Request
+import io.github.ragnorrs.mainbrain.domain.answer.Scope
+import io.github.ragnorrs.mainbrain.domain.answer.ScopeResolver
 import io.github.ragnorrs.mainbrain.domain.answer.SubjectKind
+import io.github.ragnorrs.mainbrain.domain.answer.SubjectName
+import io.github.ragnorrs.mainbrain.domain.answer.SubjectSearch
+import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.index.Span
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
@@ -26,7 +33,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * A reply to a person, in two or three drafts.
+ * A reply to a person or a client, in two or three drafts.
  *
  * The contracts worth asserting are the ones an interface cannot see broken. The multi-variant one,
  * because it renders what it is given and one draft looks exactly like a shape that never offered a
@@ -50,11 +57,29 @@ import kotlin.test.assertTrue
 class DraftShapeTest {
 
     @Test
-    fun `a reply goes to a person, so only a contact is accepted`() {
-        // Asked for a client, scope resolution traverses to that client's contacts rather than this
-        // shape objecting that an organisation cannot receive a message.
-        assertEquals(setOf(SubjectKind.CONTACT), shape().accepts)
-    }
+    fun `a client named for a draft is drafted for as itself, not asked about by its people`(): Unit =
+        runBlocking {
+            // A client's record is a room several people write in. Resolved through to them, a
+            // request to write there became a question about which of them was meant; accepted as
+            // itself, the client is the subject and nothing steps inside it.
+            val client = Candidate(Referent.OfClient(EntityId.mint()), "harbour works", 0.5, exact = true)
+            val people = List(4) { Candidate(Referent.OfContact(EntityId.mint()), "person $it", 0.1) }
+            val search = object : SubjectSearch {
+                val hops = mutableListOf<Referent>()
+                override val covers = setOf(SubjectKind.CONTACT, SubjectKind.CLIENT)
+                override suspend fun matching(name: String) = listOf(client)
+                override suspend fun nearest(name: String) = emptyList<Candidate>()
+                override suspend fun within(referent: Referent): List<Candidate> {
+                    hops += referent
+                    return people
+                }
+            }
+
+            val scope = ScopeResolver(search).resolve(SubjectName.Given("harbour works"), shape().accepts)
+
+            assertEquals(client, assertIs<Scope.Resolved>(scope).subject.focus)
+            assertTrue(search.hops.isEmpty(), "Resolution stepped inside the client: ${search.hops}")
+        }
 
     @Test
     fun `two is a choice and one is not`() {

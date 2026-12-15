@@ -1696,9 +1696,13 @@ In order:
   people who share one would otherwise be offered a choice whose every answer returns the
   same question. Where nothing on offer can be told apart that way, it is said rather than
   asked.
-- **Unacceptable kind, reachable in one hop — traverse.** A reply requested for a client
-  resolves to that client's contacts and re-applies these rules, rather than objecting
-  that an organisation cannot receive a message.
+- **Unacceptable kind, reachable in one hop — traverse.** A preparation requested for a
+  client resolves to that client's contacts and re-applies these rules, rather than
+  objecting that a meeting is not held with an organisation. A draft accepts a client as
+  well as a contact, so a client named for one is drafted for as itself, into its own
+  conversation, and never stepped into: its record is a room several people write in, and
+  stepping in would turn a request to write there into a question about which of them was
+  meant.
 - **No match, and nothing spelled nearly like the name either — say so, and say where the
   name was looked for.** Not a guess. That is the
   kinds the search covers, which it declares, and not the kinds the shape accepts: a search

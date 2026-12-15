@@ -126,8 +126,8 @@ class ScopeResolver(private val search: SubjectSearch) {
     /**
      * Nothing of an acceptable kind matched, so look one hop inside what did.
      *
-     * A reply requested for a client resolves to that client's contacts rather than objecting
-     * that an organisation cannot receive a message. [traversed] having already been set is
+     * A preparation requested for a client resolves to that client's contacts rather than
+     * objecting that a meeting is not held with an organisation. [traversed] having already been set is
      * what stops a second hop — and it is checked before the read rather than after, so a
      * bounded walk costs one query rather than one per level.
      *

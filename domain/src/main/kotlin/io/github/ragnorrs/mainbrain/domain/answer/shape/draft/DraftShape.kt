@@ -20,11 +20,14 @@ import io.github.ragnorrs.mainbrain.domain.record.Message
 import java.time.ZoneId
 
 /**
- * A reply to a person, ready to send, in two or three complete drafts.
+ * A reply to a person or a client, ready to send, in two or three complete drafts.
  *
- * **It accepts a contact and nothing else, because a reply is addressed to a person.** Asked for a
- * client it resolves through to that client's contacts rather than objecting that an organisation
- * cannot receive a message — which is scope resolution's traversal rule, not this shape's business.
+ * **It accepts a contact or a client, because a reply goes to a person or into a client's own
+ * conversation.** A client named is drafted for as itself, from the conversations it is read from,
+ * rather than resolved through to the people inside it: a client's record is a room several people
+ * write in, so stepping into it turns a request to write there into a question about which of them
+ * was meant. A conversation or a body of work named is still resolved through to the people in it,
+ * which is scope resolution's traversal rule, not this shape's business.
  *
  * **Addressed to a person is not sent to them alone, and the two come apart on most of this
  * corpus.** A working counterpart's entire record is frequently a room shared with others, so the
@@ -62,7 +65,7 @@ class DraftShape(
         "A message to send somebody, written out ready to send — asked to reply, to write back, " +
             "or to draft something to a person."
 
-    override val accepts = setOf(SubjectKind.CONTACT)
+    override val accepts = setOf(SubjectKind.CONTACT, SubjectKind.CLIENT)
 
     /**
      * Two or three, never one.
