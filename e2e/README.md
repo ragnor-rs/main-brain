@@ -98,9 +98,11 @@ wait to see it, which `RECOGNITION_SECONDS_BETWEEN_SWEEPS` decides — it leaves
 MB_E2E_TARGET=dev python3 -m pytest e2e/ -v
 ```
 
-That needs a stack that is still up. The main checkout's stays up after its deploy. A full deploy
-from a working tree brings its stack down when it ends, so a tree's stack is run against by hand
-after a selective deploy naming every service.
+That needs a stack that is still up. The main checkout's stays up after its deploy, so that is
+where it is run by hand. A full deploy from a working tree brings its stack down when it ends and
+starts the main checkout's again, and a selective deploy from a tree is refused while the main
+checkout's stack is up, so a tree's own stack is run against by hand only while the main
+checkout's is down, which is a person's decision.
 
 Without a configured account the Telegram checks **skip, naming what is missing**. The stack
 checks still run. An unrun check is never reported as a passing one.
