@@ -40,15 +40,20 @@ CATALOGUE = (
 CLIENT_LANGUAGE = "ru"
 
 
-def telegram_client(account) -> TelegramClient:
-    """A user-account client for `account`, reporting `CLIENT_LANGUAGE`."""
+def telegram_client(account, language: str = CLIENT_LANGUAGE) -> TelegramClient:
+    """A user-account client for `account`, reporting `language` — Russian unless a case asks."""
     return TelegramClient(
         StringSession(account.session_string()),
         account.api_id(),
         account.api_hash(),
-        lang_code=CLIENT_LANGUAGE,
-        system_lang_code=CLIENT_LANGUAGE,
+        lang_code=language,
+        system_lang_code=language,
     )
+
+
+def bundle(language: str) -> Path:
+    """The bot's catalogue file for `language`, beside the Russian one `CATALOGUE` names."""
+    return CATALOGUE.with_name(f"messages_{language}.properties")
 
 #: What separates one cited assertion from the next in a composed answer.
 #:
@@ -272,7 +277,7 @@ def status_lines() -> list[str]:
     return lines
 
 
-def catalogue_text(key: str) -> str:
+def catalogue_text(key: str, catalogue: Path = CATALOGUE) -> str:
     """The one catalogue line `key` resolves to, or `""` if the catalogue has no such key.
 
     Read by key rather than by position, so that naming one reply apart from the rest does not
@@ -280,8 +285,10 @@ def catalogue_text(key: str) -> str:
     it to say *this particular reply would mean something specific*, and a key that is not there
     means that reply cannot arrive, which is not a test's business to police. `CatalogueTest` in
     `:bot` is what holds every key to resolving.
+
+    [catalogue] is the Russian bundle unless a case reporting another language names its own.
     """
-    for raw in CATALOGUE.read_text(encoding="utf-8").splitlines():
+    for raw in catalogue.read_text(encoding="utf-8").splitlines():
         line = raw.strip()
         if line.startswith(f"{key}="):
             return _value(line.split("=", 1)[1])
@@ -395,7 +402,9 @@ def is_status(text: str, statuses: list[str]) -> bool:
     return False
 
 
-def ask(account, request: str, window: int = REPLY_SECONDS) -> list[str]:
+def ask(
+    account, request: str, window: int = REPLY_SECONDS, language: str = CLIENT_LANGUAGE
+) -> list[str]:
     """Send `request` to the bot and return every message it sent back, in order.
 
     **A case widening [window] passes the same figure to [answered]**, which is what keeps the
@@ -419,7 +428,7 @@ def ask(account, request: str, window: int = REPLY_SECONDS) -> list[str]:
     both live in one place: a second copy of this loop would have to be kept in step by hand, and
     the justification for [WINDOW] and for waiting on a quiet poll would sit on only one of them.
     """
-    return [text for text, _ in delivered(account, request, window)]
+    return [text for text, _ in delivered(account, request, window, language)]
 
 
 async def _replies(client, bot, after: int) -> list[tuple[str, list[type]]]:
@@ -452,7 +461,7 @@ async def _replies(client, bot, after: int) -> list[tuple[str, list[type]]]:
 
 
 def delivered(
-    account, request: str, window: int = REPLY_SECONDS
+    account, request: str, window: int = REPLY_SECONDS, language: str = CLIENT_LANGUAGE
 ) -> list[tuple[str, list[type]]]:
     """Send `request` and return each message as its text and the emphasis the platform renders.
 
@@ -461,10 +470,13 @@ def delivered(
 
     [window] is how long to wait, which is this function's because the loop is. One shape needs
     more than the default — see [RESEARCH_SECONDS].
+
+    [language] is what the client reports, which the bot answers in; Russian unless a case is
+    about another locale.
     """
 
     async def conversation():
-        client = telegram_client(account)
+        client = telegram_client(account, language)
         await client.connect()
         try:
             assert await client.is_user_authorized(), (
