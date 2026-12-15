@@ -68,12 +68,12 @@ could not be established, which tests nothing about the shape. It is configured 
 written into a test because every name in this corpus belongs to a real person or organisation
 and this repository is not private. Unset, the cases that need it skip and say so.
 
-**Set it to a contact and not to the name of a conversation.** The drafting and call-preparation
-shapes accept a contact and nothing else, so a group's name is answered by them with the reply
-that offers that conversation's participants as candidates — a short reply carrying no assertion,
-which fails the cases on their fixture rather than on the stack. The shape answering where things
-stand accepts a conversation as well, so a group name makes that one case pass beside two that
-cannot. A counterpart with history answers all three.
+**Set it to a contact and not to the name of a conversation.** The call-preparation shape accepts
+a contact and nothing else, and the drafting shape a contact or a client, so a group's name is
+answered by them with the reply that offers that conversation's participants as candidates — a
+short reply carrying no assertion, which fails the cases on their fixture rather than on the
+stack. The shape answering where things stand accepts a conversation as well, so a group name
+makes that one case pass beside two that cannot. A counterpart with history answers all three.
 
 **Pick the one whose material can tell a right answer from a wrong one.** Two of the cases hold
 what was delivered to what the store places on the subject — that the parties are named, and that
@@ -151,6 +151,13 @@ as well as a presence.
 and then one message per alternative, and the prompt asks the reader to copy one and send it
 themselves — so there is no selection to drive and the cases read the alternatives as they arrive.
 A driver for buttons belongs with whatever first renders one.
+
+**No case for a draft addressed to a client.** The drafting case asks about the one subject this
+suite is configured with, which is a contact, so a client named for a draft is not driven through
+the bot. What decides it is resolution, held in-process by `DraftShapeTest` (a client named whole
+is drafted for as itself, and nothing steps into its people) and by `ScopeResolverTest`; what it
+answers is read by the evaluation set, whose drafting cases name strands and conversations as well
+as people. A case here arrives with a second configured subject that is a client.
 
 **No case for a comment.** Nothing a reader sees moves when only a comment in the bot does, so
 there is no behaviour for a case to observe, and none arrives for it.
