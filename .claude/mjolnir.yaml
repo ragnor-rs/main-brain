@@ -333,10 +333,13 @@ branch_model:
       ttl: 1740
     # One stack at a time, the main checkout's included: every stack's ingest reaches for the one
     # Telegram session, and the second to start fails on its lock while its deploy looks green. The
-    # probe counts the other trees holding the slot — a stack up, or a deploy in flight — so a
-    # stack holds it for as long as it is up, and a deploy the deploy role started detached, which
-    # no lease follows, holds it from its first second. A full deploy from a working tree brings
-    # its stack down when it ends, which is what frees the slot; the main checkout's stays up.
+    # probe counts the other trees holding the slot — a working tree's stack up, or a deploy in
+    # flight from any tree — so a stack holds it for as long as it is up, and a deploy the deploy
+    # role started detached, which no lease follows, holds it from its first second. The main
+    # checkout's standing stack is not counted: it never frees the slot by itself, so a full deploy
+    # from a working tree stops it before its own stack starts and starts it again once its own is
+    # down, and a selective one is refused while it is up (`scripts/deploy.sh`). A stack brought up
+    # any other way is refused to a session in `spend_guard`.
     # ⛔ The deploy role's start is listed, not only the script: the role reaches the script through
     # the toolkit's runner, so the call it makes names no claiming command of its own.
     - name: "project compose stack"
@@ -353,8 +356,6 @@ branch_model:
           args_match: "^(-[^ ]+ +)*([^ ]*/)?deploy\\.sh( |$)"
         - command: "python3"
           args_match: "deploy_run\\.py\"? (.* )?start( |$)"
-        - command: "docker"
-          args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*compose( +-[^ ]+( +[^- ][^ ]*)?)* +up( |$)"
       # `-n` reads the script without running it: the shell gate this repository runs.
       never_claims:
         - command: "bash"
@@ -367,8 +368,9 @@ branch_model:
       probe_timeout: 8
       # A full deploy holds the slot for most of an hour at worst — the sidecar's and the index's
       # own bounds in `scripts/deploy.sh` — so a wait is bounded by an hour and run in the
-      # background, its end re-entering the session. A wait that runs out is a stop naming the
-      # holder: the main checkout's stack, which never frees the slot by itself, is the usual one.
+      # background, its end re-entering the session. A wait that runs out is a stop; it says how
+      # many hold the slot and not which, and `docs/process.md`'s "What is actually up" is the
+      # reading that names them.
       wait_up_to: 3600
       wait_holds_for: 120
       ttl: 120
@@ -536,10 +538,11 @@ spend_guard:
     - command: "zsh"
       args_match: "^(\\./)?(scripts/)?deploy\\.sh(?!(.* )?--env( +|=)dev( |$))|^(\\./)?(scripts/)?deploy\\.sh .*--eval( |$)"
       reason: "The deploy to a target other than dev, or with the evaluation set, with a shell asked to run it."
-    # A container started by hand rather than by the deploy. ⛔ `docker compose up` is not here: the
-    # stack cap in `exclusive_resources` holds it under a lease, and denying it would leave that cap
-    # nothing to count. Each pattern skips the global options before the subcommand, a flag with or
-    # without its value, so a `-f` or a `--profile` does not move the subcommand off the anchor.
+    # A container started by hand rather than by the deploy, `docker compose up` included: the stack
+    # cap does not count the main checkout's standing stack, because the deploy hands the slot over
+    # from it and back, so a stack brought up any other way would run beside it. Each pattern skips
+    # the global options before the subcommand, a flag with or without its value, so a `-f` or a
+    # `--profile` does not move the subcommand off the anchor.
     - command: "docker"
       args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*(container +)?(run|start|restart)( |$)"
       reason: >-
@@ -547,11 +550,11 @@ spend_guard:
         session lock and the one stack slot, and its ingest fails on the lock while the stack looks
         green.
     - command: "docker"
-      args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*compose( +-[^ ]+( +[^- ][^ ]*)?)* +(start|restart|run)( |$)"
+      args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*compose( +-[^ ]+( +[^- ][^ ]*)?)* +(up|start|restart|run)( |$)"
       reason: >-
-        Starts a service outside the deploy, past the lease the stack cap counts; a restart starts
-        the stopped ones too. `run` is how a session is minted, and that is a person's step taken
-        once, never a session's.
+        Starts a service outside the deploy, which is the one route that hands the stack slot over
+        from the main checkout's stack and back; a restart starts the stopped ones too. `run` is how
+        a session is minted, and that is a person's step taken once, never a session's.
     - command: "docker-compose"
       args_match: "^(-[^ ]+( +[^- ][^ ]*)? +)*(up|start|restart|run)( |$)"
       reason: >-

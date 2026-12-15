@@ -12,11 +12,18 @@
 #   stack.sh count    print how many other trees hold the slot  (the stack cap's `probe`)
 #
 # `count` is what the stack cap in `branch_model.exclusive_resources` compares against its cap of
-# one, run from the tree a claiming call is made in. A tree of this repository holds the slot while
-# its stack is up — the main checkout's included, since every stack's ingest reaches for the one
-# Telegram session — or while a deploy is in flight from it, since the deploy role starts the
-# script detached and no lease follows it. The calling tree is left out, so a redeploy is never
-# held back by its own stack.
+# one, run from the tree a claiming call is made in. A working tree holds the slot while its stack
+# is up, and any tree — the main checkout included — while a deploy is in flight from it, since the
+# deploy role starts the script detached and no lease follows it. The calling tree is left out, so
+# a redeploy is never held back by its own stack.
+#
+# **The main checkout's standing stack is not counted.** It is up by default and never frees the
+# slot by itself, so counting it would refuse every deploy from a working tree for as long as it
+# runs. One stack at a time still holds, because the deploy is what keeps it: a full deploy from a
+# working tree stops the main checkout's stack before its own starts and starts it again once its
+# own is down, and a selective one is refused while the main checkout's is up — `scripts/deploy.sh`
+# says how. A stack brought up any other way is not a deploy, and the toolkit's configuration
+# refuses it to a session.
 #
 # A stack is identified by its containers' `working_dir` label, never by a name derived from the
 # directory: a deploy may override the project name, and a stack nobody can name cannot be dropped.
@@ -27,8 +34,9 @@
 #   - NEVER `-v`. The volume is that tree's store, and `down` without it is undone by `up`.
 #     Deleting a dev database is a separate cleanup and stays a person's to ask for.
 #   - NEVER the main checkout's stack, by directory or by project name. It holds the corpus and its
-#     ingest must keep reading. A tree deployed under the main checkout's project name is that same
-#     stack, so it is reported and the removal is held rather than the stack dropped.
+#     ingest must keep reading; the deploy's pause of it is the deploy's, and nothing here takes
+#     part in it. A tree deployed under the main checkout's project name is that same stack, so it
+#     is reported and the removal is held rather than the stack dropped.
 #   - An unreachable daemon is "cannot tell", never "nothing is up". The services restart unless
 #     stopped, so containers may come back with the daemon, and removing the tree would delete the
 #     compose file from under them. Every subcommand exits nonzero on it, which keeps the tree.
@@ -110,7 +118,9 @@ deploying() {
   return 0
 }
 
-# How many trees other than the calling one hold the slot, as one number.
+# How many trees other than the calling one hold the slot, as one number: the working trees whose
+# stack is up, and every tree a deploy is in flight from. The main checkout's standing stack is not
+# among them, by the header.
 count() {
   local root self listing
   root=$(main_checkout) || fail "not inside a repository, so the main checkout is unknown."
@@ -122,7 +132,7 @@ count() {
     printf '%s\n' "$listing" | cut -f1 | while IFS= read -r dir; do
       [[ -n $dir ]] || continue
       (cd "$dir" 2>/dev/null && pwd -P) || printf '%s\n' "$dir"
-    done
+    done | awk -v m="$root$WORKTREE_MARK" 'index($0, m) == 1'
     deploying
   } | awk -v r="$root" -v s="$self" -v m="$root$WORKTREE_MARK" \
       '$0 != s && ($0 == r || index($0, m) == 1) {print}' \

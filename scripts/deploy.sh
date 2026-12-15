@@ -11,7 +11,8 @@
 #
 # A full dev deploy is: build the fat jars, build the images, bring the stack up, wait for the
 # index pass and then recognition to catch up with the corpus, then run the end-to-end suite — and,
-# from a working tree rather than the main checkout, bring the stack down again once it ends. If
+# from a working tree rather than the main checkout, stop the main checkout's stack for the length
+# of the deploy, bring the tree's own stack down again once it ends and start the main one. If
 # the index has not caught up in time the suite still runs, less the tests that need material to
 # answer from; if recognition has not, less the ones that need what it derives
 # — so a stack that came up broken still fails rather than passing in silence. A selective one
@@ -230,30 +231,68 @@ if [[ ${#SERVICES[@]} -eq 0 ]]; then
        pip install -r eval/requirements.txt"
 fi
 
-# **A full deploy from a working tree gives the stack slot back when it ends.** One stack of this
-# project runs at a time, because every stack's ingest reaches for the one Telegram session, and the
-# stack cap in `.claude/mjolnir.yaml` counts a tree as holding the slot for as long as its stack is
-# up. Once the suites have given their verdict — or the deploy stopped short of them, at the build
-# included — the tree's stack has nothing left to say, so it comes down then rather than when the
-# item merges, and the next tree in line starts. Containers only: its volumes are kept, as on every
-# teardown. The main checkout's stack serves the corpus and is never brought down here — by
-# directory, and by the project name Compose resolves, since a tree deployed under the main
-# checkout's name is that same stack. A selective deploy keeps its stack, since it ran no suite.
+# **A full deploy from a working tree takes the stack slot over from the main checkout's stack and
+# hands it back.** One stack of this project runs at a time, because every stack's ingest reaches
+# for the one Telegram session and every bot for the one token. The main checkout's stack is up by
+# default and never frees the slot by itself, so the stack cap in `.claude/mjolnir.yaml` does not
+# count it against a working tree; this script is what keeps the two from running at once instead.
+#
+# - A full deploy stops the main checkout's stack just before its own starts — after the builds, so
+#   the bot and ingestion pause for as little of the deploy as can be — and starts it again once
+#   its own stack is down. `stop` and `start` rather than `down` and `up`: the same containers come
+#   back, on the images and configuration they ran on, and nothing is removed, the store least of
+#   all. A main checkout's stack that was not up when the deploy began stays down.
+# - The tree's own stack comes down once the suites have given their verdict, or once the deploy
+#   stopped short of them, the build included. Containers only: its volumes are kept, as on every
+#   teardown. Then the main checkout's stack starts.
+# - Every way out runs that, an interrupt included. A tree stack that would not come down keeps the
+#   main checkout's stopped, since starting it would put two ingestions on one session.
+# - A selective deploy does not hand over: it keeps its stack and runs no suite, so it has no end
+#   to hand back at. It is refused while the main checkout's stack is up.
+# - A tree deployed under the main checkout's project name is that same stack, so it hands nothing
+#   over and is never brought down here.
+MAIN_PROJECT=$(basename "$MAIN_CHECKOUT" | tr '[:upper:]' '[:lower:]')
+MAIN_PAUSED=0
+main_is_up() {
+  [[ -n $(docker ps --filter "label=com.docker.compose.project=$MAIN_PROJECT" --format '{{.Names}}') ]]
+}
 release_slot() {
   local status=$? project
+  trap - EXIT INT TERM
   project=$(docker compose config 2>/dev/null | sed -n 's/^name: //p')
-  if [[ -z $project || $project == "$(basename "$MAIN_CHECKOUT" | tr '[:upper:]' '[:lower:]')" ]]; then
+  if [[ -z $project || $project == "$MAIN_PROJECT" ]]; then
     printf 'left the stack up: its project is %s, which is not this tree'"'"'s own, and the main
     checkout'"'"'s stack is never brought down by a deploy.\n' "${project:-unresolved}" >&2
     exit "$status"
   fi
   say "Bringing this tree's stack down to give the stack slot back (its volumes are kept)"
-  docker compose --profile eval down || printf 'could not bring the stack down; it still holds the
-    slot until: docker compose --profile eval down\n' >&2
+  if ! docker compose --profile eval down; then
+    printf 'could not bring the stack down; it still holds the slot until: docker compose --profile
+    eval down\n' >&2
+    (( MAIN_PAUSED )) && printf 'the main checkout'"'"'s stack stays stopped until then, and is
+    started after it with: (cd %s && docker compose start)\n' "$MAIN_CHECKOUT" >&2
+    exit "$status"
+  fi
+  if (( MAIN_PAUSED )); then
+    say "Starting the main checkout's stack again"
+    ( cd "$MAIN_CHECKOUT" && docker compose start ) || printf 'could not start the main
+    checkout'"'"'s stack again; start it with: (cd %s && docker compose start)\n' "$MAIN_CHECKOUT" >&2
+  fi
   exit "$status"
 }
-if [[ ${#SERVICES[@]} -eq 0 && "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
-  trap release_slot EXIT
+if [[ "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
+  if [[ ${#SERVICES[@]} -gt 0 ]]; then
+    ! main_is_up || die "the main checkout's stack is up, and a selective deploy from a working
+       tree does not take the stack slot over from it: two stacks would contend for the one
+       Telegram session. Deploy the whole stack from here (--all), which hands the slot over and
+       back, or deploy these services from the main checkout."
+  else
+    # The interrupt and the termination are routed through the exit, so that the one handler runs
+    # on them too and runs once.
+    trap release_slot EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+  fi
 fi
 
 if [[ ${#SERVICES[@]} -eq 0 ]]; then
@@ -297,6 +336,16 @@ docker volume create mainbrain-embeddings-models >/dev/null || die "could not cr
 # no service arguments means every service.
 say "Building images"
 docker compose build ${SERVICES[@]+"${SERVICES[@]}"}
+
+# The hand-over's first half, described beside `release_slot` above. The flag is set before the
+# stop, so that a stop failing partway still starts whatever it did stop.
+if [[ ${#SERVICES[@]} -eq 0 && "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]] \
+    && [[ $(docker compose config 2>/dev/null | sed -n 's/^name: //p') != "$MAIN_PROJECT" ]] \
+    && main_is_up; then
+  say "Stopping the main checkout's stack for the length of this deploy (it starts again when this one ends)"
+  MAIN_PAUSED=1
+  ( cd "$MAIN_CHECKOUT" && docker compose stop )
+fi
 
 say "Starting the stack"
 docker compose up -d ${SERVICES[@]+"${SERVICES[@]}"}
