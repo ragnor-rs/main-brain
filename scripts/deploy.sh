@@ -249,7 +249,8 @@ fi
 #   stopped short of them, the build included. Containers only: its volumes are kept, as on every
 #   teardown. Then the main checkout's containers start.
 # - Every way out runs that, an interrupt included, and once it has begun a further interrupt is
-#   ignored, by the handler and by what it runs, so it cannot be cut short between the two halves.
+#   ignored by the handler, so it cannot be cut short between the two halves; a `down` an
+#   interrupt does stop is tried once more.
 #   A tree stack that would not come down, or whose project cannot be read, keeps the main
 #   checkout's stopped, since starting it would put two ingestions on one session, and the command
 #   that starts it is printed.
@@ -293,7 +294,10 @@ release_slot() {
     exit "$status"
   fi
   say "Bringing this tree's stack down to give the stack slot back (its volumes are kept)"
-  if ! docker compose --profile eval down; then
+  # Twice at most. Compose installs its own interrupt handling, so the interrupt this handler
+  # ignores still stops a `down` it reaches, half done: a terminal's Ctrl-C goes to the whole
+  # foreground group. The second attempt finishes what the first left.
+  if ! docker compose --profile eval down && ! docker compose --profile eval down; then
     printf 'could not bring the stack down; it still holds the slot until: docker compose --profile
     eval down\n' >&2
     start_main_hint
