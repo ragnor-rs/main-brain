@@ -83,18 +83,22 @@ def answer(case: dict) -> tuple[dict, list[dict], list[str]]:
     before = len(_trace_lines())
     notes: list[str] = []
     try:
-        response = _post(stated)
-    except AskError as exc:
-        if TRANSIENT not in str(exc):
-            raise
-        notes.append(RETRIED)
-        time.sleep(RETRY_PAUSE_SECONDS)
         try:
             response = _post(stated)
-        except AskError as again:
-            again.retried = True
-            raise
-    attempts = [json.loads(line.split(MARKER, 1)[1].strip()) for line in _trace_lines()[before:]]
+        except AskError as exc:
+            if TRANSIENT not in str(exc):
+                raise
+            notes.append(RETRIED)
+            time.sleep(RETRY_PAUSE_SECONDS)
+            response = _post(stated)
+        attempts = [
+            json.loads(line.split(MARKER, 1)[1].strip()) for line in _trace_lines()[before:]
+        ]
+    except AskError as failed:
+        # Whatever raised after the retry — the second ask or the trace read behind it — the case
+        # was asked twice, and its progress line says so.
+        failed.retried = RETRIED in notes
+        raise
     return response, attempts, notes
 
 
