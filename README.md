@@ -16,7 +16,7 @@ carries its evidence; what the corpus cannot support, it says so.
 flowchart LR
     tg["Telegram account<br/>(read-only)"] --> ingest
     ingest --> pg[("Postgres<br/>corpus · entities · pgvector")]
-    person(["A person"]) <--> bot["Bot"]
+    person(["A person"]) <--> api["Telegram Bot API"] <--> bot["Bot"]
     bot <--> backend
     backend <--> pg
     backend <--> emb["Embeddings sidecar<br/>(local model)"]
@@ -29,8 +29,8 @@ flowchart LR
 - **Capture and recognition are separate.** Records are kept as the source stated them and
   never deleted; a later pass derives contacts, clients, commitments and events from them.
 - **Every derived fact points at its evidence**, a span in the corpus that cannot dangle.
-- **Only the model API leaves the machine**, carrying the spans one answer needs. Nothing is
-  sent on the system's own authority: a draft is a draft.
+- **The corpus stays local**; each container reaches only [named
+  endpoints](docs/architecture.md#egress), and nothing is sent on the system's own authority.
 
 ## What it answers
 
@@ -40,8 +40,6 @@ flowchart LR
 | `/draft` | Two or three ready replies to a thread, in its register |
 | `/prepare` | A brief before a call: history, open undertakings, questions to ask |
 | `/research` | A question answered from the open web, every claim sourced |
-
-Free text is routed to the shape it fits, or answered as a question over the corpus.
 
 ```mermaid
 sequenceDiagram
@@ -60,8 +58,8 @@ sequenceDiagram
     B-->>P: reply
 ```
 
-*One question: the backend reads a named thread, the entities or the index, and the answer
-cites the spans it read.*
+*A corpus question, citing the spans read. Free text is routed to a shape or to this path;
+`/research` searches the open web instead.*
 
 ## Running it
 
@@ -126,7 +124,7 @@ Defect reports naming what it read and answered are welcome; feature contributio
 ## Built with
 
 Kotlin, Ktor, Gradle, Postgres with pgvector and Flyway, Docker Compose, Konsist,
-Testcontainers and the Claude API. What was [deliberately not
+Testcontainers, Python for embeddings and tests, and the Claude API. What was [deliberately not
 chosen](docs/architecture.md#deliberately-not-chosen) is recorded with its reason.
 
 ## Documentation
