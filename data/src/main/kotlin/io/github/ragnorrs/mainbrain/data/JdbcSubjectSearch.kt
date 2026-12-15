@@ -244,6 +244,7 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
                     name = strands.mapNotNull { it.label }.minOrNull(),
                     score = strongest.score,
                     parents = records,
+                    exact = found.any { it.referent in records && it.exact },
                 ),
             )
         }
@@ -501,21 +502,25 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
             heads: Map<EntityId, EntityId>,
             handles: Map<ExternalId, String>,
             selfHeads: Set<EntityId>,
-        ): Candidate = Candidate(
-            referent = referent(heads),
-            name = label,
-            score = strength(if (byHandle) handleQuery else labelQuery, name) * rarity(carriers[name]),
-            parents = parents(clients),
-            // Read for people only, which is narrower than *who has one*: a source hands a public
-            // room a handle as readily as a person, and ingestion records it. What a room's handle
-            // would make answerable is two same-named rooms, and this build resolves a handle
-            // through the person record alone — so those are reported as indistinguishable rather
-            // than told apart. A client has none to read either way.
-            handle = contactRecord()?.let { handles[it] },
-            // People only, for a reason of its own rather than this one's: a body of work and a
-            // thread are not accounts, so neither is a thing a corpus could have been read through.
-            isSelf = head(heads)?.let { it in selfHeads } == true,
-        )
+        ): Candidate {
+            val agreement = strength(if (byHandle) handleQuery else labelQuery, name)
+            return Candidate(
+                referent = referent(heads),
+                name = label,
+                score = agreement * rarity(carriers[name]),
+                exact = agreement == EXACT,
+                parents = parents(clients),
+                // Read for people only, which is narrower than *who has one*: a source hands a public
+                // room a handle as readily as a person, and ingestion records it. What a room's handle
+                // would make answerable is two same-named rooms, and this build resolves a handle
+                // through the person record alone — so those are reported as indistinguishable rather
+                // than told apart. A client has none to read either way.
+                handle = contactRecord()?.let { handles[it] },
+                // People only, for a reason of its own rather than this one's: a body of work and a
+                // thread are not accounts, so neither is a thing a corpus could have been read through.
+                isSelf = head(heads)?.let { it in selfHeads } == true,
+            )
+        }
 
         /**
          * What this row names, with a contact resolved to the human it belongs to.
@@ -1192,12 +1197,15 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
  * a supergroup and in its topics — and two candidates naming the same thing are not two readings a
  * caller can choose between: whichever it picked would resolve identically. The best score survives
  * because the rows differ in how well their own name agreed with the query, and the label shown should
- * be the one that agreed.
+ * be the one that agreed. A reading that agreed whole is kept over a better-scoring partial one,
+ * since whether the name was given whole is what decides between unrelated subjects.
  *
  * First-seen order is preserved, so whatever the statement ordered by still holds across the result.
  */
 private fun List<Candidate>.bestPerSubject(): List<Candidate> =
-    groupBy { it.referent }.values.map { readings -> readings.maxBy { it.score } }
+    groupBy { it.referent }.values.map { readings ->
+        readings.maxWith(compareBy<Candidate> { it.exact }.thenBy { it.score })
+    }
 
 /**
  * The clients of the single body of work holding each of [records], where there is exactly one.
