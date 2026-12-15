@@ -841,14 +841,58 @@ class OutcomeRendererTest {
         assertTrue(said.contains("SOMETHING_LATER")) { said }
     }
 
+    @Test
+    fun `how old the material is, counted by English's own rule for an English reader`() {
+        // English has one and other: one for a count of one and the other form for every other
+        // count. The counts are the ones where the floor's rule would pick differently — two and
+        // five as its few and many, eleven as its teen, twenty-one as its one.
+        val en = Catalogue.ENGLISH
+        val cases = listOf(
+            Duration.ofHours(1) to (BotKey.AGE_HOURS_ONE to "1"),
+            Duration.ofHours(2) to (BotKey.AGE_HOURS_MANY to "2"),
+            Duration.ofHours(5) to (BotKey.AGE_HOURS_MANY to "5"),
+            Duration.ofHours(11) to (BotKey.AGE_HOURS_MANY to "11"),
+            Duration.ofHours(21) to (BotKey.AGE_HOURS_MANY to "21"),
+            Duration.ofDays(1) to (BotKey.AGE_DAYS_ONE to "1"),
+            Duration.ofDays(2) to (BotKey.AGE_DAYS_MANY to "2"),
+            Duration.ofDays(5) to (BotKey.AGE_DAYS_MANY to "5"),
+            Duration.ofDays(11) to (BotKey.AGE_DAYS_MANY to "11"),
+            Duration.ofDays(21) to (BotKey.AGE_DAYS_MANY to "21"),
+        )
+        // The one and the other entries differ, or picking the wrong one would pass unseen.
+        assertFalse(catalogue.text(BotKey.AGE_DAYS_ONE, en, "21") == catalogue.text(BotKey.AGE_DAYS_MANY, en, "21"))
+
+        cases.forEach { (elapsed, expected) ->
+            val (key, count) = expected
+            assertEquals(
+                catalogue.text(BotKey.CORPUS_COMPLETE_THROUGH, en, catalogue.text(key, en, count)),
+                freshnessLine(elapsed, en),
+            ) { "$elapsed of elapsed material is not said as $key in English" }
+        }
+    }
+
+    @Test
+    fun `a reader with no language, or one nothing ships, has ages counted by the floor's rule`() {
+        listOf(null, "fr").forEach { tag ->
+            assertEquals(
+                catalogue.text(
+                    BotKey.CORPUS_COMPLETE_THROUGH,
+                    null,
+                    catalogue.text(BotKey.AGE_DAYS_ONE, null, "21"),
+                ),
+                freshnessLine(Duration.ofDays(21), tag),
+            ) { "$tag" }
+        }
+    }
+
     /** What is said about the corpus, for material gathered [elapsed] before now. */
-    private fun freshnessLine(elapsed: Duration): String {
+    private fun freshnessLine(elapsed: Duration, locale: String? = null): String {
         val response = AnswerResponse(
             outcome = Outcome.SendStatus(MessageKey.NOTHING_TO_ANSWER_FROM),
             freshness = Freshness(completeThrough = NOW.minus(elapsed).toString()),
         )
         return assertNotNull(
-            renderer.render(response, null).single().footer,
+            renderer.render(response, locale).single().footer,
             "nothing was said about a corpus $elapsed behind",
         )
     }
