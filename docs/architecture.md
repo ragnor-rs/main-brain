@@ -3130,7 +3130,8 @@ main-brain/
 │   ├── e2e-report.sh                # what an end-to-end run executed, and what it skipped
 │   ├── e2e-report.py                # the translation itself
 │   ├── stack.sh                     # a tree's Compose stack: brought down before the tree goes, and counted for the stack cap
-│   └── tree-setup.sh                # a new tree's setup: the main checkout's .env linked in
+│   └── tree-setup.sh                # a new tree's setup: the main checkout's .env and
+│                                    #   e2e/.env.local linked in
 │
 ├── contract/                        # the backend's wire DTOs.       depends on no module
 │   └── <src>/contract/

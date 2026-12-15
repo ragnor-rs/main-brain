@@ -117,7 +117,6 @@ checks still run. An unrun check is never reported as a passing one.
 | `test_answer.py` | the parts compose: a question naming nobody is answered from the corpus, with cited assertions, and not from the catalogue |
 | `test_rendered.py` | what each commanded shape puts in front of a reader — a draft that can be sent as written, findings present where they are read, a brief that names the parties and leads with what fell due, and a researched answer that arrives at all and carries its web sources in the prose |
 | `test_commands.py` | the interface's own furniture, as delivered rather than as worded: the command list arrives whole and as one message, a command that does not exist is answered from the catalogue rather than composed, and the formatting the bundle asked for survived the platform's parse. It declares no `corpus` marker, so it needs no indexed material and runs on a cold deploy, costing round trips rather than a model call |
-| `test_locale.py` | a reader is answered in the language their client reports: a client reporting English gets the command list from the English bundle, not the Russian one. Every other case reports Russian, which is what lets it read the Russian bundle. It declares no `corpus` marker and makes no model call |
 | `test_sign_in.py` | signing in to the app as the app does it: the code `/login` delivers is taken once at the port the backend publishes for the app, the session it buys opens a route, and signing out in the app or `/logout` in the bot closes it; and that listener admits nothing that carries no session. It declares no `corpus` marker and makes no model call |
 | `test_reading.py` | that each reader behind those assertions can tell the property held from the property broken, and that every case needing the world declares a marker — hermetic, as are the catalogue cases in `test_answer.py`, and those are what CI runs of this tree |
 | `test_passes.py` | that the deploy's reading of recognition's sweeps tells a pass that has caught up from one that owes work, one the allowance stopped and one that has said nothing — hermetic, and what decides whether a deploy asks the cases marked `derived` |
@@ -143,6 +142,18 @@ answer is still observed from outside, the way a person reads it; only the expec
 the store.
 
 ## What arrives with the rest of the build
+
+**No case for a reader answered in their own language.** The bot answers in the language the
+platform reports for the sender, which is the one the account's Telegram app is set to: a
+client connecting with another language was measured not to change it. So a case could only
+drive another language by switching the language of the account this suite drives, and that
+is the account's owner's setting, not the suite's. What it would assert is held elsewhere —
+`CatalogueTest` and `OutcomeRendererTest` in `:bot` hold the English bundle, the tag resolving
+to it and the fallback, and a person checks the language through a real client. The same
+measurement is why the suite needs the account it drives set to Russian: every case reads the
+Russian bundle, and set to English they fail on English text. A person checking the bot by hand
+does it outside a suite run — the account, the chat and the bot are the suite's for the length
+of one.
 
 **The closed loop.** Planting a message for ingestion to find and then asking about it is what
 makes a check deterministic. Until then a case cannot assert a particular fact reached the reader,
