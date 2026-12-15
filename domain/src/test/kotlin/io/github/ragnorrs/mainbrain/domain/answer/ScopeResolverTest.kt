@@ -301,6 +301,61 @@ class ScopeResolverTest {
     }
 
     /**
+     * A name given whole is one subject's own, so the subjects it only opens or sits inside are not
+     * competing readings of it. The exact match scores below the partial ones here, because a score
+     * folds in rarity, which is why the decision reads [Candidate.exact] and not the order.
+     */
+    @Test
+    fun `a name that is one client's whole label resolves to it over partial matches`(): Unit = runBlocking {
+        val named = client("north", score = 0.5, exact = true)
+        val longer = client("north harbour", score = 0.7)
+        val other = contact("north star", score = 0.6)
+        val search = FakeSearch(matches = listOf(longer, named, other))
+
+        val scope = ScopeResolver(search).resolve("north", setOf(SubjectKind.CLIENT, SubjectKind.CONTACT))
+
+        val resolved = assertIs<Scope.Resolved>(scope)
+        assertEquals(named, resolved.subject.focus)
+        assertEquals(
+            listOf(longer, other),
+            resolved.alternatives,
+            "The partial matches stay on offer as alternatives, strongest first.",
+        )
+    }
+
+    @Test
+    fun `a name that is the whole label of two unrelated subjects still asks`(): Unit = runBlocking {
+        val one = client("north", score = 0.5, exact = true)
+        val another = client("north", score = 0.5, exact = true)
+        val partial = client("north harbour", score = 0.7)
+        val search = FakeSearch(matches = listOf(one, another, partial))
+
+        val scope = ScopeResolver(search).resolve("north", setOf(SubjectKind.CLIENT))
+
+        val ask = assertIs<Scope.Ask>(scope)
+        assertEquals(setOf(one, another, partial), ask.options.toSet())
+    }
+
+    @Test
+    fun `an exact match among related ones still composes as before`(): Unit = runBlocking {
+        val organisation = client("north", exact = true)
+        val thread = Candidate(
+            Referent.OfConversation(ExternalId(Source.TELEGRAM, "north")),
+            "north",
+            1.0,
+            parents = listOf(organisation.referent),
+            exact = true,
+        )
+        val search = FakeSearch(matches = listOf(organisation, thread))
+
+        val scope = ScopeResolver(search).resolve("north", setOf(SubjectKind.CLIENT, SubjectKind.CONVERSATION))
+
+        val resolved = assertIs<Scope.Resolved>(scope)
+        assertEquals(thread, resolved.subject.focus)
+        assertEquals(listOf(organisation), resolved.subject.context)
+    }
+
+    /**
      * The account the corpus was read through is not one of the things a name might have meant.
      *
      * In a personal archive it carries the reader's own name, so a question naming any part of it
@@ -799,8 +854,9 @@ class ScopeResolverTest {
         fun reader(name: String, score: Double = 1.0, parents: List<Referent> = emptyList()) =
             Candidate(Referent.OfContact(EntityId.mint()), name, score, parents, isSelf = true)
 
-        fun client(name: String, score: Double = 1.0, parents: List<Referent> = emptyList()) =
-            Candidate(Referent.OfClient(EntityId.mint()), name, score, parents)
+        /** [exact] says the name was given whole, which every other helper leaves false. */
+        fun client(name: String, score: Double = 1.0, parents: List<Referent> = emptyList(), exact: Boolean = false) =
+            Candidate(Referent.OfClient(EntityId.mint()), name, score, parents, exact = exact)
 
         /**
          * A body of work, carrying the strands it is read through.

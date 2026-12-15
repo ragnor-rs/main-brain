@@ -26,7 +26,8 @@ class ScopeResolver(private val search: SubjectSearch) {
      *
      * The rules, in order: unique and acceptable proceeds; several that are related compose, so
      * the narrow subject is answered and the broad one is context; several that are unrelated
-     * ask, because a chat interface can afford a question where a batch process cannot; an
+     * resolve to the one whose stored name the request gave whole, where exactly one did, and
+     * otherwise ask, because a chat interface can afford a question where a batch process cannot; an
      * unacceptable kind is traversed one hop rather than refused; and no match says so, and
      * says what was searched.
      *
@@ -199,10 +200,13 @@ class ScopeResolver(private val search: SubjectSearch) {
         // read through means the name means one human however many accounts carry it, and the rules
         // below then compose or ask over those as they would over anyone.
         val competing = acceptable.filterNot { it.isSelf }.ifEmpty { acceptable }
-        val narrowest = competing.filter { candidate ->
-            competing.none { candidate.referent in it.parents }
-        }
-        val focus = narrowest.singleOrNull()
+        // **A name that is one subject's whole label means that subject, however many others it
+        // opens or sits inside.** So where the matches compete, the rule is applied again to the
+        // exact ones alone, and a single narrow subject among them is the answer, with the partial
+        // matches left as alternatives. Two unrelated subjects carrying the name whole still compete
+        // there, so they still ask.
+        val focus = narrowestOf(competing).singleOrNull()
+            ?: narrowestOf(competing.filter { it.exact }).singleOrNull()
         return if (focus == null) {
             // **A body of work is never one of the readings a menu offers.** The only answer to a
             // menu is to name the option that was meant, and what it carries is a strand's own
@@ -258,6 +262,10 @@ class ScopeResolver(private val search: SubjectSearch) {
             )
         }
     }
+
+    /** The subjects among [among] that nothing else in it sits under. */
+    private fun narrowestOf(among: List<Candidate>): List<Candidate> =
+        among.filter { candidate -> among.none { candidate.referent in it.parents } }
 
     /**
      * The broader subjects [focus] sits under, narrowest first.
@@ -584,6 +592,12 @@ sealed interface Referent {
  * rather than one of the people a question could be about. False for every other kind of subject
  * and for a corpus where nothing is marked, which is what makes it safe to read without asking
  * first whether the question was ever answerable.
+ *
+ * [exact] says the name agreed with this subject's stored label or handle as a whole, rather than
+ * with its beginning or a word inside it. It is carried apart from [score] because the score folds
+ * in rarity, so a whole name carried by two subjects can score below a word of a rarer one — and
+ * which match is the whole name is what decides between unrelated readings. False for anything no
+ * name was compared with: the inbox, and a subject reached by traversal.
  */
 data class Candidate(
     val referent: Referent,
@@ -592,6 +606,7 @@ data class Candidate(
     val parents: List<Referent> = emptyList(),
     val handle: String? = null,
     val isSelf: Boolean = false,
+    val exact: Boolean = false,
 ) {
 
     val kind: SubjectKind get() = referent.kind

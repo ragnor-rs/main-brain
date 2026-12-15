@@ -324,6 +324,20 @@ class SubjectSearchStoreTest {
     }
 
     @Test
+    fun `only the subject whose whole label was given is marked exact`(): Unit = runBlocking {
+        // What the resolver decides between unrelated matches by, so it has to be the label agreeing
+        // whole and not the score, which a crowd carrying the name can lower below a partial match.
+        val exact = unique("Whole")
+        aContact(aPerson("whole-exact"), displayName = exact)
+        aContact(aPerson("whole-longer"), displayName = "$exact Partner")
+
+        val found = search.matching(exact).associateBy { it.name }
+
+        assertTrue(found.getValue(exact).exact, "The label given whole was not marked exact.")
+        assertFalse(found.getValue("$exact Partner").exact, "A label the name only opens was marked exact.")
+    }
+
+    @Test
     fun `a name written in another script resolves the subject whose label is in the other`(): Unit =
         runBlocking {
             // **The case the corpus makes ordinary.** Sources store a display name in whatever script
