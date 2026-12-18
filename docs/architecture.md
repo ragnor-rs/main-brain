@@ -3121,11 +3121,12 @@ main-brain/
 ├── config/detekt.yml
 ├── ruff.toml                        # the style; `ci.yml`'s path list decides what is read
 ├── .env.example                     # every variable the stack reads
-├── .github/workflows/ci.yml         # jvm · python · docs · shell
+├── .github/workflows/ci.yml         # jvm · python · docs · compose · shell
 ├── .github/workflows/mjolnir-*.yml  # the toolkit's gates: documents · end-to-end register
 ├── .mjolnir/                        # the checkers those gates run, rendered by the toolkit
 ├── scripts/
 │   ├── check-docs.sh                # assertions over the documents; the `docs` CI job
+│   ├── check-compose.py             # every service bounded; the `compose` CI job
 │   ├── deploy.sh                    # dev · prod; only dev is implemented
 │   ├── deploy-batch.sh              # which merged cards a deploy finishes, by version
 │   ├── board-next.sh                # the board items to offer next, most promising first
@@ -3576,13 +3577,14 @@ ingest session, and a Telegram account does not roll back the way a database doe
 
 ## CI
 
-GitHub Actions, no secrets, four jobs:
+GitHub Actions, no secrets, five jobs:
 
 | Job | Runs |
 |---|---|
 | `jvm` | `./gradlew detekt test` on Java 21 — which covers the architecture rules too. The runner provides Docker, so Testcontainers works |
 | `python` | `ruff check` over the three Python trees and the two programs the board and report scripts call — the last of these because a program inside a shell script is a string to `shellcheck` and to `bash -n` alike, and only a file is read before it runs. ⚠️ The step's path list is what decides coverage and selection is by extension, so the Python in `scripts/check-docs.sh`'s heredocs sits under a named path unread; `pytest` for `embeddings/`, and for the cases in `e2e/` that carry none of the markers naming something of the world. Neither a model nor the stack that runs one is downloaded: those are a separate requirements file that the image installs and the tests do not, and nothing in the sidecar imports an inference library at module scope |
 | `docs` | `./scripts/check-docs.sh` — assertions over the documents. Every one of them is hermetic, so a runner reaches the same verdict a checkout does; an assertion that cannot run reports SKIP rather than claiming a clean pass |
+| `compose` | `scripts/check-compose.py` — fails on any service with no memory limit, no CPU limit or no log rotation, reading the services out of `docker compose config` with every profile enabled rather than from a list, so a service added later is checked unnamed. A self-test runs first and plants a removed limit and an unbounded service into what Compose resolved, so a check that has stopped reporting goes red. Nothing is built or pulled |
 | `shell` | `bash -n` and `shellcheck --severity=warning` over the `*.sh` of `scripts/` — the Python beside them is the `python` job's. That shell is read by something outside this build — a merge, a deploy, every Bash call the harness makes, and the facets of the toolkit the development process runs from — so a break in any of it surfaces where no suite is looking |
 
 Beside `ci.yml`, the toolkit's install writes two workflows of its own, each running a checker
@@ -3594,7 +3596,7 @@ edited by hand; the install rewrites both.
 starts with an empty cache, so building the sidecar would fetch its whole inference stack
 every run — the most expensive thing this workflow could do, for the narrowest thing it
 could establish: that the Dockerfiles parse and the jars copy. The Actions allowance is
-finite and shared with the four jobs above, which read every line of source and every
+finite and shared with the five jobs above, which read every line of source and every
 document. So a Dockerfile or a Compose change is proved by the deploy that runs it, which
 fails on the build step, in front of the person who asked for it, and before the stack it
 would have replaced is touched.
@@ -3663,6 +3665,29 @@ it.
   and a container holding one cannot be stopped by signal — which leaves the grace period
   below with nothing to govern, and aborts a recreate with the outgoing container left
   behind under a renamed name that the next attempt then collides with.
+- **Every container declares what it may take.** Each service carries a memory and a CPU
+  limit, so the first one to ask for too much fails on its own instead of taking the machine
+  with it. The budget is sized against the floor the host must meet — 7.75 GiB of memory and
+  18 CPUs, which is the Docker machine version 0.1 runs on, so the office machine must offer at
+  least that:
+
+  | Container | Memory | CPUs | Bounded inside it |
+  |---|---|---|---|
+  | `postgres` | 512 MiB | 2 | |
+  | `embeddings` | 3 GiB | 4 | four inference threads, matching its CPUs, so a batch cannot starve the answer path |
+  | `backend` | 1 GiB | 2 | heap at 75% of the limit |
+  | `bot` | 384 MiB | 1 | heap at 75% of the limit |
+  | `ingest` | 640 MiB | 1 | heap at 50% of the limit, the rest left to the native Telegram library |
+  | **serving stack** | **5.5 GiB** | **10** | **2.25 GiB and 8 CPUs spare** |
+  | `postgres-eval` | 384 MiB | 1 | |
+  | `backend-eval` | 768 MiB | 2 | heap at 75% of the limit |
+  | **with the evaluation stack up** | **6.625 GiB** | **13** | **1.125 GiB and 5 CPUs spare** |
+
+  A service added later argues for its share against these figures, and the `compose` CI job
+  fails until it declares one. Disk cannot be capped the same way, because the `local` volume
+  driver takes no size: what is bounded is what grows without limit, so every container rotates
+  its logs at three files of 10 MB, stated in `docker-compose.yml` rather than in a daemon
+  setting the repository cannot see. The store and the model weights are meant to grow.
 - **A stop is given time to be an ordinary one.** The shutdown sequence stops the loop
   and then lets the client library write its own store, which holds the incremental
   position nothing here keeps a copy of. The container is configured a grace period

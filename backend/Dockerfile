@@ -13,4 +13,7 @@ COPY build/libs/backend.jar /app/backend.jar
 
 # The model credential belongs to the backend — recognition and the answer path both need it.
 # Nothing here declares it; it arrives from the environment at run time.
-ENTRYPOINT ["java", "-jar", "/app/backend.jar"]
+#
+# The heap is three quarters of the container's memory limit, which `docker-compose.yml` sets.
+# Without the flag the JVM takes a quarter of whatever it sees, which leaves most of a limit idle.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/backend.jar"]

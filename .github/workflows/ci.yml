@@ -134,6 +134,24 @@ jobs:
       - name: check-docs
         run: ./scripts/check-docs.sh
 
+  compose:
+    name: compose — every service bounded
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Bounds alone hold only until somebody adds a service, so this fails the build on any
+      # service with no memory limit, no CPU limit or no log rotation. It reads the services out
+      # of `docker compose config` — the runner carries Compose — rather than from a list, and
+      # builds and pulls nothing. The self-test runs first and plants a removed limit and an
+      # unbounded service into what Compose resolved, so a check that has stopped reporting
+      # anything goes red here instead of reading as a pass.
+      - name: self-test
+        run: python3 scripts/check-compose.py --self-test
+
+      - name: check-compose
+        run: python3 scripts/check-compose.py
+
   shell:
     name: shell — shellcheck and parse
     runs-on: ubuntu-latest

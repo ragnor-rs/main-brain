@@ -37,6 +37,10 @@ host:
           mirrors: "pytest embeddings/ -v"
         - job: "docs"
           mirrors: "./scripts/check-docs.sh"
+        - job: "compose"
+          mirrors: "python3 scripts/check-compose.py --self-test"
+        - job: "compose"
+          mirrors: "python3 scripts/check-compose.py"
         - job: "shell"
           mirrors: 'for f in scripts/*.sh; do bash -n "$f"; done'
         - job: "shell"
@@ -673,6 +677,14 @@ verify:
     No deploy target is configured for the accepting role to judge.
   revisit_when: >-
     A deployed item is to be judged through the toolkit.
+
+type_check:
+  carrier: none
+  absent_reason: >-
+    The one Python this configuration runs is `scripts/check-compose.py`, a short check held to
+    ruff and to its own self-test in CI; the build carries no Python type checker to hold it to.
+  revisit_when: >-
+    A second Python program enters a command this configuration names.
 
 release:
   carrier: none
