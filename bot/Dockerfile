@@ -7,4 +7,6 @@ COPY build/libs/bot.jar /app/bot.jar
 
 # The bot holds a Bot API token and nothing else: no database credential, no model key. It
 # reaches everything through the backend.
-ENTRYPOINT ["java", "-jar", "/app/bot.jar"]
+#
+# The heap is three quarters of the container's memory limit; see backend/Dockerfile.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/bot.jar"]

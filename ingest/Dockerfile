@@ -23,4 +23,7 @@ COPY build/libs/ingest.jar /app/ingest.jar
 
 # This container holds live session credentials and must never hold the model key: capture
 # needs no model access, and the two together would put the key beside a logged-in account.
-ENTRYPOINT ["java", "-jar", "/app/ingest.jar"]
+#
+# The heap is half the container's memory limit rather than the three quarters the other two
+# take, because the native library above allocates outside the heap and has to fit in the rest.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=50", "-jar", "/app/ingest.jar"]

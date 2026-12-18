@@ -47,11 +47,35 @@
 # revisit whenever a service starts spawning something — a revisit whose omission is invisible
 # until a deploy dies.
 
+# Every service also declares what it may take — a memory and a CPU limit under
+# `deploy.resources.limits` — and rotates its own logs through the anchor below. Without a
+# limit, the first container to ask for too much takes the machine with it, and a JVM with no
+# cgroup limit sizes its heap against the whole host. The budget — each container's share, what
+# they sum to and what that leaves spare — is under the operational constraints of
+# `docs/architecture.md`, and a limit changed here changes that table with it.
+# `scripts/check-compose.py` fails CI on any service missing a limit or the log rotation.
+#
+# Disk cannot be capped this way — the `local` volume driver takes no size — so what is bounded
+# is what grows without limit: logs. The store and the model weights are meant to grow. The
+# options are stated rather than left to the `local` driver's defaults, so the bound is read
+# here rather than from a daemon setting this repository cannot see.
+x-logging: &logging
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     init: true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "2"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-mainbrain}
       POSTGRES_USER: ${POSTGRES_USER:-mainbrain}
@@ -70,6 +94,12 @@ services:
     build: ./embeddings
     restart: unless-stopped
     init: true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 3g
+          cpus: "4"
     environment:
       # The default is the model the index is dimensioned for. Overridable, but not freely:
       # another model of another width needs a migration, so this travels with the schema
@@ -78,6 +108,11 @@ services:
       # Where the weights land. Named here as well as in the image so that the volume below
       # and the cache the library actually writes to cannot drift apart.
       HF_HOME: /models
+      # The inference threads, held to the CPU limit above. The tensor library sizes its pool by
+      # the cores it is shown, which need not be the quota, and a pool wider than its CPU makes an
+      # embed batch contend with itself and with the question embeds served beside it. Change it
+      # with the limit.
+      OMP_NUM_THREADS: "4"
     volumes:
       # The weights, which are gigabytes and are fetched rather than built. Without a named
       # volume every recreate re-downloads them — and a recreate is what redeploying this
@@ -94,6 +129,12 @@ services:
     build: ./backend
     restart: unless-stopped
     init: true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+          cpus: "2"
     depends_on:
       postgres:
         condition: service_healthy
@@ -229,6 +270,12 @@ services:
     build: ./bot
     restart: unless-stopped
     init: true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+          cpus: "1"
     depends_on:
       backend:
         # Healthy rather than started, now that there is a surface to be healthy about. The bot
@@ -269,6 +316,12 @@ services:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     init: true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+          cpus: "1"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-mainbrain}
       POSTGRES_USER: ${POSTGRES_USER:-mainbrain}
@@ -294,6 +347,12 @@ services:
     build: ./backend
     restart: unless-stopped
     init: true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+          cpus: "2"
     depends_on:
       postgres-eval:
         condition: service_healthy
@@ -374,6 +433,12 @@ services:
     build: ./ingest
     restart: unless-stopped
     init: true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 640m
+          cpus: "1"
     # Long enough for an ordinary stop to stay ordinary. The shutdown sequence stops the sweep,
     # waits for it, and then closes the session so the client library writes its own store -- which
     # holds the incremental position this build deliberately keeps no copy of. The platform's
