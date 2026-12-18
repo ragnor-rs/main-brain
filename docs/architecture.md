@@ -255,7 +255,9 @@ on the machine itself, out of band.
 
 ### What version 0.2 adds at the edge
 
-The five containers above are the deployed stack, and version 0.2 adds no source to it. It
+The five containers above are the deployed stack, and version 0.2 adds no source to it.
+Inside, it changes how the stack reads the corpus it holds — as
+[`decisions.md`](decisions.md#scope) lists — and this section covers the edge alone. It
 adds two ways in, and with them the first listeners the serving stack has off the host, and
 neither is reachable from the public internet. The app reaches the backend over the local
 network the host is on: the backend publishes its port on the address `APP_LISTEN` names and on

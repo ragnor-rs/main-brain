@@ -119,6 +119,11 @@ A prototype running on the author's own Telegram archive.
 | **2.0** | Google Drive, Excel, ClickUp | None | Later |
 | **3.0** | WhatsApp | Outbound messaging, over Telegram | Later |
 
+Beside its two interfaces, version 0.2 reads the Telegram corpus better: answers correct in
+Russian and readable as rendered, messages that record what they carried, conversation
+membership, a favour told apart from a work commitment, hosted embeddings, and bounded
+containers.
+
 Defect reports naming what it read and answered are welcome; feature contributions are not.
 
 ## Built with

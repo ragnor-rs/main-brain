@@ -32,14 +32,19 @@ between them. It is the thinnest slice that works end to end, and what a demonst
 shows. Telegram carries the great majority of the value, so one source is enough to prove
 the whole path.
 
-**Version 0.2 adds no source: it makes the Telegram corpus measurable, and reachable
-outside the bot.** The evaluation set grows until it scores what recognition and retrieval
+**Version 0.2 adds no source: it makes the Telegram corpus measurable, reachable
+outside the bot, and better read.** The evaluation set grows until it scores what recognition and retrieval
 get wrong, and two interfaces join the bot. The MCP server is read-only and reaches both
 layers — the corpus and the entities recognised from it. Its grounds hold on conversations
 alone: the entity path answers the questions scoped to nobody in particular — every
 commitment outstanding in both directions, who has gone quiet despite a strong
 relationship — and those are what a chat surface renders worst. The mobile app stands
-beside the bot, not in place of it. Both are decided below.
+beside the bot, not in place of it. Both are decided below. The same corpus is read better
+inside the stack as well: answers that are correct in Russian and readable as rendered, a
+message that records what it carried when it carried no text, a conversation that knows who
+is in it rather than only who spoke, recognition that tells an undertaking about the work
+from a favour between colleagues, embeddings from a hosted model, and every container held
+to a bound on what it may consume.
 
 **Version 1.0 widens what the assistant reads, and puts what it builds where
 the team already works.** Its sources need no record kind the build does not have: the
