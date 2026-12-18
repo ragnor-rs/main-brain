@@ -188,8 +188,8 @@ PYEOF
 absent "WhatsApp is not undecided or unresolved" 'WhatsApp is (undecided|unresolved)'
 absent "nothing is deferred without a version" \
        'deferred within this version|designed for, no adapter built'
-absent "no document still calls a later version the current build" \
-       'Version (0\.[2-9]|[1-9][0-9]*\.[0-9]+) is the current build'
+absent "no document calls a version other than 0.2 the current build" \
+       'Version (0\.[013-9]|[1-9][0-9]*\.[0-9]+) is the current build'
 # `Done` is decided by the paths a change touched, and a change serving the build can still
 # ship code — the scaffold ships Gradle modules, images and a Compose file. The absolute
 # form has been written twice now and is the easier sentence to reach for, so it is

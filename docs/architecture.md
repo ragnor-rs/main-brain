@@ -1,8 +1,10 @@
 # Architecture
 
 The shape of the system and the technology it is built from. Scope is version 0.1
-(see [`../README.md`](../README.md)), and what version 0.2 adds is marked where it
-appears; the requirements it serves are in
+(see [`../README.md`](../README.md)), and what version 0.2 adds at the edge is marked where
+it appears; what 0.2 changes inside the stack is listed in
+[`decisions.md`](decisions.md#scope) and lands in this document with each change. The
+requirements it serves are in
 [`requirements.md`](requirements.md).
 
 The build is scaffolded — modules, images, Compose, CI and the gates — and no feature
@@ -255,7 +257,9 @@ on the machine itself, out of band.
 
 ### What version 0.2 adds at the edge
 
-The five containers above are the deployed stack, and version 0.2 adds no source to it. It
+The five containers above are the deployed stack, and version 0.2 adds no source to it.
+Inside, it changes how the stack reads the corpus it holds — as
+[`decisions.md`](decisions.md#scope) lists — and this section covers the edge alone. It
 adds two ways in, and with them the first listeners the serving stack has off the host, and
 neither is reachable from the public internet. The app reaches the backend over the local
 network the host is on: the backend publishes its port on the address `APP_LISTEN` names and on
