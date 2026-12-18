@@ -33,8 +33,8 @@ shows. Telegram carries the great majority of the value, so one source is enough
 the whole path.
 
 **Version 0.2 adds no source: it makes the Telegram corpus measurable, reachable
-outside the bot, and better read.** The evaluation set grows until it scores what recognition and retrieval
-get wrong, and two interfaces join the bot. The MCP server is read-only and reaches both
+outside the bot, and better read.** The evaluation set grows until it scores what
+recognition and retrieval get wrong, and two interfaces join the bot. The MCP server is read-only and reaches both
 layers — the corpus and the entities recognised from it. Its grounds hold on conversations
 alone: the entity path answers the questions scoped to nobody in particular — every
 commitment outstanding in both directions, who has gone quiet despite a strong

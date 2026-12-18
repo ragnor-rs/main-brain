@@ -1,8 +1,10 @@
 # Architecture
 
 The shape of the system and the technology it is built from. Scope is version 0.1
-(see [`../README.md`](../README.md)), and what version 0.2 adds is marked where it
-appears; the requirements it serves are in
+(see [`../README.md`](../README.md)), and what version 0.2 adds at the edge is marked where
+it appears; what 0.2 changes inside the stack is listed in
+[`decisions.md`](decisions.md#scope) and lands in this document with each change. The
+requirements it serves are in
 [`requirements.md`](requirements.md).
 
 The build is scaffolded — modules, images, Compose, CI and the gates — and no feature
