@@ -29,7 +29,8 @@ jobs:
     # 28, API 1.48) and fails on 26.04 — and raising Testcontainers to 1.21.3, the newest
     # published, changes nothing. A developer machine on Docker 28 cannot reproduce it, so
     # moving this back takes a release whose client handles API 1.54 and a CI run to prove it.
-    # The other three jobs need no Docker and stay on the moving label.
+    # The other jobs drive no Docker daemon — `compose` calls only the CLI's `config`, which reads
+    # the file — and stay on the moving label.
     name: jvm — detekt and tests
     runs-on: ubuntu-24.04
     steps:

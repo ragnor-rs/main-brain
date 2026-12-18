@@ -207,6 +207,13 @@ for whole answers, so nothing a reader of the bot is shown moves with it and thi
 to observe. Its case arrives with the mobile app, the first interface that shows an answer while it
 is written. Until then `ApiTest` holds the route in-process.
 
+**No case for what a container may take.** A memory or CPU limit, a heap fraction and a log
+rotation move nothing a reader of the bot is shown while they hold, so no case observes them from
+outside. What they change when they bite is a container killed or restarted, and `test_stack.py`
+already names a service that is not running. That every service declares its bounds is held by
+`scripts/check-compose.py`, which CI runs; what each container reports against its limit is read
+on the deploy.
+
 **No case for a change to a unit test alone.** A change that touches only a test under `src/test`
 moves nothing a reader of the bot is shown, so this suite has nothing to observe; the test it
 touches is the check, and CI runs it.

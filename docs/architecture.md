@@ -3674,7 +3674,7 @@ it.
   | Container | Memory | CPUs | Bounded inside it |
   |---|---|---|---|
   | `postgres` | 512 MiB | 2 | |
-  | `embeddings` | 3 GiB | 4 | four inference threads, matching its CPUs, so a batch cannot starve the answer path |
+  | `embeddings` | 3 GiB | 4 | four inference threads, matching its CPUs, so a batch cannot take cores from the backend or the store; a question's own embed shares those four with any batch running beside it |
   | `backend` | 1 GiB | 2 | heap at 75% of the limit |
   | `bot` | 384 MiB | 1 | heap at 75% of the limit |
   | `ingest` | 640 MiB | 1 | heap at 50% of the limit, the rest left to the native Telegram library |
@@ -3686,7 +3686,7 @@ it.
   A service added later argues for its share against these figures, and the `compose` CI job
   fails until it declares one. Disk cannot be capped the same way, because the `local` volume
   driver takes no size: what is bounded is what grows without limit, so every container rotates
-  its logs at three files of 10 MB, stated in `docker-compose.yml` rather than in a daemon
+  its logs, with the size and the count stated in `docker-compose.yml` rather than in a daemon
   setting the repository cannot see. The store and the model weights are meant to grow.
 - **A stop is given time to be an ordinary one.** The shutdown sequence stops the loop
   and then lets the client library write its own store, which holds the incremental

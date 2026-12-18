@@ -17,10 +17,10 @@ roots:
 host:
   kind: github
   repo: "ragnor-rs/main-brain"
-  # One workflow, four jobs sharing one checkout, so the jobs form rather than one `mirrors`
-  # (§ 2 → A workflow whose jobs mirror more than one command). ⚠️ Three members name `python`
-  # and two name `shell`: those jobs each run more than one local command, which the mapping
-  # permits in that direction.
+  # One workflow whose jobs share one checkout, so the jobs form rather than one `mirrors`
+  # (§ 2 → A workflow whose jobs mirror more than one command). ⚠️ Several members can name one
+  # job: such a job runs more than one local command, which the mapping permits in that
+  # direction.
   checks:
     - workflow: "CI"
       triggers:
@@ -681,10 +681,12 @@ verify:
 type_check:
   carrier: none
   absent_reason: >-
-    The one Python this configuration runs is `scripts/check-compose.py`, a short check held to
-    ruff and to its own self-test in CI; the build carries no Python type checker to hold it to.
+    The project's own Python is held to ruff and to its tests in CI — the suites under
+    `embeddings/` and `e2e/`, and `scripts/check-compose.py` with its self-test — and the build
+    carries no Python type checker. The checkers under `.mjolnir/` are the toolkit's and held
+    to its own gate.
   revisit_when: >-
-    A second Python program enters a command this configuration names.
+    A Python program here fails at run time on an error a type checker would have caught.
 
 release:
   carrier: none
