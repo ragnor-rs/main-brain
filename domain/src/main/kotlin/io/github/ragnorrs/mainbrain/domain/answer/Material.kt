@@ -47,11 +47,12 @@ import java.time.ZoneId
 internal object Material {
 
     /**
-     * [message] as a span, naming [author] where the corpus names them, or `null` if it carries no
-     * text.
+     * [message] as a span, naming [author] where the corpus names them, or `null` if it carries
+     * neither text nor a recorded attachment.
      *
-     * A message with no text is a photograph, a sticker or a service notice: it is a record, and it
-     * is not material an answer can be composed from or a claim can rest on.
+     * A captionless attachment is a turn naming what was sent, since a stretch conducted in pictures
+     * is otherwise read as silence; a message carrying neither — a service notice, or one stored
+     * before kinds were — is a record, and not material an answer can be composed from or rest on.
      *
      * **[author] is who wrote the turn, and it comes from the entity layer for the same reason a
      * finding's party does.** A claim about what somebody said is checkable only if the material
@@ -452,8 +453,10 @@ internal object Material {
      *
      * **A captionless attachment is a turn, naming what was sent.** Without it a stretch of
      * conversation conducted in pictures reads as silence, and an answer over it says nothing was
-     * exchanged when something was. A caption is still the message's words, said after the kind;
-     * a message with neither words nor a recorded kind carried nothing to offer and yields nothing.
+     * exchanged when something was. A message with words is offered as its words alone, captioned
+     * or not, because the index reaches the same message by its body: two texts under one span
+     * identifier would be joined, and the model shown the caption twice under one number. A message
+     * with neither words nor a recorded kind yields nothing.
      *
      * The words are the model's to read and never a reader's: a citation carries the turn's
      * identifier, time and author, and none of its text.
@@ -461,11 +464,7 @@ internal object Material {
     private fun carried(message: Message): String? {
         val words = message.text?.takeIf { it.isNotBlank() }
         val kind = message.kind?.takeIf { it.attachment }?.let(::kindNamed)
-        return when {
-            kind == null -> words
-            words == null -> "$SENT_KIND$kind$NO_CAPTION"
-            else -> "($SENT_KIND_WITH$kind) $words"
-        }
+        return words ?: kind?.let { "$SENT_KIND$it$NO_CAPTION" }
     }
 
     private fun kindNamed(kind: ContentKind): String = when (kind) {
@@ -1040,7 +1039,6 @@ internal object Material {
     // the wording says what was sent and nothing about what it showed.
     private const val SENT_KIND = "Sent "
     private const val NO_CAPTION = ", with no caption; its content is not in the record."
-    private const val SENT_KIND_WITH = "sent with "
 
     // The same fact appended to a label that has already said something about the message, where
     // the leading form would read as a second label. Worded as a clause for that reason alone.

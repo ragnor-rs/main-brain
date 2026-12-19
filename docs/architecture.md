@@ -3166,6 +3166,7 @@ main-brain/
 │   └── <src>/domain/
 │       ├── record/                  # CORPUS — what a source said
 │       │   ├── Conversation.kt · Message.kt · Person.kt · Document.kt
+│       │   ├── ContentKind.kt         # what a message carried, as the source named it
 │       │   ├── Batch.kt · ExternalId.kt          # identifiers, carried as claims
 │       │   ├── Identifier.kt          # typed, normalised, and observed
 │       │   ├── RecordTimes.kt         # the three axes, read back
@@ -3206,6 +3207,7 @@ main-brain/
 │       │   ├── Reply.kt · Offer.kt               # the format a model answers in, and the numbers it cites
 │       │   ├── Citation.kt                       # a span identifier, written down
 │       │   ├── Material.kt                       # everything retrieved, as spans
+│       │   ├── TextShare.kt                      # how much of a conversation carries no text
 │       │   ├── Moment.kt                         # a message's time: one form, one calendar
 │       │   ├── AnswerTrace.kt                    # what an attempt retrieved (SEAM)
 │       │   ├── Unfolding.kt                      # a watcher shown drafts as a reply is written

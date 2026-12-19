@@ -185,6 +185,15 @@ never does, so no message a reader is shown moves with them. Their behaviour is 
 `ReadsTest` and the store's half by `DirectoryStoreTest`; the case that reads them through a
 running stack arrives with that server.
 
+**No case for a stretch conducted in attachments.** A captionless attachment reaches a reader
+only through an answer over its conversation, and what makes that observable from outside is a
+conversation known to hold such a stretch — material this suite cannot plant without the closed
+loop above, and cannot count on finding while the serving corpus records no kind until a re-read of
+the source fills it in. The kind on the record, the turn it becomes and the conversation's share
+are held in-process by `CorpusStoreTest`, `RetrievalStoreTest`, `CorpusReadsTest` and `ReadsTest`,
+and the reading on a running stack is held on the item as a criterion for the dev target, which a
+person records.
+
 **No case for a free-text answer reading past its first search.** `test_answer.py` asks a question
 naming nobody, and the exchange that answers it is the one that may read further, so the
 composition is covered where the first search answers. Whether the model then asks for a read is

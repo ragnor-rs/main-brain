@@ -169,7 +169,7 @@ private class ConversationRead(
                 name?.let { append(", named $it") }
                 append(": its latest ${page.size} message(s), oldest first.")
                 (page.size - pieces.size).takeIf { it > 0 }?.let {
-                    append(" $it of them carried nothing the record holds and are not shown.")
+                    append(" $it of them record neither text nor what they carried, and are not shown.")
                 }
                 append(" ${shared(share)}")
             },
@@ -187,8 +187,9 @@ private class ConversationRead(
      * one rather than read as a quiet stretch of the few turns that had words.
      */
     private fun shared(share: TextShare): String =
-        "Of the ${share.messages} message(s) it holds, ${share.withoutText} carry no text, " +
-            "${share.attachments} of those an attachment whose content is not in the record."
+        "Of the ${share.messages} message(s) it holds, ${share.withoutText} carry no text: " +
+            "${share.attachments} an attachment whose content is not in the record, and " +
+            "${share.unrecorded} recording nothing of what they carried, which is not to say they carried nothing."
 
     private companion object {
         const val ID = "id"

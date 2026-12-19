@@ -287,7 +287,7 @@ private fun ResultSet.toMessages(): List<Message> {
                 sourceTime = requireNotNull(instant("source_time")),
                 author = externalId("author_source", "author_native_id"),
                 text = getString("body"),
-                kind = getString("content_kind")?.let(ContentKind::valueOf),
+                kind = contentKind(getString("content_kind")),
             )
         }
         identifierOrNull()?.let { claims.getOrPut(externalId) { mutableListOf() } += it }
@@ -324,3 +324,13 @@ private val CONVERSATIONS_OF = """
     JOIN unnest(?::text[], ?::text[]) AS wanted (source, native_id)
       ON m.source = wanted.source AND m.native_id = wanted.native_id
 """.trimIndent()
+
+/**
+ * A stored content kind, or `null` for a name this build does not declare.
+ *
+ * Read the way the store reads every text kind it did not write: safely. A build rolled back below
+ * one that wrote a newer kind would otherwise throw on every read touching that conversation, which
+ * takes the conversation out of every answer over a fact about one of its messages. Unknown reads
+ * as unrecorded, which is what it is to this build.
+ */
+internal fun contentKind(stored: String?): ContentKind? = ContentKind.entries.firstOrNull { it.name == stored }

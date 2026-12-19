@@ -131,7 +131,7 @@ class ReadsTest {
         val photo = read.messages.single { it.id == Citation.render(SpanId(RecordKind.MESSAGE, said(3))) }
         assertEquals(null, photo.text)
         assertEquals(WireKind.PHOTO, photo.kind)
-        assertEquals(listOf(3, 1, 1), listOf(read.held, read.withoutText, read.attachments))
+        assertEquals(listOf(3, 1, 1, 0), listOf(read.held, read.withoutText, read.attachments, read.unrecorded))
     }
 
     @Test

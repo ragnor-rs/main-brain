@@ -95,8 +95,9 @@ class CorpusReadsTest {
     fun `a captionless attachment is a turn naming what was sent, and the lead states the figure`(): Unit =
         runBlocking {
             // A stretch conducted in pictures otherwise reads as silence, and an answer over it says
-            // nothing was exchanged. The caption stays the message's words exactly; a message that
-            // carried nothing the record holds is still not offered, and the lead says so.
+            // nothing was exchanged. A captioned attachment is its caption exactly, as the index reaches
+            // it, so one span never carries two texts; a message recording neither text nor kind is
+            // not offered, and the lead says so and counts it as unrecorded rather than empty.
             val retrieval = FakeRetrieval(
                 messages = listOf(
                     FakeRetrieval.message("1", "words"),
@@ -112,13 +113,16 @@ class CorpusReadsTest {
                 listOf(
                     "words",
                     "Sent a photo, with no caption; its content is not in the record.",
-                    "(sent with a document) the plan",
+                    "the plan",
                 ),
                 held.pieces.map { it.span.text },
             )
-            assertTrue(held.lead.contains("1 of them carried nothing the record holds"), held.lead)
+            assertTrue(held.lead.contains("1 of them record neither text nor what they carried"), held.lead)
             assertTrue(
-                held.lead.contains("Of the 4 message(s) it holds, 2 carry no text, 1 of those an attachment"),
+                held.lead.contains(
+                    "Of the 4 message(s) it holds, 2 carry no text: 1 an attachment whose content is not in the " +
+                        "record, and 1 recording nothing of what they carried",
+                ),
                 held.lead,
             )
         }

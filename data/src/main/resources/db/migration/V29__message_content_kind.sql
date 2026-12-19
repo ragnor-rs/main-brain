@@ -2,7 +2,8 @@
 --
 -- A message whose only content was an attachment has no body, and without this column it reads
 -- exactly like a message that carried nothing. The value is a `ContentKind` name, held as text like
--- every other kind in this store, so a kind the domain adds needs no migration.
+-- every other kind in this store, so a kind the domain adds needs no migration, and a name a build
+-- does not declare reads back as no kind rather than failing the read.
 --
 -- **Nullable, and every existing row starts null.** Null says the source stated nothing this build
 -- records, or that the row was written before the column existed; the store cannot tell a stored

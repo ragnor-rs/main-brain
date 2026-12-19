@@ -116,6 +116,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                     messages = rows.getInt("messages"),
                     withoutText = rows.getInt("without_text"),
                     attachments = rows.getInt("attachments"),
+                    unrecorded = rows.getInt("unrecorded"),
                 )
             }
         }
@@ -650,25 +651,6 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
          * removed from the corpus, but quoting it back in an answer is the one thing that statement
          * is recorded to prevent.
          */
-        /**
-         * One conversation's figure, counted over its unwithdrawn messages.
-         *
-         * A blank body counts as no text, which is what the indexer and the material both read it
-         * as; an attachment is any recorded kind but plain text.
-         */
-        val TEXT_SHARE = """
-            SELECT count(*) AS messages,
-                   count(*) FILTER (WHERE m.body IS NULL OR btrim(m.body) = '') AS without_text,
-                   count(*) FILTER (
-                       WHERE (m.body IS NULL OR btrim(m.body) = '')
-                         AND m.content_kind IS NOT NULL AND m.content_kind <> '${ContentKind.TEXT.name}'
-                   ) AS attachments
-            FROM message m
-            JOIN conversation cv ON cv.id = m.conversation_id
-            WHERE cv.source = ? AND cv.native_id = ?
-              AND m.withdrawn_at IS NULL
-        """.trimIndent()
-
         val RECENT_MESSAGES = """
             SELECT source, native_id, author_source, author_native_id, body, content_kind, source_time FROM (
                 SELECT m.source,
@@ -690,6 +672,29 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             ) ranked
             WHERE rank <= ?
             ORDER BY ord, source_time
+        """.trimIndent()
+
+        /**
+         * One conversation's figure, counted over its unwithdrawn messages.
+         *
+         * A body of nothing but whitespace counts as no text, as the indexer and the material read
+         * it; an attachment is any recorded kind but plain text; and a message with no text and no
+         * kind is unrecorded — stored before kinds were, or carrying nothing the source names.
+         */
+        val TEXT_SHARE = """
+            SELECT count(*) AS messages,
+                   count(*) FILTER (WHERE m.body IS NULL OR m.body ~ '^[[:space:]]*$') AS without_text,
+                   count(*) FILTER (
+                       WHERE (m.body IS NULL OR m.body ~ '^[[:space:]]*$')
+                         AND m.content_kind IS NOT NULL AND m.content_kind <> '${ContentKind.TEXT.name}'
+                   ) AS attachments,
+                   count(*) FILTER (
+                       WHERE (m.body IS NULL OR m.body ~ '^[[:space:]]*$') AND m.content_kind IS NULL
+                   ) AS unrecorded
+            FROM message m
+            JOIN conversation cv ON cv.id = m.conversation_id
+            WHERE cv.source = ? AND cv.native_id = ?
+              AND m.withdrawn_at IS NULL
         """.trimIndent()
 
         /**
@@ -908,5 +913,5 @@ internal fun ResultSet.toMessage(): Message = Message(
     sourceTime = requireNotNull(instant("source_time")),
     author = externalId("author_source", "author_native_id"),
     text = getString("body"),
-    kind = getString("content_kind")?.let(ContentKind::valueOf),
+    kind = contentKind(getString("content_kind")),
 )

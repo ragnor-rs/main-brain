@@ -587,8 +587,8 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
   # it would be a subtraction nobody thinks to make. Said and not judged: no share is a failure, and
   # a store this cannot read was already stopped on above.
   text_share=$(printf '%s\n' "SELECT count(*),
-              count(*) FILTER (WHERE body IS NULL OR btrim(body) = ''),
-              count(*) FILTER (WHERE (body IS NULL OR btrim(body) = '')
+              count(*) FILTER (WHERE body IS NULL OR body ~ '^[[:space:]]*$'),
+              count(*) FILTER (WHERE (body IS NULL OR body ~ '^[[:space:]]*$')
                                  AND content_kind IS NOT NULL AND content_kind <> 'TEXT'),
               count(*) FILTER (WHERE content_kind IS NULL)
          FROM message WHERE withdrawn_at IS NULL" \

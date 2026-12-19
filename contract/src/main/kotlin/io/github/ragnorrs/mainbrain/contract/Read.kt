@@ -16,10 +16,10 @@ import kotlinx.serialization.Serializable
  * [name] is what the participants call the thread, where it is a room somebody named; absent for a
  * one-to-one thread, whose name would be the counterparty's own.
  *
- * **[held], [withoutText] and [attachments] are the whole conversation's figure**, not the page's:
- * how many messages it holds, how many of them carry no text, and how many of those carried an
- * attachment. A thread conducted largely in pictures says so here rather than reading as a quiet
- * one.
+ * **[held], [withoutText], [attachments] and [unrecorded] are the whole conversation's figure**, not
+ * the page's: how many messages it holds, how many of them carry no text, how many of those carried
+ * an attachment, and how many record no kind at all — which is unknown, not absent. A thread
+ * conducted largely in pictures says so here rather than reading as a quiet one.
  */
 @Serializable
 data class ConversationRead(
@@ -30,6 +30,7 @@ data class ConversationRead(
     val held: Int,
     val withoutText: Int,
     val attachments: Int,
+    val unrecorded: Int,
 )
 
 /**
