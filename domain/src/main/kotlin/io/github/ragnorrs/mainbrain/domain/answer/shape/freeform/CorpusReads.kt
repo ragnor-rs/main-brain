@@ -8,6 +8,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.Lookup
 import io.github.ragnorrs.mainbrain.domain.answer.Material
 import io.github.ragnorrs.mainbrain.domain.answer.Reach
 import io.github.ragnorrs.mainbrain.domain.answer.Retrieval
+import io.github.ragnorrs.mainbrain.domain.answer.TextShare
 import io.github.ragnorrs.mainbrain.domain.entity.Cluster
 import io.github.ragnorrs.mainbrain.domain.entity.Commitment
 import io.github.ragnorrs.mainbrain.domain.entity.Directory
@@ -158,15 +159,21 @@ private class ConversationRead(
         val page = read.takeLast(limit)
         val turns = if (page.isEmpty()) emptyMap() else retrieval.turnsOf(page.map { it.externalId })
         val name = held.name?.takeIf { held.kind != ConversationKind.DIRECT }
+        val pieces = page.mapNotNull { message ->
+            Material.of(message, turns[message.externalId]?.author)?.let { Piece(it, id) }
+        }
+        val share = retrieval.textShare(id)
         return Found.Held(
             lead = buildString {
                 append("Conversation ${threadId(id)}")
                 name?.let { append(", named $it") }
                 append(": its latest ${page.size} message(s), oldest first.")
+                (page.size - pieces.size).takeIf { it > 0 }?.let {
+                    append(" $it of them record neither text nor what they carried, and are not shown.")
+                }
+                append(" ${shared(share)}")
             },
-            pieces = page.mapNotNull { message ->
-                Material.of(message, turns[message.externalId]?.author)?.let { Piece(it, id) }
-            },
+            pieces = pieces,
             trail = if (read.size > limit) {
                 "The conversation holds earlier messages than these. Ask with a larger $LIMIT to read further back."
             } else {
@@ -174,6 +181,15 @@ private class ConversationRead(
             },
         )
     }
+
+    /**
+     * The whole conversation's figure, so a thread conducted largely in attachments is said to be
+     * one rather than read as a quiet stretch of the few turns that had words.
+     */
+    private fun shared(share: TextShare): String =
+        "Of the ${share.messages} message(s) it holds, ${share.withoutText} carry no text: " +
+            "${share.attachments} an attachment whose content is not in the record, and " +
+            "${share.unrecorded} recording nothing of what they carried, which is not to say they carried nothing."
 
     private companion object {
         const val ID = "id"

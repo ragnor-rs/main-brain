@@ -84,6 +84,8 @@ class FakeRetrieval(
         return messages
     }
 
+    override suspend fun textShare(conversation: ExternalId): TextShare = TextShare.of(messages)
+
     override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int): List<Commitment> {
         asked += Ask.Commitments(reach, limit)
         return commitments

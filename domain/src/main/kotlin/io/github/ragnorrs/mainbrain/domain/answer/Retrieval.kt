@@ -32,6 +32,9 @@ import java.time.Instant
  * status report needs — so the limit belongs to the caller, while the ordering that makes a limit
  * meaningful belongs here.
  */
+// One function per read the answer path makes, which is what the read-as-unit rule above produces:
+// the count tracks the reads there are, and splitting the port by count would cut along nothing.
+@Suppress("TooManyFunctions")
 interface Retrieval {
 
     /**
@@ -73,6 +76,14 @@ interface Retrieval {
      * reversing at the call site is a step one caller will forget.
      */
     suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int): List<Message>
+
+    /**
+     * How much of [conversation] carries no text, over every message it holds and not a page of them.
+     *
+     * Withdrawn messages are not counted, as they are not read: the figure describes the material a
+     * reader is offered.
+     */
+    suspend fun textShare(conversation: ExternalId): TextShare
 
     /**
      * What was recorded as promised within [reach], most recently evidenced first.

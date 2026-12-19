@@ -360,7 +360,7 @@ class JdbcClosureRepository(private val database: Database) : ClosureRepository 
          * the promise, so the stretch read never runs past where this pass stops looking.
          */
         val SELECT_LATER = """
-            SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.source_time
+            SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.content_kind, m.source_time
             FROM message m
             WHERE m.conversation_id = ?
               AND m.withdrawn_at IS NULL

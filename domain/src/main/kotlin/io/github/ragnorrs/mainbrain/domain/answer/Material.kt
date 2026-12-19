@@ -9,6 +9,7 @@ import io.github.ragnorrs.mainbrain.domain.entity.firstStated
 import io.github.ragnorrs.mainbrain.domain.entity.lastStated
 import io.github.ragnorrs.mainbrain.domain.index.Span
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import java.time.Instant
@@ -46,11 +47,12 @@ import java.time.ZoneId
 internal object Material {
 
     /**
-     * [message] as a span, naming [author] where the corpus names them, or `null` if it carries no
-     * text.
+     * [message] as a span, naming [author] where the corpus names them, or `null` if it carries
+     * neither text nor a recorded attachment.
      *
-     * A message with no text is a photograph, a sticker or a service notice: it is a record, and it
-     * is not material an answer can be composed from or a claim can rest on.
+     * A captionless attachment is a turn naming what was sent, since a stretch conducted in pictures
+     * is otherwise read as silence; a message carrying neither — a service notice, or one stored
+     * before kinds were — is a record, and not material an answer can be composed from or rest on.
      *
      * **[author] is who wrote the turn, and it comes from the entity layer for the same reason a
      * finding's party does.** A claim about what somebody said is checkable only if the material
@@ -438,13 +440,47 @@ internal object Material {
      * turn as the sender's extends the name it leads with rather than adding a third form.
      */
     private fun turn(message: Message, label: String = ""): Span? =
-        message.text?.takeIf { it.isNotBlank() }?.let { text ->
+        carried(message)?.let { text ->
             Span(
                 id = SpanId(kind = RecordKind.MESSAGE, record = message.externalId),
                 text = "$label$text",
                 sourceTime = message.sourceTime,
             )
         }
+
+    /**
+     * What a message says, and what it carried besides its words.
+     *
+     * **A captionless attachment is a turn, naming what was sent.** Without it a stretch of
+     * conversation conducted in pictures reads as silence, and an answer over it says nothing was
+     * exchanged when something was. A message with words is offered as its words alone, captioned
+     * or not, because the index reaches the same message by its body: two texts under one span
+     * identifier would be joined, and the model shown the caption twice under one number. A message
+     * with neither words nor a recorded kind yields nothing.
+     *
+     * The words are the model's to read and never a reader's: a citation carries the turn's
+     * identifier, time and author, and none of its text.
+     */
+    private fun carried(message: Message): String? {
+        val words = message.text?.takeIf { it.isNotBlank() }
+        val kind = message.kind?.takeIf { it.attachment }?.let(::kindNamed)
+        return words ?: kind?.let { "$SENT_KIND$it$NO_CAPTION" }
+    }
+
+    private fun kindNamed(kind: ContentKind): String = when (kind) {
+        ContentKind.TEXT -> ""
+        ContentKind.PHOTO -> "a photo"
+        ContentKind.VIDEO -> "a video"
+        ContentKind.ANIMATION -> "an animation"
+        ContentKind.AUDIO -> "an audio file"
+        ContentKind.VOICE_NOTE -> "a voice note"
+        ContentKind.VIDEO_NOTE -> "a video note"
+        ContentKind.DOCUMENT -> "a document"
+        ContentKind.STICKER -> "a sticker"
+        ContentKind.LOCATION -> "a location"
+        ContentKind.CONTACT -> "a contact card"
+        ContentKind.POLL -> "a poll"
+    }
 
     /**
      * [commitment] as a span, marked as the inference it is, naming [party] where there is one.
@@ -998,6 +1034,11 @@ internal object Material {
     // there is no second party in it for the two to be confused over. A turn whose author the
     // corpus does not name carries neither this nor anything in its place.
     private const val SENT_BY = "Sent by "
+
+    // What a turn carried besides words, said of the message. The file itself was never read, so
+    // the wording says what was sent and nothing about what it showed.
+    private const val SENT_KIND = "Sent "
+    private const val NO_CAPTION = ", with no caption; its content is not in the record."
 
     // The same fact appended to a label that has already said something about the message, where
     // the leading form would read as a second label. Worded as a clause for that reason alone.

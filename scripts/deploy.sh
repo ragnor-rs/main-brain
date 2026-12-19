@@ -581,6 +581,23 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     sleep 10
   done
 
+  # **How much of the corpus carries no text, as a figure.** A message whose only content was an
+  # attachment has no body and yields no span, so it is never retrieved; the share says how much of
+  # the corpus that is, and how much of it is attachments the record names by kind, where otherwise
+  # it would be a subtraction nobody thinks to make. Said and not judged: no share is a failure, and
+  # a store this cannot read was already stopped on above.
+  text_share=$(printf '%s\n' "SELECT count(*),
+              count(*) FILTER (WHERE body IS NULL OR body ~ '^[[:space:]]*$'),
+              count(*) FILTER (WHERE (body IS NULL OR body ~ '^[[:space:]]*$')
+                                 AND content_kind IS NOT NULL AND content_kind <> 'TEXT'),
+              count(*) FILTER (WHERE content_kind IS NULL)
+         FROM message WHERE withdrawn_at IS NULL" \
+    | docker compose exec -T postgres psql -qAt -v ON_ERROR_STOP=1 \
+        -U "${pg_user:-mainbrain}" -d "${pg_db:-mainbrain}" 2>/dev/null | tr -d '[:space:]') || text_share=""
+  if [[ $text_share =~ ^([0-9]+)\|([0-9]+)\|([0-9]+)\|([0-9]+)$ ]] && (( BASH_REMATCH[1] > 0 )); then
+    say "Text: ${BASH_REMATCH[2]} of ${BASH_REMATCH[1]} message(s) carry none ($(( BASH_REMATCH[2] * 100 / BASH_REMATCH[1] ))%), ${BASH_REMATCH[3]} of them an attachment; ${BASH_REMATCH[4]} record no kind, which a re-read of the source fills in."
+  fi
+
   # **The tests that need material are dropped; the rest of the suite is not.** Each of them could
   # only have failed for want of something to answer from, and a red there on an index that is
   # still filling is a statement about this deploy's timing rather than about the build. The rest

@@ -20,6 +20,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.Lookup
 import io.github.ragnorrs.mainbrain.domain.answer.Reach
 import io.github.ragnorrs.mainbrain.domain.answer.Retrieval
 import io.github.ragnorrs.mainbrain.domain.answer.Subject
+import io.github.ragnorrs.mainbrain.domain.answer.TextShare
 import io.github.ragnorrs.mainbrain.domain.answer.Turn
 import io.github.ragnorrs.mainbrain.domain.answer.shape.freeform.Found
 import io.github.ragnorrs.mainbrain.domain.answer.shape.freeform.corpusReads
@@ -40,6 +41,7 @@ import io.github.ragnorrs.mainbrain.domain.index.IndexEntry
 import io.github.ragnorrs.mainbrain.domain.index.IndexRepository
 import io.github.ragnorrs.mainbrain.domain.index.Span
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
@@ -72,6 +74,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.test.assertIs
+import io.github.ragnorrs.mainbrain.contract.ContentKind as WireKind
 
 /**
  * The read-only surface a model client reaches, served in-process against fakes.
@@ -116,6 +119,19 @@ class ReadsTest {
         )
         assertEquals(listOf("A Writer", "Another Writer"), read.messages.map { it.author })
         assertFalse(read.more)
+    }
+
+    @Test
+    fun `a captionless attachment is read as what it carried, and the figure counts it`(): Unit = testApplication {
+        serving(Corpus(photo = true))
+
+        val read = asked(CONVERSATION) { parameter("id", Citation.render(SpanId(RecordKind.CONVERSATION, ROOM))) }
+            .body<ConversationRead>()
+
+        val photo = read.messages.single { it.id == Citation.render(SpanId(RecordKind.MESSAGE, said(3))) }
+        assertEquals(null, photo.text)
+        assertEquals(WireKind.PHOTO, photo.kind)
+        assertEquals(listOf(3, 1, 1, 0), listOf(read.held, read.withoutText, read.attachments, read.unrecorded))
     }
 
     @Test
@@ -530,6 +546,7 @@ class ReadsTest {
     private class Corpus(
         private val statements: Int = 2,
         private val humanNamed: Boolean = true,
+        private val photo: Boolean = false,
     ) : Retrieval, Directory, EmbeddingProvider, IndexRepository {
         var reads = 0
         val horizons = mutableListOf<Horizon>()
@@ -538,6 +555,9 @@ class ReadsTest {
         private val messages = listOf(
             Message(externalId = said(1), sourceTime = STATED, author = PERSON, text = "a first line"),
             Message(externalId = said(2), sourceTime = LATER, author = OTHER_ACCOUNT, text = "a second line"),
+        ) + listOfNotNull(
+            Message(externalId = said(3), sourceTime = LATER, author = PERSON, kind = ContentKind.PHOTO)
+                .takeIf { photo },
         )
         private val turns = mapOf(
             said(1) to Turn(conversation = ROOM, channel = Channel.Room("A Room"), author = "A Writer"),
@@ -560,6 +580,11 @@ class ReadsTest {
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int): List<Message> {
             reads++
             return if (ROOM in conversations) messages.takeLast(perConversation) else emptyList()
+        }
+
+        override suspend fun textShare(conversation: ExternalId): TextShare {
+            reads++
+            return TextShare.of(if (conversation == ROOM) messages else emptyList())
         }
 
         override suspend fun turnsOf(messages: List<ExternalId>, subject: List<EntityId>): Map<ExternalId, Turn> {

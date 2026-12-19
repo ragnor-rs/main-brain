@@ -2870,8 +2870,9 @@ class StatusShapeTest {
     }
 
     @Test
-    fun `a message with no text is not material an answer can rest on`(): Unit = runBlocking {
-        // A photograph or a service notice is a record and not something to compose from or cite.
+    fun `a message with neither text nor a recorded kind is not material an answer can rest on`(): Unit = runBlocking {
+        // A service notice, or a message stored before kinds were, is a record and not something to
+        // compose from or cite.
         val retrieval = FakeRetrieval(
             conversations = listOf(FakeRetrieval.message("1", null).externalId),
             messages = listOf(FakeRetrieval.message("1", null), FakeRetrieval.message("2", "real text")),

@@ -165,6 +165,7 @@ class DeclaredCommandsTest {
     private object NoRetrieval : Retrieval {
         override suspend fun conversationsOf(subject: Subject, threads: Int) = unreached()
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int) = unreached()
+        override suspend fun textShare(conversation: ExternalId) = unreached()
         override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int) = unreached()
         override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int, offset: Int) = unreached()
         override suspend fun eventsPast(reach: Reach, horizon: Horizon, limit: Int, offset: Int) = unreached()

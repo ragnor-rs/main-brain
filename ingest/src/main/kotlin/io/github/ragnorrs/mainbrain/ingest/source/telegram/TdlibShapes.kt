@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.ingest.source.telegram
 
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import it.tdlight.jni.TdApi
 import java.time.Instant
 
@@ -72,6 +73,7 @@ internal fun TdApi.Message.toShape() = TelegramMessage(
     sentAt = Instant.ofEpochSecond(date.toLong()),
     editedAt = editDate.asInstant(),
     text = content.text(),
+    kind = content.kind(),
 )
 
 /**
@@ -81,7 +83,7 @@ internal fun TdApi.Message.toShape() = TelegramMessage(
  * without one is not. The media itself is out of scope for this build — nothing transcribes or
  * reads a file — so a content kind that is not listed here yields no text rather than a
  * placeholder, and the message is still stored: the record of who said something to whom at what
- * time is worth keeping without its attachment.
+ * time is worth keeping without its attachment, and [kind] records what the attachment was.
  */
 private fun TdApi.MessageContent.text(): String? = when (this) {
     is TdApi.MessageText -> text.text
@@ -93,6 +95,32 @@ private fun TdApi.MessageContent.text(): String? = when (this) {
     is TdApi.MessageDocument -> caption.text
     else -> null
 }?.takeIf { it.isNotBlank() }
+
+/**
+ * What a message carried, as the protocol names it, or `null` for content this build records
+ * nothing about.
+ *
+ * Read off the same case the caption is found by, and kept rather than discarded once the caption
+ * is found: without it a photograph with no caption and a message that carried nothing are the
+ * same row. A venue is a location with a name, and is recorded as the location it is. Everything
+ * the protocol names besides these — a service notice, a game, a call — is `null`: no attachment
+ * travelled, and a kind for each would be a list that grows with every protocol release.
+ */
+private fun TdApi.MessageContent.kind(): ContentKind? = when (this) {
+    is TdApi.MessageText -> ContentKind.TEXT
+    is TdApi.MessagePhoto -> ContentKind.PHOTO
+    is TdApi.MessageVideo -> ContentKind.VIDEO
+    is TdApi.MessageAnimation -> ContentKind.ANIMATION
+    is TdApi.MessageAudio -> ContentKind.AUDIO
+    is TdApi.MessageVoiceNote -> ContentKind.VOICE_NOTE
+    is TdApi.MessageVideoNote -> ContentKind.VIDEO_NOTE
+    is TdApi.MessageDocument -> ContentKind.DOCUMENT
+    is TdApi.MessageSticker -> ContentKind.STICKER
+    is TdApi.MessageLocation, is TdApi.MessageVenue -> ContentKind.LOCATION
+    is TdApi.MessageContact -> ContentKind.CONTACT
+    is TdApi.MessagePoll -> ContentKind.POLL
+    else -> null
+}
 
 /**
  * A profile as the seam sees it.

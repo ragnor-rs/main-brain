@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.backend.presentation
 
+import io.github.ragnorrs.mainbrain.contract.ContentKind
 import io.github.ragnorrs.mainbrain.contract.ConversationRead
 import io.github.ragnorrs.mainbrain.contract.EntityPage
 import io.github.ragnorrs.mainbrain.contract.EntityView
@@ -29,6 +30,7 @@ import io.ktor.server.routing.routing
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Duration
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind as DomainKind
 
 /** A conversation by its identifier: `?id=` and an optional `limit`. */
 internal const val CONVERSATION = "/corpus/conversation"
@@ -107,6 +109,7 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
     val read = reads.retrieval.recentMessages(listOf(named.record), limit + 1)
     val page = read.takeLast(limit)
     val turns = if (page.isEmpty()) emptyMap() else reads.retrieval.turnsOf(page.map { it.externalId })
+    val share = reads.retrieval.textShare(named.record)
     log.info("Read {} message(s) of a conversation.", page.size)
     call.respond(
         ConversationRead(
@@ -118,11 +121,32 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
                     sourceTime = message.sourceTime.toString(),
                     author = turns[message.externalId]?.author,
                     text = message.text,
+                    kind = message.kind?.let(::wireKind),
                 )
             },
             more = read.size > limit,
+            held = share.messages,
+            withoutText = share.withoutText,
+            attachments = share.attachments,
+            unrecorded = share.unrecorded,
         ),
     )
+}
+
+/** What a message carried, on the wire: declared again there, so mapped case by case and never by name. */
+private fun wireKind(kind: DomainKind): ContentKind = when (kind) {
+    DomainKind.TEXT -> ContentKind.TEXT
+    DomainKind.PHOTO -> ContentKind.PHOTO
+    DomainKind.VIDEO -> ContentKind.VIDEO
+    DomainKind.ANIMATION -> ContentKind.ANIMATION
+    DomainKind.AUDIO -> ContentKind.AUDIO
+    DomainKind.VOICE_NOTE -> ContentKind.VOICE_NOTE
+    DomainKind.VIDEO_NOTE -> ContentKind.VIDEO_NOTE
+    DomainKind.DOCUMENT -> ContentKind.DOCUMENT
+    DomainKind.STICKER -> ContentKind.STICKER
+    DomainKind.LOCATION -> ContentKind.LOCATION
+    DomainKind.CONTACT -> ContentKind.CONTACT
+    DomainKind.POLL -> ContentKind.POLL
 }
 
 /**

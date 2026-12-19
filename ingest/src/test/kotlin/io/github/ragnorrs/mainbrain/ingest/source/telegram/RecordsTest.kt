@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.ingest.source.telegram
 
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
@@ -37,6 +38,19 @@ class RecordsTest {
         kind = TelegramConversationKind.TOPIC,
         title = title,
     )
+
+    @Test
+    fun `what a message carried reaches the record, and a caption stays its text`() {
+        val photo = message(chatId = 100, messageId = 1).copy(kind = ContentKind.PHOTO).toRecord()
+        val captioned = message(chatId = 100, messageId = 2)
+            .copy(text = "A caption", kind = ContentKind.VIDEO)
+            .toRecord()
+        val nothing = message(chatId = 100, messageId = 3).toRecord()
+
+        assertEquals(ContentKind.PHOTO to null, photo.kind to photo.text)
+        assertEquals(ContentKind.VIDEO to "A caption", captioned.kind to captioned.text)
+        assertNull(nothing.kind, "A message the source gave no content for records no kind.")
+    }
 
     /**
      * The rule whose absence corrupts rather than impoverishes.
