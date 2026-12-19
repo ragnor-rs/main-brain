@@ -7,6 +7,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.Horizon
 import io.github.ragnorrs.mainbrain.domain.answer.Reach
 import io.github.ragnorrs.mainbrain.domain.answer.Referent
 import io.github.ragnorrs.mainbrain.domain.answer.Subject
+import io.github.ragnorrs.mainbrain.domain.answer.TextShare
 import io.github.ragnorrs.mainbrain.domain.answer.Turn
 import io.github.ragnorrs.mainbrain.domain.entity.Client
 import io.github.ragnorrs.mainbrain.domain.entity.Closure
@@ -22,6 +23,7 @@ import io.github.ragnorrs.mainbrain.domain.entity.Statement
 import io.github.ragnorrs.mainbrain.domain.entity.Validity
 import io.github.ragnorrs.mainbrain.domain.entity.Weighed
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
@@ -116,6 +118,30 @@ class RetrievalStoreTest {
         val read = retrieval.recentMessages(listOf(conversation), perConversation = 5)
 
         assertEquals(listOf("the real one"), read.map { it.text })
+    }
+
+    @Test
+    fun `a conversation's text share agrees with a direct count of what it holds`(): Unit = runBlocking {
+        // Over the whole conversation rather than a page, and withdrawn messages not counted, as
+        // they are not read. Counted directly here from the messages written, so the figure the
+        // store gives and the one a reader would get by counting cannot drift apart unnoticed.
+        val conversation = aConversation("share")
+        val written = listOf(
+            message(conversation, "words", at = EARLIEST),
+            message(conversation, "a caption", at = EARLIEST.plusSeconds(60)).copy(kind = ContentKind.PHOTO),
+            message(conversation, "", at = EARLIEST.plusSeconds(120)).copy(text = null, kind = ContentKind.PHOTO),
+            message(conversation, "", at = EARLIEST.plusSeconds(180)).copy(text = null, kind = ContentKind.VOICE_NOTE),
+            message(conversation, "", at = EARLIEST.plusSeconds(240)).copy(text = "   ", kind = ContentKind.TEXT),
+            message(conversation, "", at = EARLIEST.plusSeconds(300)).copy(text = null),
+        )
+        val withdrawn = message(conversation, "", at = LATEST).copy(text = null, kind = ContentKind.STICKER)
+        write(conversation, written + withdrawn)
+        messages.markWithdrawn(listOf(withdrawn.externalId))
+
+        val share = retrieval.textShare(conversation)
+
+        assertEquals(TextShare.of(written), share)
+        assertEquals(TextShare(messages = 6, withoutText = 4, attachments = 2), share)
     }
 
     @Test

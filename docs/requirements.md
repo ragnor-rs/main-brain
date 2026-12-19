@@ -359,9 +359,11 @@ The knowledge base is corporate Google Drive, to be consolidated from
 several mailboxes and drives. **Drive arrives with version 2.0**, so the knowledge
 base and request shape #2 are answered there rather than in this build.
 
-Two things bound it when it does arrive. Drive is the only document path: attachments
-travelling through the chat platform are recorded as media metadata rather than
-extracted text, so file content inside conversations stays out of reach. And document
+Two things bound it when it does arrive. Drive is the only document path: an attachment
+travelling through the chat platform is recorded as the kind the platform names — a
+photograph, a voice note, a document — on the message that carried it, never as
+extracted text, so file content inside conversations stays out of reach while the fact
+that something was sent, of what kind and when, does not. And document
 text has to be extracted from the formats it arrives in, which is a component the
 conversation sources do not need. The limit is narrower than it sounds — only request
 shape #2 reads documents at all. #4 reads the open web, #5's debrief reads audio, and

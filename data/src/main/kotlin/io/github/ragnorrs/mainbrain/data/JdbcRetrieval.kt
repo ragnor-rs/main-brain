@@ -7,11 +7,13 @@ import io.github.ragnorrs.mainbrain.domain.answer.Reach
 import io.github.ragnorrs.mainbrain.domain.answer.Referent
 import io.github.ragnorrs.mainbrain.domain.answer.Retrieval
 import io.github.ragnorrs.mainbrain.domain.answer.Subject
+import io.github.ragnorrs.mainbrain.domain.answer.TextShare
 import io.github.ragnorrs.mainbrain.domain.answer.Turn
 import io.github.ragnorrs.mainbrain.domain.entity.Commitment
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.entity.Event
 import io.github.ragnorrs.mainbrain.domain.entity.Statement
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
@@ -98,6 +100,23 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                     int(perConversation)
                 }
                 statement.executeQuery().use { rows -> rows.collect { it.toMessage() } }
+            }
+        }
+    }
+
+    override suspend fun textShare(conversation: ExternalId): TextShare = database.query { connection ->
+        connection.prepareStatement(TEXT_SHARE).use { statement ->
+            statement.bind {
+                string(conversation.source.name)
+                string(conversation.nativeId)
+            }
+            statement.executeQuery().use { rows ->
+                rows.next()
+                TextShare(
+                    messages = rows.getInt("messages"),
+                    withoutText = rows.getInt("without_text"),
+                    attachments = rows.getInt("attachments"),
+                )
             }
         }
     }
@@ -631,13 +650,33 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
          * removed from the corpus, but quoting it back in an answer is the one thing that statement
          * is recorded to prevent.
          */
+        /**
+         * One conversation's figure, counted over its unwithdrawn messages.
+         *
+         * A blank body counts as no text, which is what the indexer and the material both read it
+         * as; an attachment is any recorded kind but plain text.
+         */
+        val TEXT_SHARE = """
+            SELECT count(*) AS messages,
+                   count(*) FILTER (WHERE m.body IS NULL OR btrim(m.body) = '') AS without_text,
+                   count(*) FILTER (
+                       WHERE (m.body IS NULL OR btrim(m.body) = '')
+                         AND m.content_kind IS NOT NULL AND m.content_kind <> '${ContentKind.TEXT.name}'
+                   ) AS attachments
+            FROM message m
+            JOIN conversation cv ON cv.id = m.conversation_id
+            WHERE cv.source = ? AND cv.native_id = ?
+              AND m.withdrawn_at IS NULL
+        """.trimIndent()
+
         val RECENT_MESSAGES = """
-            SELECT source, native_id, author_source, author_native_id, body, source_time FROM (
+            SELECT source, native_id, author_source, author_native_id, body, content_kind, source_time FROM (
                 SELECT m.source,
                        m.native_id,
                        m.author_source,
                        m.author_native_id,
                        m.body,
+                       m.content_kind,
                        m.source_time,
                        asked.ord,
                        row_number() OVER (
@@ -667,7 +706,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
          */
         val CLOSURES = """
             SELECT cc.commitment AS id, m.source, m.native_id, m.author_source, m.author_native_id,
-                   m.body, m.source_time
+                   m.body, m.content_kind, m.source_time
             FROM commitment_closure cc
             JOIN message m
               ON m.source = cc.record_source
@@ -869,4 +908,5 @@ internal fun ResultSet.toMessage(): Message = Message(
     sourceTime = requireNotNull(instant("source_time")),
     author = externalId("author_source", "author_native_id"),
     text = getString("body"),
+    kind = getString("content_kind")?.let(ContentKind::valueOf),
 )

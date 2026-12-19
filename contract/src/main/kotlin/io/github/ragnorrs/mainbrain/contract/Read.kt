@@ -15,6 +15,11 @@ import kotlinx.serialization.Serializable
  *
  * [name] is what the participants call the thread, where it is a room somebody named; absent for a
  * one-to-one thread, whose name would be the counterparty's own.
+ *
+ * **[held], [withoutText] and [attachments] are the whole conversation's figure**, not the page's:
+ * how many messages it holds, how many of them carry no text, and how many of those carried an
+ * attachment. A thread conducted largely in pictures says so here rather than reading as a quiet
+ * one.
  */
 @Serializable
 data class ConversationRead(
@@ -22,6 +27,9 @@ data class ConversationRead(
     val name: String? = null,
     val messages: List<MessageView>,
     val more: Boolean,
+    val held: Int,
+    val withoutText: Int,
+    val attachments: Int,
 )
 
 /**
@@ -29,7 +37,9 @@ data class ConversationRead(
  *
  * [id] is the span identifier, the same string a [Cited.span] carries, so a citation and the
  * message it names compare equal without a lookup. [text] is absent where the message carries none
- * — a sticker, a file with no caption — which is a message all the same.
+ * — a sticker, a file with no caption — which is a message all the same, and [kind] says what it
+ * carried. A caption is the text. [kind] is absent where the record holds none: the source stated
+ * no content this build records, or the message was stored before kinds were.
  */
 @Serializable
 data class MessageView(
@@ -37,7 +47,30 @@ data class MessageView(
     val sourceTime: String,
     val author: String? = null,
     val text: String? = null,
+    val kind: ContentKind? = null,
 )
+
+/**
+ * What a message carried, as its source named it — never what the file holds, which nothing reads.
+ *
+ * Declared again rather than shared, for the reason [SubjectKind] is: the wire and the model move
+ * apart.
+ */
+@Serializable
+enum class ContentKind {
+    TEXT,
+    PHOTO,
+    VIDEO,
+    ANIMATION,
+    AUDIO,
+    VOICE_NOTE,
+    VIDEO_NOTE,
+    DOCUMENT,
+    STICKER,
+    LOCATION,
+    CONTACT,
+    POLL,
+}
 
 /**
  * How a derived thing came to be held, which decides how a client may phrase it.

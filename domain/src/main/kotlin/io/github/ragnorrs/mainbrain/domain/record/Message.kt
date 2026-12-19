@@ -16,6 +16,12 @@ import java.time.Instant
  *
  * [sourceTime] is the only one of the three axes a message cannot lack. Recency filters read
  * it, and a message is the one record kind whose source always timestamps it.
+ *
+ * **[kind] is what the message carried, and it is what tells silence from a picture.** A message
+ * whose only content was a photograph has no [text] — a caption is the text, where there is one —
+ * and without the kind it would read exactly like a message that carried nothing at all. `null`
+ * is that second case: the source stated no content this build records, or the message was stored
+ * before kinds were.
  */
 data class Message(
     val externalId: ExternalId,
@@ -23,4 +29,5 @@ data class Message(
     val author: ExternalId? = null,
     val text: String? = null,
     val identifiers: List<Identifier> = emptyList(),
+    val kind: ContentKind? = null,
 )

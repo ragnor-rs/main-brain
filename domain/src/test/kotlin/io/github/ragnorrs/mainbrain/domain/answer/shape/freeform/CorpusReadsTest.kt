@@ -12,6 +12,7 @@ import io.github.ragnorrs.mainbrain.domain.entity.Contact
 import io.github.ragnorrs.mainbrain.domain.entity.Directory
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.index.Span
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
@@ -88,6 +89,38 @@ class CorpusReadsTest {
             assertTrue(held.pieces.all { it.thread == FakeRetrieval.CONVERSATION })
             assertTrue(held.pieces.all { it.span.id.kind == RecordKind.MESSAGE })
             assertEquals("These are all the messages the conversation holds.", held.trail)
+        }
+
+    @Test
+    fun `a captionless attachment is a turn naming what was sent, and the lead states the figure`(): Unit =
+        runBlocking {
+            // A stretch conducted in pictures otherwise reads as silence, and an answer over it says
+            // nothing was exchanged. The caption stays the message's words exactly; a message that
+            // carried nothing the record holds is still not offered, and the lead says so.
+            val retrieval = FakeRetrieval(
+                messages = listOf(
+                    FakeRetrieval.message("1", "words"),
+                    FakeRetrieval.message("2", "").copy(text = null, kind = ContentKind.PHOTO),
+                    FakeRetrieval.message("3", "the plan").copy(kind = ContentKind.DOCUMENT),
+                    FakeRetrieval.message("4", "").copy(text = null),
+                ),
+            )
+
+            val held = held(read("read_conversation", retrieval).read(mapOf("id" to THREAD)))
+
+            assertEquals(
+                listOf(
+                    "words",
+                    "Sent a photo, with no caption; its content is not in the record.",
+                    "(sent with a document) the plan",
+                ),
+                held.pieces.map { it.span.text },
+            )
+            assertTrue(held.lead.contains("1 of them carried nothing the record holds"), held.lead)
+            assertTrue(
+                held.lead.contains("Of the 4 message(s) it holds, 2 carry no text, 1 of those an attachment"),
+                held.lead,
+            )
         }
 
     @Test

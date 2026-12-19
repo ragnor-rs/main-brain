@@ -2227,6 +2227,7 @@ class ApiTest {
         override suspend fun conversationsOf(subject: Subject, threads: Int) = refuse()
 
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int) = refuse()
+        override suspend fun textShare(conversation: ExternalId) = refuse()
 
         override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int) = refuse()
 

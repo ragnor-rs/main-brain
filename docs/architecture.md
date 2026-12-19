@@ -410,6 +410,14 @@ to a statement of the real data model. That taxonomy lives in topic *names*, and
 name that never enters the corpus cannot be recovered by re-deriving, only by
 re-reading the source.
 
+A message carries its author, its source time, its text and what it carried — the
+content kind the source names, so a photograph with no caption is a message that sent a
+photograph rather than one indistinguishable from a message that carried nothing. A
+caption is the text. The kind is what the source states and nothing more: no file is
+read, fetched or transcribed. A kind recorded for the first time on a stored message is
+not a change of its content, so a re-read that fills kinds in for an older corpus moves
+no content time and re-derives nothing; a kind that changes once recorded does.
+
 **A batch carrying a conversation's messages carries that conversation's header**,
 whether the conversation is new or years old, so a message without its header is
 unrepresentable rather than an ordering mistake.
@@ -733,6 +741,13 @@ file holds a rate card.
 conversation ordering already stored. A single "yes, agreed" is useless in isolation,
 but expanding around a hit is cheap and needs no second artifact — which also keeps
 windowing a recognition concern alone, with its stability question confined there.
+
+**A message with no text yields no span.** A captionless attachment's kind is a poor
+retrieval unit on its own, so it is reached through its conversation instead: the
+conversation read offers it as a turn naming what was sent, and states how much of the
+whole conversation carries no text and how much of that is attachments. A stretch
+conducted in pictures is then reported as material exchanged, of what kind and when,
+rather than read as silence. The deploy states the same share across the corpus.
 
 **Only documents are split**, because a file is too large for one embedding. A chunk
 points at a span inside its document, which is the same pointer shape as evidence, so

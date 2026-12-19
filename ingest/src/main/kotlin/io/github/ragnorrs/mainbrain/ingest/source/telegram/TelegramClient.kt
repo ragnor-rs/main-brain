@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.ingest.source.telegram
 
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import java.time.Instant
 import kotlin.time.Duration
 
@@ -148,6 +149,10 @@ internal enum class TelegramConversationKind { DIRECT, GROUP, CHANNEL, TOPIC }
  * [editedAt] is carried and never stored. Whether an edit moves content time is the store's
  * decision, taken by comparing what it holds against what arrives; an adapter that also sent an
  * edit time would be offering a second opinion on a question already answered.
+ *
+ * [kind] is what the message carried, named in the record's own vocabulary because the platform's
+ * kinds map onto it one to one — a second enum here would be a translation table with nothing to
+ * translate. `null` is content the platform names and this build does not record.
  */
 internal data class TelegramMessage(
     val chatId: Long,
@@ -157,6 +162,7 @@ internal data class TelegramMessage(
     val sentAt: Instant,
     val editedAt: Instant? = null,
     val text: String? = null,
+    val kind: ContentKind? = null,
 )
 
 internal data class TelegramPerson(

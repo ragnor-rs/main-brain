@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.backend.presentation
 
+import io.github.ragnorrs.mainbrain.contract.ContentKind
 import io.github.ragnorrs.mainbrain.contract.ConversationRead
 import io.github.ragnorrs.mainbrain.contract.EntityPage
 import io.github.ragnorrs.mainbrain.contract.EntityView
@@ -107,6 +108,7 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
     val read = reads.retrieval.recentMessages(listOf(named.record), limit + 1)
     val page = read.takeLast(limit)
     val turns = if (page.isEmpty()) emptyMap() else reads.retrieval.turnsOf(page.map { it.externalId })
+    val share = reads.retrieval.textShare(named.record)
     log.info("Read {} message(s) of a conversation.", page.size)
     call.respond(
         ConversationRead(
@@ -118,9 +120,13 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
                     sourceTime = message.sourceTime.toString(),
                     author = turns[message.externalId]?.author,
                     text = message.text,
+                    kind = message.kind?.let { ContentKind.valueOf(it.name) },
                 )
             },
             more = read.size > limit,
+            held = share.messages,
+            withoutText = share.withoutText,
+            attachments = share.attachments,
         ),
     )
 }

@@ -89,6 +89,7 @@ internal fun TelegramMessage.toRecord() = Message(
     sourceTime = sentAt,
     author = authorId?.let(::personId),
     text = text,
+    kind = kind,
 )
 
 /**

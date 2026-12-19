@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.data
 
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
 import io.github.ragnorrs.mainbrain.domain.record.Message
@@ -99,6 +100,12 @@ class JdbcMessageRepository(private val database: Database) : MessageRepository 
      * `RETURNING` yields no row and this throws. Without that clause the upsert would set
      * `conversation_id` from the incoming row and quietly move a message between
      * conversations, which is a corpus that reads as ordinary data and is wrong.
+     *
+     * **A kind recorded for the first time is not a change of content.** The stored kind is
+     * compared coalesced with the incoming one, so a row written before kinds were — null — takes
+     * its kind from a re-read without its content time moving, and nothing derived from it is owed
+     * again: the words did not change, and re-deriving a whole archive to learn that would spend a
+     * model call per message. A kind that changes once recorded is a change and moves it.
      */
     private fun Connection.writeMessage(conversationId: Long, message: Message): Long =
         prepareStatement(UPSERT).use { statement ->
@@ -108,6 +115,7 @@ class JdbcMessageRepository(private val database: Database) : MessageRepository 
                 externalId(message.author)
                 string(message.text)
                 instant(message.sourceTime)
+                string(message.kind?.name)
             }
             statement.executeQuery().use { rows ->
                 // No row means the conflict was real and the `WHERE` rejected it: the stored
@@ -120,18 +128,21 @@ class JdbcMessageRepository(private val database: Database) : MessageRepository 
 
     private companion object {
         val UPSERT = """
-            INSERT INTO message (source, native_id, conversation_id, author_source, author_native_id, body, source_time)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO message (source, native_id, conversation_id, author_source, author_native_id, body, source_time, content_kind)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (source, native_id) DO UPDATE SET
                 author_source = EXCLUDED.author_source,
                 author_native_id = EXCLUDED.author_native_id,
                 body = EXCLUDED.body,
                 source_time = EXCLUDED.source_time,
+                content_kind = EXCLUDED.content_kind,
                 last_seen_at = now(),
                 content_time = CASE
-                    WHEN ROW(message.author_source, message.author_native_id, message.body, message.source_time)
+                    WHEN ROW(message.author_source, message.author_native_id, message.body, message.source_time,
+                             COALESCE(message.content_kind, EXCLUDED.content_kind))
                          IS DISTINCT FROM
-                         ROW(EXCLUDED.author_source, EXCLUDED.author_native_id, EXCLUDED.body, EXCLUDED.source_time)
+                         ROW(EXCLUDED.author_source, EXCLUDED.author_native_id, EXCLUDED.body, EXCLUDED.source_time,
+                             EXCLUDED.content_kind)
                     THEN now()
                     ELSE message.content_time
                 END
@@ -198,7 +209,7 @@ private fun Connection.readLatestMessages(conversation: ExternalId, limit: Int):
     }
 
 private val SELECT_BY_ID = """
-    SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.source_time,
+    SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.content_kind, m.source_time,
            i.type, i.value
     FROM message m
     JOIN unnest(?::text[], ?::text[]) AS wanted (source, native_id)
@@ -208,7 +219,7 @@ private val SELECT_BY_ID = """
 """.trimIndent()
 
 private val SELECT = """
-    SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.source_time,
+    SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.content_kind, m.source_time,
            i.type, i.value
     FROM message m
     JOIN conversation c ON c.id = m.conversation_id
@@ -250,7 +261,7 @@ private val SELECT_LATEST = """
         ORDER BY m.source_time DESC, m.id DESC
         LIMIT ?
     )
-    SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.source_time,
+    SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.content_kind, m.source_time,
            i.type, i.value
     FROM message m
     JOIN latest ON latest.id = m.id
@@ -276,6 +287,7 @@ private fun ResultSet.toMessages(): List<Message> {
                 sourceTime = requireNotNull(instant("source_time")),
                 author = externalId("author_source", "author_native_id"),
                 text = getString("body"),
+                kind = getString("content_kind")?.let(ContentKind::valueOf),
             )
         }
         identifierOrNull()?.let { claims.getOrPut(externalId) { mutableListOf() } += it }

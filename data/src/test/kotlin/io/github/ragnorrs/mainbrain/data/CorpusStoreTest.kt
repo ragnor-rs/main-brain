@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.data
 
+import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.Document
@@ -434,6 +435,48 @@ class CorpusStoreTest {
     }
 
     @Test
+    fun `a captionless attachment reads back as what it carried, apart from a message that carried nothing`(): Unit =
+        runBlocking {
+            val conversation = writtenConversation()
+            val photo = Message(StoreRig.externalId("photo"), AT, kind = ContentKind.PHOTO)
+            val nothing = Message(StoreRig.externalId("nothing"), AT)
+            val captioned = Message(StoreRig.externalId("captioned"), AT, text = "A caption", kind = ContentKind.VIDEO)
+            messages.upsert(conversation, listOf(photo, nothing, captioned))
+
+            val read = messages.messages(listOf(photo, nothing, captioned).map { it.externalId })
+                .associateBy { it.externalId }
+
+            assertEquals(photo, read[photo.externalId])
+            assertEquals(nothing, read[nothing.externalId])
+            assertEquals("A caption", read[captioned.externalId]?.text) { "A caption is the body, as it always was." }
+            assertEquals(ContentKind.VIDEO, read[captioned.externalId]?.kind)
+        }
+
+    @Test
+    fun `a kind recorded for the first time does not move content time, and a changed one does`(): Unit = runBlocking {
+        // A re-read fills in kinds for messages stored before they were recorded. Treating that as a
+        // content change would put the whole archive back in every derived pass's owed set, and pay
+        // a model call per message to learn that its words did not change.
+        val conversation = writtenConversation()
+        val unrecorded = Message(StoreRig.externalId("message"), AT)
+        messages.upsert(conversation, listOf(unrecorded))
+        val first = assertNotNull(messages.timesOf(unrecorded.externalId))
+
+        messages.upsert(conversation, listOf(unrecorded.copy(kind = ContentKind.STICKER)))
+        val recorded = assertNotNull(messages.timesOf(unrecorded.externalId))
+        messages.upsert(conversation, listOf(unrecorded.copy(kind = ContentKind.PHOTO)))
+        val changed = assertNotNull(messages.timesOf(unrecorded.externalId))
+
+        assertEquals(first.contentTime, recorded.contentTime) {
+            "Recording a kind for the first time moved content time."
+        }
+        assertTrue(changed.contentTime > recorded.contentTime) {
+            "The kind changed once recorded; content time did not."
+        }
+        assertEquals(ContentKind.PHOTO, messages.messages(listOf(unrecorded.externalId)).single().kind)
+    }
+
+    @Test
     fun `source time and observation time are kept apart`(): Unit = runBlocking {
         // The backfill case: a five-year-old message captured today. Filtering on when it was
         // captured would make old history look current, which is what the three axes prevent.
@@ -588,3 +631,5 @@ class CorpusStoreTest {
         conversations.upsert(Conversation(externalId = it, kind = ConversationKind.DIRECT, name = null))
     }
 }
+
+private val AT: Instant = Instant.parse("2026-01-01T10:00:00Z")

@@ -1,0 +1,12 @@
+-- What a message carried, as its source named it.
+--
+-- A message whose only content was an attachment has no body, and without this column it reads
+-- exactly like a message that carried nothing. The value is a `ContentKind` name, held as text like
+-- every other kind in this store, so a kind the domain adds needs no migration.
+--
+-- **Nullable, and every existing row starts null.** Null says the source stated nothing this build
+-- records, or that the row was written before the column existed; the store cannot tell a stored
+-- body's message apart from a captioned photograph's, so it does not guess. A re-read of the source
+-- fills the column in, and the upsert treats a kind recorded for the first time as no change to the
+-- message's content, so filling it in re-derives nothing.
+ALTER TABLE message ADD COLUMN content_kind text;
