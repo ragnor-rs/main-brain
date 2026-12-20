@@ -2,6 +2,7 @@ package io.github.ragnorrs.mainbrain.bot.core
 
 import io.github.ragnorrs.mainbrain.bot.i18n.BotKey
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
+import io.github.ragnorrs.mainbrain.contract.AssertionKind
 import io.github.ragnorrs.mainbrain.contract.Block
 import io.github.ragnorrs.mainbrain.contract.Claimed
 import java.time.Instant
@@ -83,6 +84,12 @@ internal class ClaimSources(
      * belonging to the findings under it collected on the header instead. With one block per reply
      * there is no line to attach to and nothing to attach wrongly, and a claim the prose never
      * carried keeps its support rather than needing a rule of its own.
+     *
+     * **An assertion carrying a kind says which kind it is, in words.** What somebody owes is the
+     * part a reader acts on and what happened is context, and the model is the only party that
+     * knew which an item was. The word is this catalogue's, so it reads the same on every item and
+     * in the reader's language, and it is not emphasised: bold text in a reply is always something
+     * a reader can type.
      */
     fun under(body: List<Block>, claims: List<Claimed>, locale: String?): String {
         val rendered = body.flatMap { block ->
@@ -99,6 +106,8 @@ internal class ClaimSources(
                 // test can hold it.
                 is Block.Prose -> block.text.lines().map(String::trim).filterNot(String::isEmpty)
                     .map { escaped(plain(it)) }
+
+                is Block.Assertion -> listOf(ASSERTION + asserted(block, locale))
             }
         }
             // **One blank line between every element, and the same one everywhere.** A heading is
@@ -211,6 +220,16 @@ internal class ClaimSources(
             else -> catalogue.text(BotKey.SOURCES_BETWEEN, locale, named, dated(first, locale), dated(last, locale))
         }
         return italic(said)
+    }
+
+    /** [assertion]'s words, framed by the word for its kind where it carries one. */
+    private fun asserted(assertion: Block.Assertion, locale: String?): String {
+        val text = escaped(plain(assertion.text.trim()))
+        return when (assertion.kind) {
+            null -> text
+            AssertionKind.COMMITMENT -> catalogue.text(BotKey.ASSERTED_COMMITMENT, locale, text)
+            AssertionKind.EVENT -> catalogue.text(BotKey.ASSERTED_EVENT, locale, text)
+        }
     }
 
     /** The day [instant] falls on in the corpus's calendar, or null if it cannot be read. */

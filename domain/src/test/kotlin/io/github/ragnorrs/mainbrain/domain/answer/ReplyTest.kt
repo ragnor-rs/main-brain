@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.domain.answer
 
+import io.github.ragnorrs.mainbrain.domain.entity.FindingKind
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
@@ -260,6 +261,55 @@ class ReplyTest {
     @Test
     fun `an unmarked opening claim with no citations is still refused`() {
         assertEquals(emptyList(), Reply.read("[CLAIM] Something was agreed.", offer))
+    }
+
+    @Test
+    fun `a claim tagged with the kind of finding it reports carries that kind`() {
+        // Whether an item is owed or already happened is what a reader of a status reply opens it to
+        // tell, and the model is the only party that knows: the citations cannot say, since a
+        // message, a commitment and an event read out of it share one number.
+        val variant = Reply.read(
+            """
+            [VARIANT]
+            [CLAIM:commitment] An estimate was promised. << 1
+            [CLAIM:event] The call took place. << 1
+            [CLAIM] Nothing records an outcome. << 1
+            """.trimIndent(),
+            offer,
+        ).single()
+
+        assertEquals(
+            listOf(FindingKind.COMMITMENT, FindingKind.EVENT, null),
+            variant.claims.map { it.kind },
+        )
+        assertEquals(
+            listOf("An estimate was promised.", "The call took place.", "Nothing records an outcome."),
+            variant.claims.map { it.text },
+        )
+    }
+
+    @Test
+    fun `a tag nothing recognises still marks a claim, of no kind`() {
+        // Refused, the marker would reach the reader as stray characters or cost the variant over a
+        // label; read as a claim of no kind, the line is what it would have been with no tag.
+        val variant = Reply.read("[VARIANT]\n[CLAIM:Event ] Held. << 1\n[CLAIM: rumour] Heard. << 1", offer).single()
+
+        assertEquals(listOf(FindingKind.EVENT, null), variant.claims.map { it.kind })
+        assertEquals(listOf("Held.", "Heard."), variant.claims.map { it.text })
+        assertTrue(variant.body.none { it is Piece.Prose && "CLAIM" in it.text }, variant.body.toString())
+    }
+
+    @Test
+    fun `a reply that opens on a tagged claim and never writes the marker is one block`() {
+        assertEquals(1, Reply.read("[CLAIM:event] Something happened. << 1", offer).size)
+    }
+
+    @Test
+    fun `the format says how to tag each kind of finding`() {
+        val format = Reply.format(1..1, sections = false).replace(Regex("\\s+"), " ")
+
+        assertTrue("[CLAIM:commitment]" in format, format)
+        assertTrue("[CLAIM:event]" in format, format)
     }
 
     @Test

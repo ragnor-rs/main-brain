@@ -2667,6 +2667,15 @@ why the model marks a heading rather than writing it as a plain line — a headi
 words and so is prose, and telling them apart by shape would delete text the model composed on
 purpose. A heading it does not mark is prose, and can still be left standing.
 
+**A claim says which kind of finding it reports, by a tag on its marker.** The material labels
+every finding it offers as a commitment or an event, but a claim is a sentence the model wrote and
+its citations cannot say which finding it rests on — a message, a commitment and an event read out
+of it share one number. So the model tags the line: `[CLAIM:commitment]`, `[CLAIM:event]`, or the
+plain marker for anything else, a statement about several findings included. The kind travels on the
+claim, crosses the wire on an assertion block of its own, and an interface renders it as a word from
+its catalogue, so a reader tells what somebody owes from what happened without parsing the sentence.
+A tag nothing recognises still marks a claim, of no kind, rather than leaking into the prose.
+
 **The number is what the model copies, and the identifier is what everything else holds.**
 A span identifier runs to about forty characters and a reply citing eighteen findings
 carries each of them twice over, so every copy is a chance to truncate a field or drop a
@@ -3158,7 +3167,7 @@ main-brain/
 │       ├── Api.kt                   # request/response DTOs
 │       ├── Command.kt               # the commands the backend answers, and what each takes
 │       ├── MessageKey.kt            # localisation codes the backend emits
-│       ├── Outcome.kt               # SendText | SendStatus | SendMenu; Block marks a heading
+│       ├── Outcome.kt               # SendText | SendStatus | SendMenu; Block marks a heading and an assertion's kind
 │       ├── SignIn.kt                # a code asked for, traded for a session
 │       └── Unresolved.kt            # the advisory read; no interface asks for it
 │

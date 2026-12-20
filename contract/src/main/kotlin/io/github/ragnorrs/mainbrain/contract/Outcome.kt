@@ -153,13 +153,12 @@ sealed interface Outcome {
 /**
  * One part of an answer, and what kind of part it is.
  *
- * **Fewer kinds than the domain has, because this carries only what an interface cannot recover
- * for itself.** The domain tells a cited finding from composed prose because its grounding gate
- * has to; by the time an answer is on this wire that check has run and the findings are written
- * into the text in the places the model put them. A heading is the distinction that survives: an
- * interface composes a citation line itself and so knows which lines are its own, but a heading is
- * the model's words in the model's order, indistinguishable from any other short line once the
- * marking is gone.
+ * **Only what an interface cannot recover for itself.** A heading is the model's words in the
+ * model's order, indistinguishable from any other short line once the marking is gone. An
+ * assertion is a part of its own because whether it reports something owed or something that
+ * happened is a fact the model stated and no interface can read back out of the sentence — and
+ * because the mark that sets one assertion off from the next is the interface's to compose, like
+ * any other layout.
  *
  * **Sealed for the same reason [Outcome] is.** A part kind added here stops every renderer
  * compiling until it is rendered, rather than reaching a reader as whatever an `else` branch
@@ -196,6 +195,39 @@ sealed interface Block {
     @Serializable
     @SerialName("prose")
     data class Prose(override val text: String) : Block
+
+    /**
+     * One finding the answer asserts, in the model's words, and which kind of finding it reports.
+     *
+     * One part per assertion, because an interface renders each with a mark of its own and, where
+     * [kind] is stated, a word saying what it is. [kind] is absent for an assertion reporting no
+     * single finding — a summary, an absence, an attribute.
+     */
+    @Serializable
+    @SerialName("assertion")
+    data class Assertion(override val text: String, val kind: AssertionKind? = null) : Block {
+        init {
+            require(text.isNotBlank()) { "An assertion with no words in it asserts nothing." }
+        }
+    }
+}
+
+/**
+ * What an [Block.Assertion] reports: something somebody undertook, or something that happens.
+ *
+ * Which of the two is what a reader of a status reply opens it to tell apart — what is owed is the
+ * part somebody acts on, and what moved is context.
+ */
+@Serializable
+enum class AssertionKind {
+
+    /** An undertaking: something somebody owes, or owed and did. */
+    @SerialName("commitment")
+    COMMITMENT,
+
+    /** An occurrence: something that happened, or is set to happen. */
+    @SerialName("event")
+    EVENT,
 }
 
 /** One thing on a menu. */

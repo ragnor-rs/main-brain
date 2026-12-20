@@ -212,6 +212,19 @@ internal enum class BotKey {
     DRAFT_BASIS,
 
     /**
+     * One asserted finding that reports an undertaking, taking the assertion's words.
+     *
+     * **The word is what lets a reader tell what is owed from what happened without parsing the
+     * sentence**, and a statement in the opening about a group of commitments then points at items
+     * a reader can see are commitments. A frame rather than a prefix, so a locale decides where
+     * the word goes and what separates it from the assertion.
+     */
+    ASSERTED_COMMITMENT,
+
+    /** One asserted finding that reports an occurrence, past or ahead; see [ASSERTED_COMMITMENT]. */
+    ASSERTED_EVENT,
+
+    /**
      * Whole hours, taking the count — in the three grammatical numbers the floor locale needs.
      *
      * **A category per key, because the count cannot be formatted into one sentence.** The

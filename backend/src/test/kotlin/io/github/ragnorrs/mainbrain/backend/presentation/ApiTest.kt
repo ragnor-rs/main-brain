@@ -4,6 +4,7 @@ import io.github.ragnorrs.mainbrain.contract.AnswerAccepted
 import io.github.ragnorrs.mainbrain.contract.AnswerEvent
 import io.github.ragnorrs.mainbrain.contract.AnswerRequest
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
+import io.github.ragnorrs.mainbrain.contract.AssertionKind
 import io.github.ragnorrs.mainbrain.contract.Block
 import io.github.ragnorrs.mainbrain.contract.Cited
 import io.github.ragnorrs.mainbrain.contract.Claimed
@@ -52,6 +53,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.Unfolding
 import io.github.ragnorrs.mainbrain.domain.answer.Variant
 import io.github.ragnorrs.mainbrain.domain.entity.CandidateMerge
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
+import io.github.ragnorrs.mainbrain.domain.entity.FindingKind
 import io.github.ragnorrs.mainbrain.domain.entity.Signal
 import io.github.ragnorrs.mainbrain.domain.entity.SignalKind
 import io.github.ragnorrs.mainbrain.domain.entity.UnresolvedPair
@@ -849,6 +851,8 @@ class ApiTest {
                     "the point settled in section ${section + 1}.$finding, recorded against the " +
                         "thread it was agreed in and carrying the figure that was quoted",
                     setOf(aSpan(section * 10 + finding)),
+                    // Every kind the wire carries, the absent one included, in every section.
+                    kind = listOf(FindingKind.COMMITMENT, FindingKind.EVENT, null)[finding % 3],
                 )
                 claims += claim
                 body += Piece.Cited(claim)
@@ -880,7 +884,8 @@ class ApiTest {
 
         // Proof the body is of the shape under test rather than of whatever came back.
         assertTrue(wire.contains("\"type\":\"heading\""), wire.take(200))
-        assertTrue(wire.contains("\"type\":\"prose\""), wire.take(200))
+        assertTrue(wire.contains("\"type\":\"assertion\""), wire.take(200))
+        assertTrue(wire.contains("\"kind\":\"commitment\""), wire.take(400))
 
         assertIsTheCommittedBody(wire)
     }
@@ -936,42 +941,52 @@ class ApiTest {
         assertEquals(
             listOf(
                 Block.Heading("Where things stand:"),
-                Block.Prose("• ${first.text}"),
+                Block.Assertion(first.text),
                 Block.Heading("Still open:"),
-                Block.Prose("• ${second.text}"),
+                Block.Assertion(second.text),
             ),
             body,
         ) { "the heading marking did not survive the crossing: $body" }
     }
 
     @Test
-    fun `prose and the findings beside it arrive as one part rather than one per line`(): Unit = testApplication {
-        // A section is read together, so splitting it per line here would be this mapping deciding
-        // a layout — which is the interface's. What the wire owes is the one distinction an
-        // interface cannot recover, and nothing finer.
-        val claim = Claim("the migration was agreed", setOf(aSpan(1)))
-        val answer = Answer.Composed(
-            listOf(
-                Variant(
-                    prose = "Here is where it stands.",
-                    claims = listOf(claim),
-                    body = listOf(
-                        Piece.Prose("Here is where it stands."),
-                        Piece.Cited(claim),
-                        Piece.Prose("That is all of it."),
+    fun `prose arrives as one part and each finding as a part of its own, carrying its kind`(): Unit =
+        testApplication {
+            // Lines of prose are read together, so splitting them per line here would be this mapping
+            // deciding a layout — which is the interface's. A finding is a part of its own because it
+            // carries what the prose cannot: which kind of finding it reports, so an interface can say
+            // whether it is owed or already happened.
+            val owed = Claim("the estimate was promised", setOf(aSpan(1)), kind = FindingKind.COMMITMENT)
+            val moved = Claim("the call took place", setOf(aSpan(2)), kind = FindingKind.EVENT)
+            val answer = Answer.Composed(
+                listOf(
+                    Variant(
+                        prose = "Here is where it stands.\nAs recorded.\nThat is all of it.",
+                        claims = listOf(owed, moved),
+                        body = listOf(
+                            Piece.Prose("Here is where it stands."),
+                            Piece.Prose("As recorded."),
+                            Piece.Cited(owed),
+                            Piece.Cited(moved),
+                            Piece.Prose("That is all of it."),
+                        ),
                     ),
                 ),
-            ),
-        )
-        serving(runner = runnerSettling(answer, retrieved = listOf(aRetrievedSpan(1))))
+            )
+            serving(runner = runnerSettling(answer, retrieved = listOf(aRetrievedSpan(1), aRetrievedSpan(2))))
 
-        val body = assertIs<Outcome.SendText>(answerTo("what was agreed").outcome).body
+            val body = assertIs<Outcome.SendText>(answerTo("what was agreed").outcome).body
 
-        assertEquals(
-            listOf(Block.Prose("Here is where it stands.\n• ${claim.text}\nThat is all of it.")),
-            body,
-        ) { "an unsectioned answer is one part: $body" }
-    }
+            assertEquals(
+                listOf(
+                    Block.Prose("Here is where it stands.\nAs recorded."),
+                    Block.Assertion(owed.text, AssertionKind.COMMITMENT),
+                    Block.Assertion(moved.text, AssertionKind.EVENT),
+                    Block.Prose("That is all of it."),
+                ),
+                body,
+            ) { "prose was split, or a finding lost its kind: $body" }
+        }
 
     @Test
     fun `a heading whose only finding is dropped is not sent standing alone`(): Unit = testApplication {

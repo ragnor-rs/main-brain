@@ -3,6 +3,7 @@ package io.github.ragnorrs.mainbrain.bot.core
 import io.github.ragnorrs.mainbrain.bot.i18n.BotKey
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
+import io.github.ragnorrs.mainbrain.contract.AssertionKind
 import io.github.ragnorrs.mainbrain.contract.Block
 import io.github.ragnorrs.mainbrain.contract.Cited
 import io.github.ragnorrs.mainbrain.contract.Claimed
@@ -140,6 +141,35 @@ class OutcomeRendererTest {
             ),
             lines,
         ) { "A heading is emphasised, a finding is not: $lines" }
+    }
+
+    @Test
+    fun `an assertion says in words whether it is owed or happened, and one of no kind says nothing`() {
+        // What somebody owes is the part a reader acts on and what happened is context; only the
+        // model knew which an item was, and this is where a reader is told. The word is the
+        // catalogue's and carries no emphasis: bold text in a reply is always something to type.
+        val answer = Outcome.SendText(
+            body = listOf(
+                Block.Assertion(FINDING, AssertionKind.COMMITMENT),
+                Block.Assertion(OTHER_FINDING, AssertionKind.EVENT),
+                Block.Assertion("A & B"),
+            ),
+        )
+
+        val body = renderer.render(responseOf(answer), null).single().body
+
+        assertEquals(
+            listOf(
+                ASSERTION + catalogue.text(BotKey.ASSERTED_COMMITMENT, null, FINDING),
+                ASSERTION + catalogue.text(BotKey.ASSERTED_EVENT, null, OTHER_FINDING),
+                "${ASSERTION}A &amp; B",
+            ).joinToString("\n\n"),
+            body,
+        ) { "An assertion lost its kind, or gained one: $body" }
+        assertFalse(body.contains("<b>")) { "An assertion's kind was emphasised: $body" }
+        assertTrue(catalogue.text(BotKey.ASSERTED_COMMITMENT, null, FINDING) != FINDING) {
+            "The default locale says nothing about a commitment."
+        }
     }
 
     /**

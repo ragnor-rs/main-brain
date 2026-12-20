@@ -1,6 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.answer
 
 import io.github.ragnorrs.mainbrain.domain.Freshness
+import io.github.ragnorrs.mainbrain.domain.entity.FindingKind
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
@@ -575,6 +576,20 @@ data class Claim(
      * a claim assembled by hand, and for every one whose citations all read.
      */
     val unreadable: Set<String> = emptySet(),
+    /**
+     * Which kind of finding this reports, where it reports one: an undertaking or an occurrence.
+     *
+     * **The model's to say, because nothing after it can recover the kind.** The material labels
+     * every finding it offers, but a claim is a sentence the model wrote, and its citations do not
+     * say which finding it rests on — a message, a commitment and an event read out of it share one
+     * number. So the model marks the kind on the claim line, and this carries the mark through to
+     * an interface, which is what lets a reader tell what somebody owes from what moved without
+     * parsing the sentence.
+     *
+     * `null` for an assertion reporting no single finding — a summary, an absence, an attribute —
+     * and for every claim a stage composes rather than reads.
+     */
+    val kind: FindingKind? = null,
 ) {
     init {
         require(cites.isNotEmpty() || unoffered.isNotEmpty() || unreadable.isNotEmpty()) {
