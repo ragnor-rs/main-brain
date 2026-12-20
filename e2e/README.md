@@ -223,6 +223,15 @@ already names a service that is not running. That every service declares its bou
 `scripts/check-compose.py`, which CI runs; what each container reports against its limit is read
 on the deploy.
 
+**No case for whether the command list reads at a glance.** `test_commands.py` already drives the
+list as delivered — whole, as one message, with the commands the bundle emphasises still emphasised
+after the platform's parse — and does so against whatever the bundle currently says, so a rewording
+of the list is covered by the cases it already has. What a rewording changes beyond that is whether
+a reader can scan it, which no assertion over delivered text can judge. Which commands and subject
+kinds it names, and that nothing but a command is emphasised, are held in-process by
+`HelpTextTest`; how it reads in a real client is held on the item as a criterion for the dev target,
+which a person records.
+
 **No case for a change to a unit test alone.** A change that touches only a test under `src/test`
 moves nothing a reader of the bot is shown, so this suite has nothing to observe; the test it
 touches is the check, and CI runs it.
