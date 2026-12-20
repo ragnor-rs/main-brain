@@ -194,6 +194,15 @@ are held in-process by `CorpusStoreTest`, `RetrievalStoreTest`, `CorpusReadsTest
 and the reading on a running stack is held on the item as a criterion for the dev target, which a
 person records.
 
+**No case for the word saying whether a finding is owed or happened.** What the bot renders for an
+assertion's kind is a function of the wire alone, held in-process by `OutcomeRendererTest`; the
+claim reading the tag and the wire carrying it are held by `ReplyTest` and `ApiTest`. What is left
+is whether the model tags a given finding at all, which is a rate rather than a property: one case
+over the configured subject would read it as a pass on one run and a flake on the next, and would
+fail outright on a subject the store holds no commitment or event for. No tier scores that rate:
+the reading on a running stack is held on the item as a criterion for the dev target, which a
+person records.
+
 **No case for a free-text answer reading past its first search.** `test_answer.py` asks a question
 naming nobody, and the exchange that answers it is the one that may read further, so the
 composition is covered where the first search answers. Whether the model then asks for a read is

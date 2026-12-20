@@ -2,6 +2,7 @@ package io.github.ragnorrs.mainbrain.backend.presentation
 
 import io.github.ragnorrs.mainbrain.contract.AnswerRequest
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
+import io.github.ragnorrs.mainbrain.contract.AssertionKind
 import io.github.ragnorrs.mainbrain.contract.Block
 import io.github.ragnorrs.mainbrain.contract.Cited
 import io.github.ragnorrs.mainbrain.contract.Claimed
@@ -19,6 +20,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.CorpusFreshness
 import io.github.ragnorrs.mainbrain.domain.answer.Piece
 import io.github.ragnorrs.mainbrain.domain.answer.Request
 import io.github.ragnorrs.mainbrain.domain.answer.Variant
+import io.github.ragnorrs.mainbrain.domain.entity.FindingKind
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
 import io.github.ragnorrs.mainbrain.domain.answer.SubjectKind as DomainSubjectKind
 
@@ -89,8 +91,11 @@ internal fun Answer.toResponse(): AnswerResponse = AnswerResponse(
  * sending it to. An alternative is built from the prose instead — see [toOutcome], which also says
  * what keeps a drafting shape's answer out of this branch.
  *
- * The marker is punctuation rather than display text: it carries no words and reads the same in
- * every locale, so it does not belong in a catalogue.
+ * **An assertion is a part of its own, carrying the kind of finding it reports.** Whether an item
+ * is owed or already happened is the question a reader opens a status reply to answer, and only the
+ * model knew it; joined into the prose here as a bulleted line, it was lost. What goes out is the
+ * assertion and its kind, and the mark in front of it and the word naming the kind are the
+ * interface's to compose — the word is display text, and this service holds none.
  *
  * **A heading stays a heading, and flattening it into the prose beside it was a defect.** The
  * marker that announced it is not something to show — an interface decides its own emphasis — but
@@ -107,25 +112,21 @@ internal fun Answer.toResponse(): AnswerResponse = AnswerResponse(
  */
 private fun Variant.blocks(): List<Block> = body
     .fold(mutableListOf<Block>()) { blocks, piece ->
-        val line = when (piece) {
-            is Piece.Prose -> piece.text
-            is Piece.Cited -> "$ASSERTION${piece.claim.text}"
-            is Piece.Heading -> null
-        }
-        when {
-            line == null -> blocks += Block.Heading((piece as Piece.Heading).text)
+        when (piece) {
+            is Piece.Heading -> blocks += Block.Heading(piece.text)
+            is Piece.Cited -> blocks += Block.Assertion(piece.claim.text, WIRE_KINDS[piece.claim.kind])
             // Appended to the part being built rather than started as a new one, so that the lines
-            // of a section arrive together however many pieces the model wrote it in.
-            blocks.lastOrNull() is Block.Prose ->
-                blocks[blocks.lastIndex] = Block.Prose(blocks.last().text + "\n" + line)
-
-            else -> blocks += Block.Prose(line)
+            // of prose arrive together however many pieces the model wrote them in.
+            is Piece.Prose -> when (val last = blocks.lastOrNull()) {
+                is Block.Prose -> blocks[blocks.lastIndex] = Block.Prose(last.text + "\n" + piece.text)
+                else -> blocks += Block.Prose(piece.text)
+            }
         }
         blocks
     }
     .mapNotNull { block ->
         when (block) {
-            is Block.Heading -> block
+            is Block.Heading, is Block.Assertion -> block
             // Trimmed per part, which the single string this replaced did once at the end. The
             // blank line the model writes between a section and the next heading is absorbed into
             // the part before it and taken off here, so the separation above a heading is composed
@@ -136,8 +137,11 @@ private fun Variant.blocks(): List<Block> = body
         }
     }
 
-/** What separates one assertion from the next. Punctuation, carrying no words and no locale. */
-private const val ASSERTION = "• "
+/** The kind of finding a claim reports, as the wire names it; a claim of no kind has no entry. */
+private val WIRE_KINDS: Map<FindingKind?, AssertionKind> = mapOf(
+    FindingKind.COMMITMENT to AssertionKind.COMMITMENT,
+    FindingKind.EVENT to AssertionKind.EVENT,
+)
 
 /**
  * This variant's assertions with their citations, for a caller that wants them addressable.
@@ -180,7 +184,7 @@ private fun Variant.claimed(attribution: Map<SpanId, Attribution>): List<Claimed
             )
         }
     }.sortedBy { it.span }
-    if (cites.isEmpty()) null else Claimed(text = claim.text, cites = cites)
+    if (cites.isEmpty()) null else Claimed(text = claim.text, cites = cites, kind = WIRE_KINDS[claim.kind])
 }
 
 private fun Answer.toOutcome(): Outcome = when (this) {

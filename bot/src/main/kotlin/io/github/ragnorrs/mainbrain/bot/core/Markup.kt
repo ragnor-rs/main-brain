@@ -27,8 +27,8 @@ package io.github.ragnorrs.mainbrain.bot.core
  * with a long answer is look for the section they want, and a citation line is set back because the
  * thing they do with a finding is read it and only sometimes check it. A finding itself carries
  * neither: in a reply of twenty findings across six sections, emphasising every one of them would
- * mean almost every line is emphasised, which marks nothing. The bullet it already carries is what
- * separates it from the prose around it.
+ * mean almost every line is emphasised, which marks nothing. The bullet this interface sets in front
+ * of it is what separates it from the prose around it.
  *
  * **Which is why a locale bundle may hold tags and a model's prose may not.** The division is
  * ownership, not position: the catalogue is this build's own reviewed text, so a tag in it is a

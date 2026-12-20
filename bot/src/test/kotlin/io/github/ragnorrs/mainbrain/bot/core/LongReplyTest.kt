@@ -4,6 +4,7 @@ import io.github.ragnorrs.mainbrain.bot.adapter.TELEGRAM_MESSAGE_LIMIT
 import io.github.ragnorrs.mainbrain.bot.adapter.messages
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
+import io.github.ragnorrs.mainbrain.contract.AssertionKind
 import io.github.ragnorrs.mainbrain.contract.Block
 import io.github.ragnorrs.mainbrain.contract.Cited
 import io.github.ragnorrs.mainbrain.contract.Claimed
@@ -228,9 +229,10 @@ class LongReplyTest {
                         ),
                     ),
                 )
-                "$ASSERTION$text"
+                Block.Assertion(text, AssertionKind.entries.getOrNull(finding % 3))
             }
-            body += Block.Prose((listOf(LEAD_IN) + lines).joinToString("\n"))
+            body += Block.Prose(LEAD_IN)
+            body += lines
         }
         return Outcome.SendText(body = body, claims = claims)
     }
@@ -268,8 +270,6 @@ class LongReplyTest {
          * splitting. [assertTrue] on the piece count is what holds it to that.
          */
         private const val FINDINGS_PER_SECTION = 6
-
-        private const val ASSERTION = "• "
 
         /**
          * The narrowest limit the separation rule is asserted at, and the step between limits.

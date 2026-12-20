@@ -3,6 +3,7 @@ package io.github.ragnorrs.mainbrain.bot.core
 import io.github.ragnorrs.mainbrain.bot.i18n.BotKey
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
+import io.github.ragnorrs.mainbrain.contract.AssertionKind
 import io.github.ragnorrs.mainbrain.contract.Block
 import io.github.ragnorrs.mainbrain.contract.Cited
 import io.github.ragnorrs.mainbrain.contract.Claimed
@@ -117,9 +118,9 @@ class OutcomeRendererTest {
         val answer = Outcome.SendText(
             body = listOf(
                 Block.Heading("Where things stand"),
-                Block.Prose("$ASSERTION$FINDING"),
+                Block.Assertion(FINDING),
                 Block.Heading("Still open"),
-                Block.Prose("$ASSERTION$OTHER_FINDING"),
+                Block.Assertion(OTHER_FINDING),
             ),
         )
 
@@ -142,6 +143,40 @@ class OutcomeRendererTest {
         ) { "A heading is emphasised, a finding is not: $lines" }
     }
 
+    @Test
+    fun `an assertion says in words whether it is owed or happened, and one of no kind says nothing`() {
+        // What somebody owes is the part a reader acts on and what happened is context; only the
+        // model knew which an item was, and this is where a reader is told. The word is the
+        // catalogue's and carries no emphasis: bold text in a reply is always something to type.
+        val answer = Outcome.SendText(
+            body = listOf(
+                Block.Heading("Where things stand"),
+                Block.Assertion(FINDING, AssertionKind.COMMITMENT),
+                Block.Assertion("A & B's {0}", AssertionKind.EVENT),
+                Block.Assertion("A & B"),
+            ),
+        )
+
+        val body = renderer.render(responseOf(answer), null).single().body
+
+        assertEquals(
+            listOf(
+                bold("Where things stand"),
+                ASSERTION + catalogue.text(BotKey.ASSERTED_COMMITMENT, null, FINDING),
+                // Escaped inside the frame, and carried through it as written: an apostrophe or a
+                // placeholder in the model's words is an argument, never part of the pattern.
+                ASSERTION + catalogue.text(BotKey.ASSERTED_EVENT, null, "A &amp; B's {0}"),
+                "${ASSERTION}A &amp; B",
+            ).joinToString("\n\n"),
+            body,
+        ) { "An assertion lost its kind, or gained one: $body" }
+        assertEquals(1, Regex("<b>").findAll(body).count()) { "An assertion's kind was emphasised: $body" }
+        assertTrue(body.contains("A &amp; B's {0}")) { "The model's words did not survive the frame: $body" }
+        assertTrue(catalogue.text(BotKey.ASSERTED_COMMITMENT, null, FINDING) != FINDING) {
+            "The default locale says nothing about a commitment."
+        }
+    }
+
     /**
      * One blank line between every element, whatever the model wrote.
      *
@@ -157,16 +192,16 @@ class OutcomeRendererTest {
     @Test
     fun `items are separated by one blank line however the model spaced them`() {
         val dense = Outcome.SendText(
-            body = listOf(Block.Prose("$ASSERTION$FINDING\n$ASSERTION$OTHER_FINDING")),
+            body = listOf(Block.Prose("$FINDING\n$OTHER_FINDING")),
         )
         val spaced = Outcome.SendText(
-            body = listOf(Block.Prose("$ASSERTION$FINDING\n\n$ASSERTION$OTHER_FINDING")),
+            body = listOf(Block.Prose("$FINDING\n\n$OTHER_FINDING")),
         )
 
         val fromDense = renderer.render(responseOf(dense), null).single().body
         val fromSpaced = renderer.render(responseOf(spaced), null).single().body
 
-        assertEquals("$ASSERTION$FINDING\n\n$ASSERTION$OTHER_FINDING", fromDense) {
+        assertEquals("$FINDING\n\n$OTHER_FINDING", fromDense) {
             "Items the model ran together are not separated: $fromDense"
         }
         assertEquals(fromDense, fromSpaced) {
@@ -186,9 +221,9 @@ class OutcomeRendererTest {
         val answer = Outcome.SendText(
             body = listOf(
                 Block.Heading("Where things stand"),
-                Block.Prose("$ASSERTION$FINDING"),
+                Block.Assertion(FINDING),
                 Block.Heading("Still open"),
-                Block.Prose("$ASSERTION$OTHER_FINDING"),
+                Block.Assertion(OTHER_FINDING),
             ),
         )
 
@@ -1017,7 +1052,7 @@ class OutcomeRendererTest {
         // something to rest on, so a fixture of menus and refusals exercises neither.
         val rendered = listOf(
             Outcome.SendText(
-                body = listOf(Block.Heading("Where things stand"), Block.Prose("$ASSERTION$FINDING")),
+                body = listOf(Block.Heading("Where things stand"), Block.Assertion(FINDING, AssertionKind.EVENT)),
                 claims = listOf(Claimed(text = FINDING, cites = listOf(aCitation(author = "who wrote it")))),
             ),
             Outcome.SendMenu(
@@ -1512,6 +1547,38 @@ class OutcomeRendererTest {
             ),
             basis,
         ) { "Two claims over four cites by one person should say the names and the span once: $basis" }
+    }
+
+    @Test
+    fun `a draft's basis says whether each assertion is owed or happened, as an answer does`() {
+        // A draft's assertions reach a reader only through its basis, so the kind has to be said
+        // there too, or a list of findings reads one way in an answer and another under a draft.
+        val menu = Outcome.SendMenu(
+            prompt = MessageKey.CHOOSE_A_DRAFT,
+            options = listOf(
+                MenuOption.Draft(
+                    prose = "Friday suits.",
+                    claims = listOf(
+                        Claimed(
+                            text = FINDING,
+                            cites = listOf(aCitation(author = "who")),
+                            kind = AssertionKind.COMMITMENT,
+                        ),
+                        Claimed(text = OTHER_FINDING, cites = listOf(aCitation(author = "who"))),
+                    ),
+                ),
+            ),
+        )
+
+        val basis = renderer.render(responseOf(menu), null)[2].body.lines()
+
+        assertEquals(
+            listOf(
+                ASSERTION + catalogue.text(BotKey.ASSERTED_COMMITMENT, null, FINDING),
+                "$ASSERTION$OTHER_FINDING",
+            ),
+            basis.filter { it.startsWith(ASSERTION) },
+        ) { "The basis lost an assertion's kind, or gave one to an assertion of none: $basis" }
     }
 
     @Test
