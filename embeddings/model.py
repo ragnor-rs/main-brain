@@ -58,6 +58,19 @@ class SentenceTransformerModel:
     #: The word each side of the comparison is embedded behind, as the family defines them.
     PREFIXES = {"query": "query: ", "passage": "passage: "}
 
+    #: How many texts go through the model at once, which is what bounds the sidecar's memory.
+    #:
+    #: **The peak is per encoder batch, not per request.** An indexing request carries up to the
+    #: indexer's batch of records, and the library splits it into batches of this size; left at
+    #: its default of thirty-two, a batch of spans at the family's 512-token ceiling holds
+    #: attention scores of about 400 MB per layer, twice over through the softmax, on top of the
+    #: weights. Under a full re-index that reached the container's memory limit and the kernel
+    #: killed the sidecar mid-backfill, so every embed in flight failed and the catch-up stalled.
+    #: Eight puts the transient at a quarter of that. On a processor the throughput barely moves,
+    #: because the work is the same number of tokens either way; what changes is how much of it
+    #: is resident at once.
+    BATCH = 8
+
     def __init__(self, model: object) -> None:
         self._model = model
 
@@ -72,6 +85,7 @@ class SentenceTransformerModel:
             )
         dense = self._model.encode(
             [prefix + text for text in texts],
+            batch_size=self.BATCH,
             normalize_embeddings=True,
             convert_to_numpy=True,
         )
