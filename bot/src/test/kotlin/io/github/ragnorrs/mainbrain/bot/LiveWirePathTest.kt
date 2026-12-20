@@ -30,8 +30,8 @@ import java.time.ZoneOffset
  * **What this covers that nothing else does.** Every other case in this module hands the renderer
  * a `Outcome` it constructed in memory, so the wire is never crossed: the new part kinds are never
  * deserialised, the client is never asked, and a discriminator that did not match would show up
- * nowhere. Here the body is the one `ApiTest` captured from the real surface — six headings, six
- * prose parts, thirty-six claims — served by the JDK's own HTTP server, read by the **real**
+ * nowhere. Here the body is the one `ApiTest` captured from the real surface — six headings and
+ * thirty-six assertion parts, of both kinds and of none — served by the JDK's own HTTP server, read by the **real**
  * `HttpBackendClient` at its deployed figures, rendered by the real renderer through the real
  * `Handler`, and cut by the real splitter at the platform's real limit. What the assertions read is
  * the list of strings `TelegramAdapter.send` would hand the platform.

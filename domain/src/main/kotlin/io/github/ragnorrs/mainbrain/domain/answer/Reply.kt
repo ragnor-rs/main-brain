@@ -134,8 +134,10 @@ internal object Reply {
      * at detekt's method-length ceiling; [SUBJECT] for the rule that a finding has to name what
      * it is about, which is shared for the relative-time rule's reason instead: more than one shape
      * produced it alike; [NAMES] for which of the forms a person is named in the answer uses,
-     * shared for that same reason; and [ABSENCE] for what a statement that something is not there
-     * may say, which is shared because the shape it was read on is the one that could not hold it.
+     * shared for that same reason; [ABSENCE] for what a statement that something is not there
+     * may say, which is shared because the shape it was read on is the one that could not hold it;
+     * and [KINDS] for the tag saying which kind of finding a claim reports, shared because every
+     * shape that offers findings renders them alike.
      * Each is appended or spliced rather than interpolated, and they are named rather than counted
      * — a figure in prose is a place the next one has to be remembered, and the ones written out
      * around here were not.
@@ -190,12 +192,13 @@ internal object Reply {
         inside a message is worked out against it. And a reply you draft is your own voice,
         written to be read now, so a relative word belongs in it wherever it reads naturally.
 
-    """.trimIndent() + "\n\n" + KINDS + "\n\n" + RESOLVED + "\n\n" + HEDGE + "\n\n" + """
+    """.trimIndent() + "\n\n" + RESOLVED + "\n\n" + HEDGE + "\n\n" + """
         Prose you composed — a drafted message, a suggested wording — carries no claims. An
         assertion about what was said, agreed, promised or scheduled is a claim and carries at
         least one.
     """.trimIndent() +
-        assertions(asserts) + "\n\n" + STATE + "\n\n" + SUBJECT + "\n\n" + NAMES + "\n\n" + ABSENCE
+        assertions(asserts) + "\n\n" + STATE + "\n\n" + SUBJECT + "\n\n" + NAMES + "\n\n" + ABSENCE +
+        "\n\n" + KINDS
 
     /**
      * The form a time and a figure reach the reader in, which is the form they can be used in.
@@ -269,6 +272,20 @@ internal object Reply {
      * `trimIndent` of its own, which is what keeps the splice from flattening the template's
      * indentation.
      */
+    private val HEDGE = """
+        Where a piece of material is marked as not stated firmly or not first hand, that is this
+        system's reading of a message rather than something a source stated, and the mark is on
+        the wording of the reading. Where you report one, write the thing itself as less than
+        settled — they said they would probably, they expect to, it was mentioned as likely — and
+        carry it in the verb rather than in a remark beside it. That marker covers two cases and
+        does not say which, so do not assert either one: not that the speaker was unsure of it,
+        and not that they were passing on somebody else's. How the material was read is not part
+        of the answer: a clause about a reading, an inference or a marker on a line is this
+        system's bookkeeping, and it reaches whoever asked as a remark about the machine rather
+        than an answer about their work. A reply you draft is your own voice, written to be read
+        by the other party, and carries none of this.
+    """.trimIndent()
+
     /**
      * Which kind of finding a claim reports, marked on its line.
      *
@@ -284,30 +301,23 @@ internal object Reply {
      * can phrase three ways. A claim about several findings keeps the plain marker, since it reports
      * no single one.
      *
-     * Spliced in rather than written into [format], whose template is at detekt's method-length
-     * ceiling.
+     * **Conditional, because three of the five shapes are handed no findings at all**, and telling
+     * a model about a mark its material does not carry is the failure [HEDGE]'s note records. So it
+     * names the condition and says nothing to a reply with no finding in it. It names the plain
+     * marker it stands in for rather than saying *instead*, because it is appended after everything
+     * and no longer sits under the paragraph defining a claim; position carries nothing here.
+     *
+     * A `val` appended to [format] rather than a paragraph inside it, for [STATE]'s reason: the
+     * template is at detekt's method-length ceiling.
      */
     private val KINDS = """
-        A claim reporting one of the inferred commitments in the material — something somebody
-        undertook, whether still owed or already done — opens with [CLAIM:commitment] instead. A
-        claim reporting one of the inferred events — something that happened or is to happen —
-        opens with [CLAIM:event]. Every other claim keeps [CLAIM], and so does one about several
-        findings at once. The tag is what shows a reader which items are owed and which are
-        occurrences, so put it on every line it applies to.
-    """.trimIndent()
-
-    private val HEDGE = """
-        Where a piece of material is marked as not stated firmly or not first hand, that is this
-        system's reading of a message rather than something a source stated, and the mark is on
-        the wording of the reading. Where you report one, write the thing itself as less than
-        settled — they said they would probably, they expect to, it was mentioned as likely — and
-        carry it in the verb rather than in a remark beside it. That marker covers two cases and
-        does not say which, so do not assert either one: not that the speaker was unsure of it,
-        and not that they were passing on somebody else's. How the material was read is not part
-        of the answer: a clause about a reading, an inference or a marker on a line is this
-        system's bookkeeping, and it reaches whoever asked as a remark about the machine rather
-        than an answer about their work. A reply you draft is your own voice, written to be read
-        by the other party, and carries none of this.
+        Where the material includes inferred commitments or inferred events, a claim line
+        reporting one of them says which. One reporting an inferred commitment — something somebody
+        undertook, whether still owed or already done — opens with [CLAIM:commitment] rather than
+        [CLAIM]. One reporting an inferred event — something that happened or is to happen — opens
+        with [CLAIM:event]. Every other claim keeps [CLAIM], and so does one about several findings
+        at once. The tag is what shows a reader which items are owed and which are occurrences, so
+        put it on every line it applies to.
     """.trimIndent()
 
     /**
@@ -1034,7 +1044,7 @@ internal object Reply {
             val tag = CLAIM.find(trimmed)
             val marked = tag?.let { trimmed.substring(it.range.last + 1) }
             // The kind the tag named, or none where it named nothing this format knows.
-            val kind = TAGGED[tag?.groupValues?.get(1)?.lowercase()]
+            val kind = TAGGED[tag?.groupValues?.get(1)?.trim()?.lowercase()]
             // Cut at the cite marker, because a heading carries no citations and was told so. What
             // follows one on this line is therefore machinery rather than words the model composed,
             // and kept it reaches the reader in the middle of a label — which is the leak the
@@ -1326,12 +1336,13 @@ internal object Reply {
     /**
      * The claim marker, with the kind of finding it reports where the model tagged one.
      *
-     * **A tag nothing recognises still marks a claim.** The line is an assertion whatever word the
-     * model put after the colon, and refusing it would send the marker into the prose — the leak the
+     * **A tag nothing recognises still marks a claim**, whatever it holds — empty, several words, a
+     * hyphen, another script, a space before the colon. The line is an assertion whatever the model
+     * put after the colon, and refusing it would send the marker into the prose — the leak the
      * unmarked-line arm exists to close — or drop the variant over a label. It is read as a claim of
      * no kind, which is what it would have been had the model written no tag.
      */
-    private val CLAIM = Regex("^\\[CLAIM(?::\\s*([A-Za-z]+)\\s*)?]")
+    private val CLAIM = Regex("^\\[CLAIM\\s*(?::([^]]*))?]")
 
     /** The kind each tag names, keyed by the tag as [KINDS] spells it. */
     private val TAGGED: Map<String?, FindingKind> = FindingKind.entries.associateBy { it.name.lowercase() }

@@ -24,9 +24,10 @@ sealed interface Outcome {
     /**
      * One answer: what it says, how it is built, and what it asserts about the corpus.
      *
-     * **[body] is a list of parts rather than one string, and the only thing that distinction
-     * carries is which parts are headings.** A shape that answers in sections marks each heading
-     * for the model to write and the domain parses it into a kind of its own; flattened to one
+     * **[body] is a list of parts rather than one string, and the distinction carries which parts
+     * are headings and which are assertions, with each assertion's kind.** A shape that answers in
+     * sections marks each heading for the model to write and the domain parses it into a kind of
+     * its own; flattened to one
      * string on the way out here, that marking was destroyed and no interface could get it back.
      * What it costs a reader is the whole of an answer's navigability: a heading set in the same
      * text as the findings under it is indistinguishable from one of them, so a reply of twenty
@@ -38,8 +39,8 @@ sealed interface Outcome {
      * choosing one reader's client for every reader, and a second interface would have to strip it.
      *
      * **[claims] is separate from [body] because it carries what [body] deliberately does not:
-     * the identifiers.** Every assertion's text is already in [body] — the backend renders each
-     * one into the answer in the place the model wrote it. What it leaves out is the identifier
+     * the identifiers.** Every assertion's text is already in [body], as a part of its own in the
+     * place the model wrote it. What it leaves out is the identifier
      * each assertion rests on, because printed to a person that is a line of machine text per
      * finding and nothing a reader can act on.
      *
@@ -186,7 +187,7 @@ sealed interface Block {
     }
 
     /**
-     * Everything that is not a heading: the answer's prose and the findings written into it.
+     * The answer's prose: everything that is neither a heading nor an assertion.
      *
      * One part rather than one per line, because the lines of a section are read together and
      * splitting them here would put a decision about layout on the wire. An interface that wants
@@ -270,9 +271,12 @@ sealed interface MenuOption {
  *
  * Never empty. An assertion with no citation cannot be checked, which makes it indistinguishable
  * from composed prose — and prose belongs in the text beside this.
+ *
+ * [kind] is the same fact [Block.Assertion] carries, here because a drafted reply's assertions
+ * reach a reader through this list alone, under the draft they rest on.
  */
 @Serializable
-data class Claimed(val text: String, val cites: List<Cited>) {
+data class Claimed(val text: String, val cites: List<Cited>, val kind: AssertionKind? = null) {
     init {
         require(text.isNotBlank()) { "A claim carries the assertion it makes." }
         require(cites.isNotEmpty()) {

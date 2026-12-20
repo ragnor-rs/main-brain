@@ -114,14 +114,7 @@ private fun Variant.blocks(): List<Block> = body
     .fold(mutableListOf<Block>()) { blocks, piece ->
         when (piece) {
             is Piece.Heading -> blocks += Block.Heading(piece.text)
-            is Piece.Cited -> blocks += Block.Assertion(
-                piece.claim.text,
-                when (piece.claim.kind) {
-                    FindingKind.COMMITMENT -> AssertionKind.COMMITMENT
-                    FindingKind.EVENT -> AssertionKind.EVENT
-                    null -> null
-                },
-            )
+            is Piece.Cited -> blocks += Block.Assertion(piece.claim.text, WIRE_KINDS[piece.claim.kind])
             // Appended to the part being built rather than started as a new one, so that the lines
             // of prose arrive together however many pieces the model wrote them in.
             is Piece.Prose -> when (val last = blocks.lastOrNull()) {
@@ -143,6 +136,12 @@ private fun Variant.blocks(): List<Block> = body
             is Block.Prose -> block.text.trim().takeIf { it.isNotEmpty() }?.let(Block::Prose)
         }
     }
+
+/** The kind of finding a claim reports, as the wire names it; a claim of no kind has no entry. */
+private val WIRE_KINDS: Map<FindingKind?, AssertionKind> = mapOf(
+    FindingKind.COMMITMENT to AssertionKind.COMMITMENT,
+    FindingKind.EVENT to AssertionKind.EVENT,
+)
 
 /**
  * This variant's assertions with their citations, for a caller that wants them addressable.
@@ -185,7 +184,7 @@ private fun Variant.claimed(attribution: Map<SpanId, Attribution>): List<Claimed
             )
         }
     }.sortedBy { it.span }
-    if (cites.isEmpty()) null else Claimed(text = claim.text, cites = cites)
+    if (cites.isEmpty()) null else Claimed(text = claim.text, cites = cites, kind = WIRE_KINDS[claim.kind])
 }
 
 private fun Answer.toOutcome(): Outcome = when (this) {

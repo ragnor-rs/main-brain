@@ -2788,19 +2788,20 @@ Citing matters most where the derived layer is weakest. A commitment is model ou
 answer stating one as fact is grounded in an earlier inference — the citation is what
 turns it back into something the reader can check.
 
-**An answer crosses to the interface in parts, and the only thing the parts carry is which of them
-are headings.** That one distinction is there because it is the only thing about an answer's shape
-an interface cannot work out for itself: it composes a citation line itself and so knows its own
-lines, while a heading is the model's words and, unmarked, is a short line like any other. What
+**An answer crosses to the interface in parts, and the parts carry which of them are headings and
+which are assertions, with the kind each assertion reports.** Those are there because they are what
+an interface cannot work out for itself about an answer's shape: a heading is the model's words and,
+unmarked, is a short line like any other, and whether an assertion reports something owed or
+something that happened is a fact only the model stated. What
 crosses is the marking and never the emphasis — how a heading looks is the interface's, which owns
 the catalogue, the locale and the client's conventions, and a backend sending markup would be
 choosing one reader's client for every reader. The sectioning the model is instructed to mark is
 therefore the same structure the reader navigates, rather than something flattened on the way out.
 
 **Claims travel to the interface beside the answer, carrying the identifiers they rest on.** On an
-answer somebody reads, the assertions themselves are already in it: each one is rendered back into
-the prose in the place the model wrote it, so a reader gets the findings and not merely the headings
-above them. What the prose leaves out is the identifiers, because printed to a person they are a
+answer somebody reads, the assertions themselves are already in it: each one is a part of its own in
+the place the model wrote it, so a reader gets the findings and not merely the headings above
+them. What the prose leaves out is the identifiers, because printed to a person they are a
 line of machine text per finding and nothing a reader can act on. They travel separately so that an
 interface meaning to take somebody to the message a claim came from is handed them rather than
 asked to parse them back out, and so that whether a validated claim survived the mapping is

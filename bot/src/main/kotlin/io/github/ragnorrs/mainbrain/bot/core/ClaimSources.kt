@@ -107,7 +107,7 @@ internal class ClaimSources(
                 is Block.Prose -> block.text.lines().map(String::trim).filterNot(String::isEmpty)
                     .map { escaped(plain(it)) }
 
-                is Block.Assertion -> listOf(ASSERTION + asserted(block, locale))
+                is Block.Assertion -> listOf(ASSERTION + asserted(block.text, block.kind, locale))
             }
         }
             // **One blank line between every element, and the same one everywhere.** A heading is
@@ -158,7 +158,7 @@ internal class ClaimSources(
      */
     fun basis(position: String, claims: List<Claimed>, locale: String?): String? {
         if (claims.isEmpty()) return null
-        val stated = claims.map { ASSERTION + escaped(plain(it.text)) }
+        val stated = claims.map { ASSERTION + asserted(it.text, it.kind, locale) }
         val said = listOf(catalogue.text(BotKey.DRAFT_BASIS, locale, position), "") +
             stated +
             (sources(claims, locale)?.let { listOf("", it) } ?: emptyList())
@@ -222,10 +222,15 @@ internal class ClaimSources(
         return italic(said)
     }
 
-    /** [assertion]'s words, framed by the word for its kind where it carries one. */
-    private fun asserted(assertion: Block.Assertion, locale: String?): String {
-        val text = escaped(plain(assertion.text.trim()))
-        return when (assertion.kind) {
+    /**
+     * An assertion's words, framed by the word for its [kind] where it carries one.
+     *
+     * The same for an answer's findings and for what a draft rests on, so a list of findings reads
+     * alike wherever it is.
+     */
+    private fun asserted(said: String, kind: AssertionKind?, locale: String?): String {
+        val text = escaped(plain(said.trim()))
+        return when (kind) {
             null -> text
             AssertionKind.COMMITMENT -> catalogue.text(BotKey.ASSERTED_COMMITMENT, locale, text)
             AssertionKind.EVENT -> catalogue.text(BotKey.ASSERTED_EVENT, locale, text)
@@ -256,11 +261,9 @@ internal class ClaimSources(
         /**
          * What sets one stated assertion off from the next.
          *
-         * The same punctuation the answer's own lists carry, restated here rather than shared,
-         * because the two are composed by different processes and neither may reach into the
-         * other's: what a backend puts in front of a claim line is its business, and what this
-         * interface puts in front of one is this file's. Punctuation, so it carries no words and
-         * needs no locale.
+         * The one mark this interface sets in front of an assertion, in an answer and under a
+         * draft alike: the backend sends the assertion as a part of its own and leaves how it is
+         * set off to the interface. Punctuation, so it carries no words and needs no locale.
          */
         private const val ASSERTION = "• "
     }

@@ -300,6 +300,18 @@ class ReplyTest {
     }
 
     @Test
+    fun `no shape of tag leaks the marker, whatever the model wrote after the colon`() {
+        // Empty, hyphenated, several words, a space before the colon, and another script: each is a
+        // claim of no kind, and none reaches a reader with the machinery at the front of it.
+        val tags = listOf("[CLAIM:]", "[CLAIM:to-do]", "[CLAIM:commitment, event]", "[CLAIM :event]", "[CLAIM:да]")
+        val variant = Reply.read("[VARIANT]\n" + tags.joinToString("\n") { "$it Said. << 1" }, offer).single()
+
+        assertEquals(tags.size, variant.claims.size, variant.body.toString())
+        assertEquals(listOf(null, null, null, FindingKind.EVENT, null), variant.claims.map { it.kind })
+        assertTrue(variant.claims.all { it.text == "Said." }, variant.claims.toString())
+    }
+
+    @Test
     fun `a reply that opens on a tagged claim and never writes the marker is one block`() {
         assertEquals(1, Reply.read("[CLAIM:event] Something happened. << 1", offer).size)
     }
@@ -310,6 +322,9 @@ class ReplyTest {
 
         assertTrue("[CLAIM:commitment]" in format, format)
         assertTrue("[CLAIM:event]" in format, format)
+        // Conditional, since three shapes are handed no findings: a mark the material does not
+        // carry is not presented as though it were there.
+        assertTrue("Where the material includes inferred commitments or inferred events" in format, format)
     }
 
     @Test
