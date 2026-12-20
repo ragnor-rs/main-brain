@@ -354,9 +354,9 @@ def test_vectors_are_normalised_because_that_is_how_the_index_compares_them() ->
 
 
 def test_the_model_is_run_in_small_batches_because_that_is_what_bounds_memory() -> None:
-    # Left to the library's default of thirty-two, a backfill of long spans pushed the sidecar
-    # past its container limit and it was killed mid-run. Asked of the encoder, because the
-    # request this code makes is where the bound would be dropped.
+    # Left to the library's default of thirty-two, a batch of long spans holds several times the
+    # memory it does at eight, and the sidecar was killed mid-backfill. Asked of the encoder,
+    # because the request this code makes is where the bound would be dropped.
     encoder = FakeEncoder()
 
     SentenceTransformerModel(encoder).embed(["a text"], "passage")
