@@ -309,10 +309,7 @@ class ShapesTest {
             // is that it reaches every shape, and a case reading Reply.format would pass on a rule
             // no shape was given.
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 // Flattened before matching, because the prompt is wrapped and these clauses
                 // straddle a line break.
@@ -349,10 +346,7 @@ class ShapesTest {
             // time case is: what has to hold is that it reaches every shape, and a case reading
             // Reply.format would pass on a rule no shape was given.
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 // **The antecedent first**, because the two clauses below survive its widening: a
                 // rule stated over the material rather than over a marked piece of it tells three
@@ -423,10 +417,7 @@ class ShapesTest {
             // relative-time case gives: what has to hold is that it reaches every shape, and a case
             // reading the format's text would pass on a rule no shape was given.
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 // Flattened before matching, because the prompt is wrapped and these clauses
                 // straddle a line break.
@@ -483,10 +474,7 @@ class ShapesTest {
             // relative-time case gives: what has to hold is that it reaches every shape, and a case
             // reading the format's text would pass on a rule no shape was given.
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 // Flattened before matching, because the prompt is wrapped and these clauses
                 // straddle a line break.
@@ -582,10 +570,7 @@ class ShapesTest {
             // relative-time case gives: what has to hold is that it reaches every shape, and a case
             // reading the format's text would pass on a rule no shape was given.
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 // Flattened before matching, because the prompt is wrapped and these clauses
                 // straddle a line break.
@@ -695,10 +680,7 @@ class ShapesTest {
     fun `every shape is told a handle is no second name, that relaying is not quoting, and what stays unnamed`(): Unit =
         runBlocking {
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 // Flattened before matching, as above. The handle is one of the three forms one
                 // person was measured arriving in, and it is the only one a reader cannot even
@@ -785,10 +767,7 @@ class ShapesTest {
             // prompt.
             val granted = "For a person the material names, that form is the one it gives for them"
             listOf("status", "prepare", "ask", "research").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 assertTrue(
                     system.contains(granted),
@@ -797,10 +776,7 @@ class ShapesTest {
                         "message's own name beside the material's: $system",
                 )
             }
-            val shape = registry().bind(Request(text = "x", command = "draft")).shape
-            val assemble = shape.stages.filterIsInstance<Assemble>().single()
-            val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-            val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+            val system = assembledSystem("draft")
 
             assertFalse(
                 system.contains(granted),
@@ -810,15 +786,13 @@ class ShapesTest {
         }
 
     /**
-     * The naming rule fixes which name a person goes by, and a rendered reply read it as fixing the
-     * word form too.
+     * The naming rule fixes which name a person goes by, and leaves the case to the sentence.
      *
-     * Read off replies in the default locale: a name in a script the answer's language declines was
-     * mostly put in the case its sentence needed, and now and then left in the form the material
-     * prints it in where the sentence asked somebody to do something — the same person, in the
-     * nominative, as the object of a verb. So the rule is stated as identity and grammar is left to
-     * the sentence, without loosening the half that keeps one person from reaching the reader as
-     * two.
+     * A rule about which name to use, read without this, also fixes the name's case: in the default
+     * locale a name in the answer's own script is then left in the nominative as the object of a
+     * verb, now and then rather than always, which is why no single reply shows it. So each clause
+     * that separates grammar from identity is pinned, beside the half that keeps one person from
+     * reaching the reader as two.
      */
     @Test
     fun `every shape is told a name takes the case its sentence needs and stays the same name`(): Unit =
@@ -837,11 +811,18 @@ class ShapesTest {
                         "the nominative where a verb governs another case: $system",
                 )
                 // The half that keeps the two-spellings defect fixed: a case ending is not a second
-                // form of the person.
+                // name for the person.
                 assertTrue(
                     system.contains("A declined name is still the same name"),
                     "/$command is told to decline a name without being told the declined form is the " +
                         "same person, so one person can reach the reader as two: $system",
+                )
+                // Without it the clause above reads as an order that every name change, which is
+                // wrong for the names Russian grammar leaves as they are.
+                assertTrue(
+                    system.contains("a name that grammar leaves unchanged stays unchanged"),
+                    "/$command is told a name takes its case without being told a name grammar does " +
+                        "not change stays as it is, so it is pushed to inflect one that does not: $system",
                 )
                 assertTrue(
                     system.contains("is never transliterated to make it declinable"),
@@ -867,8 +848,8 @@ class ShapesTest {
             val format = Reply.format(variants = 1..1, sections = true).replace(WHITESPACE, " ")
             assertFalse(
                 format.contains("character for character"),
-                "the shared format still tells the model to reproduce a name character for character, " +
-                    "which reads as freezing its word form: $format",
+                "the shared format tells the model to reproduce a name character for character, which " +
+                    "reads as fixing its case: $format",
             )
         }
 
@@ -898,10 +879,7 @@ class ShapesTest {
             // relative-time case gives: what has to hold is that it reaches every shape, and a case
             // reading the format's text would pass on a rule no shape was given.
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 // Flattened before matching, because the prompt is wrapped and these clauses
                 // straddle a line break.
@@ -955,10 +933,7 @@ class ShapesTest {
             // Over all five for the reason the case above is: three of them never see the label and
             // a promise read out of a message is as unestablishable either way round.
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 // Flattened before matching, because the prompt is wrapped and these clauses
                 // straddle a line break.
@@ -1013,10 +988,7 @@ class ShapesTest {
             // case checking both strings are in the prompt passes whichever way round they sit.
             // Only the two shapes whose answer is its findings get the paragraph at all.
             listOf("status", "prepare").forEach { command ->
-                val shape = registry().bind(Request(text = "x", command = command)).shape
-                val assemble = shape.stages.filterIsInstance<Assemble>().single()
-                val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
-                val system = assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+                val system = assembledSystem(command)
 
                 val claims = system.indexOf("is a claim and carries at least one")
                 val binds = system.indexOf("What is asked of you here is those assertions")
