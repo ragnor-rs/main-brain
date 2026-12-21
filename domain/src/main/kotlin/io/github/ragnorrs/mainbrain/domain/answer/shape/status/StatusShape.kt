@@ -691,6 +691,7 @@ class StatusShape(
             another language; a name
             or a phrase you quote keeps the form the source gave it. For a person the material names, that form
             is the one it gives for them, and not the way a message happens to address them.
+            Which name a person goes by is fixed by that; the case it takes in your sentence is not.
 
             Be brief and specific; this is read at the start of a day rather than studied. A list
             of cited items, dated where the material dates them, is the answer; a narrative is not.

@@ -613,11 +613,11 @@ class ShapesTest {
                 // The label a marker fuses onto a name, exempted. The material really does fuse one
                 // — a turn the archive owner wrote carries their role in brackets after the name —
                 // and the shape that prepares a call tells the model never to write that
-                // parenthesis out, so *character for character* without this contradicts it in the
-                // same prompt.
+                // parenthesis out, so *the same name* without this contradicts it in the same
+                // prompt.
                 assertTrue(
                     system.contains("so leaving one out is not shortening a name"),
-                    "/$command is told to reproduce a name character for character with nothing " +
+                    "/$command is told to keep a name the same name with nothing " +
                         "saying a bracketed role marker is no part of one, so the rule contradicts " +
                         "the instruction that says to drop it: $system",
                 )
@@ -808,6 +808,76 @@ class ShapesTest {
                     "sends verbatim and against the exclusion in the same prompt: $system",
             )
         }
+
+    /**
+     * The naming rule fixes which name a person goes by, and a rendered reply read it as fixing the
+     * word form too.
+     *
+     * Read off replies in the default locale: a name in a script the answer's language declines was
+     * mostly put in the case its sentence needed, and now and then left in the form the material
+     * prints it in where the sentence asked somebody to do something — the same person, in the
+     * nominative, as the object of a verb. So the rule is stated as identity and grammar is left to
+     * the sentence, without loosening the half that keeps one person from reaching the reader as
+     * two.
+     */
+    @Test
+    fun `every shape is told a name takes the case its sentence needs and stays the same name`(): Unit =
+        runBlocking {
+            listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
+                val system = assembledSystem(command)
+
+                assertTrue(
+                    system.contains("That is a rule about which name a person goes by, not about grammar"),
+                    "/$command is told to keep a name as the material gives it without being told " +
+                        "that is about identity, so a name is frozen in its stored case: $system",
+                )
+                assertTrue(
+                    system.contains("it takes the case its place in your sentence needs"),
+                    "/$command is not told a name takes the case its sentence needs, so it is left in " +
+                        "the nominative where a verb governs another case: $system",
+                )
+                // The half that keeps the two-spellings defect fixed: a case ending is not a second
+                // form of the person.
+                assertTrue(
+                    system.contains("A declined name is still the same name"),
+                    "/$command is told to decline a name without being told the declined form is the " +
+                        "same person, so one person can reach the reader as two: $system",
+                )
+                assertTrue(
+                    system.contains("is never transliterated to make it declinable"),
+                    "/$command is told to decline names without the bound on a name in a script its " +
+                        "language does not decline, so a Latin name is transliterated to decline it: " +
+                        "$system",
+                )
+            }
+            // The pointer beside each quoting permission says the same thing where the permission is
+            // read, and the drafting shape, which grants none, carries none.
+            val pointer = "Which name a person goes by is fixed by that; the case it takes in your sentence is not"
+            listOf("status", "prepare", "ask", "research").forEach { command ->
+                assertTrue(
+                    assembledSystem(command).contains(pointer),
+                    "/$command grants the quoting permission without saying it fixes the name and not " +
+                        "its case, so a quoted name is frozen in its stored case",
+                )
+            }
+            assertFalse(
+                assembledSystem("draft").contains(pointer),
+                "/draft carries the quoting pointer although it grants no quoting permission",
+            )
+            val format = Reply.format(variants = 1..1, sections = true).replace(WHITESPACE, " ")
+            assertFalse(
+                format.contains("character for character"),
+                "the shared format still tells the model to reproduce a name character for character, " +
+                    "which reads as freezing its word form: $format",
+            )
+        }
+
+    private suspend fun assembledSystem(command: String): String {
+        val shape = registry().bind(Request(text = "x", command = command)).shape
+        val assemble = shape.stages.filterIsInstance<Assemble>().single()
+        val assembled = assertIs<Progress.Carried>(assemble.apply(Exchange(Request(text = "x"))))
+        return assembled.exchange.assembled?.system?.replace(WHITESPACE, " ").orEmpty()
+    }
 
     @Test
     fun `every shape is told to resolve a time it can work out, and to give a figure its unit`(): Unit =
