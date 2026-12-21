@@ -895,6 +895,19 @@ undertaken it; and the clause refusing such a sentence however firm a time it ca
 what settles it against the rule sending a date something is wanted by to a commitment,
 which is itself scoped to where somebody is to do the thing.
 
+**A commitment is also about the work, and the same stage holds that.** A stored commitment
+carries a claim, a party, a date and evidence, and nothing about what it concerns, so an
+undertaking that serves a participant as a person — a favour, a lift, an errand, a social
+plan — read as a commitment reaches a status answer about the project as work owed, and
+nothing after this stage can take it out without guessing the subject from prose. The rule
+is keyed on what the thing is about and never on who does it, how small it is or which
+conversation it is in, and a case that cannot be told stays a commitment, because a
+narrowing that takes sound work with it is worse than the noise it removes. Such a sentence
+is closed off as the unowned one is: an event where it reports an occurrence, never the kind
+for a fact outside the vocabulary. The rule governs readings made under it; a commitment
+stored under an earlier instruction stays until a re-derivation that no longer finds it
+retires it.
+
 **A candidate binding two parties comes back as one reading per party, because a row holds
 one obliged party.** A sentence putting one participant on a piece of work and another on
 reviewing it is one thing the classification reports and two obligations the corpus has to

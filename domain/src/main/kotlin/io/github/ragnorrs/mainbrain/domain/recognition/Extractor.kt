@@ -1286,6 +1286,23 @@ class Extractor(
          * rule two paragraphs below, which sends a date something is wanted by to a commitment —
          * scoped, in its turn, to where somebody is to do the thing.
          *
+         * **A commitment is also required to be about the work, and that is the second clause of
+         * the same judgement rather than a rule of its own.** A stored commitment carries a claim,
+         * a party, a date and evidence, and nothing about what the undertaking concerns — so a
+         * favour between colleagues, read here as a commitment, is indistinguishable downstream
+         * from a deliverable and reaches a status answer about the project as work owed. Nothing
+         * after this stage can take it out without guessing subject matter from prose, which is
+         * the judgement this stage exists to make. Keyed on what the thing is about and never on
+         * who does it, its size or the conversation, because a small undertaking in a social
+         * thread can be work and a large one in a project chat can be a favour; and an unclear
+         * case stays a commitment, because the narrowing that takes sound work with it is worse
+         * than the noise it removes. What such a sentence becomes is named as for the party rule:
+         * an event where it reports an occurrence, never the fourth kind.
+         *
+         * **Narrowing it changes new readings only.** A re-derivation upserts and nothing retires a
+         * commitment it no longer finds, so a favour stored under an earlier wording stays until
+         * that gap is closed in its own item.
+         *
          * **The event kind is stated once, and the single statement is what makes it reliable.**
          * Given twice and incompatibly — a kind list requiring a stated time against a paragraph
          * calling an event something that took place — an occurrence a message reports without
@@ -1355,6 +1372,19 @@ class Extractor(
             will do. Accepting a way of doing something that was put to the sender is the sender
             undertaking it, where the thing accepted is theirs to do. What the two shapes above
             lack is anybody at all who is to do the thing.
+
+            A commitment is also about the work: something a participant is to do for the business
+            the participants do together — a deliverable, a task, a client or a supplier, a call or
+            a meeting, a document, access to something, and any payment between the participants,
+            however it is made. What is recorded is what the work owes, so an undertaking that
+            serves a participant as a person rather than the business is not a commitment: a
+            favour, a lift, an errand, a meal, a social plan, a gift. What decides it is what the
+            thing is about, and never who is to do it, how small it is or which conversation it is
+            in. Куплю тебе кофе по дороге is that shape and states no commitment; Пришлю договор до
+            пятницы is a commitment. A message of that shape is none of the four unless it states one of the
+            others — an occurrence it reports as having happened is an event — and it is not
+            $UNLISTED, which is for a fact stated about somebody or something. Where you cannot
+            tell whether the thing is about the work, it is a commitment.
 
             An event is the occasion itself — a meeting, a trip, a visit, something that took
             place — and not something somebody undertook to do, however definite the time attached
