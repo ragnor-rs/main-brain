@@ -902,11 +902,11 @@ plan — read as a commitment reaches a status answer about the project as work 
 nothing after this stage can take it out without guessing the subject from prose. The rule
 is keyed on what the thing is about and never on who does it, how small it is or which
 conversation it is in, and a case that cannot be told stays a commitment, because a
-narrowing that takes sound work with it is worse than the noise it removes. Such a sentence
-is closed off as the unowned one is: an event where it reports an occurrence, never the kind
-for a fact outside the vocabulary. The rule governs readings made under it; a commitment
-stored under an earlier instruction stays until a re-derivation that no longer finds it
-retires it.
+narrowing that takes sound work with it is worse than the noise it removes. A firm time does
+not make such a sentence a commitment. It is an event where what it states is an occasion,
+in the instruction's own definition of one, and never the kind for a fact outside the
+vocabulary. The rule governs only the readings made under it: a re-derivation upserts and
+retires nothing, so a row a broader wording produced stays in the store.
 
 **A candidate binding two parties comes back as one reading per party, because a row holds
 one obliged party.** A sentence putting one participant on a piece of work and another on

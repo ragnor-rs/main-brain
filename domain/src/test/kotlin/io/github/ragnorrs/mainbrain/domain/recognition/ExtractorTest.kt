@@ -1171,6 +1171,21 @@ class ExtractorTest {
             "Nothing says an unclear case stays a commitment, so the narrowing takes sound work " +
                 "with it: $instruction",
         )
+        // Settled against the deadline rule, which sends a date something is wanted by to a
+        // commitment wherever somebody is to do it: a dated favour meets that rule's test too.
+        assertTrue(
+            "a social plan, a gift, however firm a time it carries" in instruction,
+            "Nothing says a stated time does not make a favour a commitment, so the deadline rule " +
+                "reaches the sentence this one refuses: $instruction",
+        )
+        // The event route in the event paragraph's own terms, which take an occasion that is to
+        // happen as well as one that happened: a narrower route stated here would be the kind
+        // given twice and unequally.
+        assertTrue(
+            "an occasion it states, one that happened or is to happen, is an event" in instruction,
+            "The route to the event kind is stated in other terms than the event paragraph's, so " +
+                "a planned occasion is one kind in one paragraph and none in the other: $instruction",
+        )
         assertTrue(
             "and it is not ${Extractor.UNLISTED}, which is for a fact" in instruction,
             "The route to the fourth kind is left open, so a favour can be counted in the figure " +
