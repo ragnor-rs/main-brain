@@ -915,6 +915,48 @@ class ShapesTest {
         }
 
     @Test
+    fun `every shape is told a currency code keeps its letters or gives way to the name of the currency`(): Unit =
+        runBlocking {
+            // A code spelled letter by letter in the script of the answer can come back as an
+            // ordinary word, so a price reads as a quantity of something else.
+            //
+            // **The bound is pinned beside the rule.** A rule about writing currencies must not
+            // invite one to be supplied, so the sentence about a figure the material gives without
+            // one is read here too.
+            listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
+                val system = assembledSystem(command)
+
+                assertTrue(
+                    system.contains(
+                        "keeps that code in its Latin letters, or is given by the name of the currency",
+                    ),
+                    "/$command is never told how a currency code is written, so it may reach the " +
+                        "reader in neither of the two forms that are unambiguous: $system",
+                )
+                assertTrue(
+                    system.contains("The code is never spelled out in another script"),
+                    "/$command is not told to leave a code's letters alone, so a code can reach " +
+                        "the reader as a word for something else: $system",
+                )
+                assertTrue(
+                    system.contains("in several ways is written in one of them throughout your answer"),
+                    "/$command is told how each form is written and not to settle on one, so one " +
+                        "currency can reach the reader written two ways in one answer: $system",
+                )
+                assertTrue(
+                    system.contains("say that it is given without one rather than supplying the likeliest"),
+                    "/$command is told how to write a currency and not to leave out one nobody " +
+                        "stated, so a bare figure can acquire one: $system",
+                )
+                assertFalse(
+                    system.contains("it is not kept in the form the source wrote it in"),
+                    "/$command is told a unit never keeps the source's form, which contradicts " +
+                        "keeping a code as it was written: $system",
+                )
+            }
+        }
+
+    @Test
     fun `every shape is told the rule binds both ways, and that a premise states what it rests on`(): Unit =
         runBlocking {
             // **The failure the case above cannot see, and it is the same failure one step on.** A

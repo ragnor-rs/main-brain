@@ -225,11 +225,14 @@ internal object Reply {
      * the permission it narrows.** The shapes that grant it tell the model that a name or a phrase
      * it quotes keeps the form the source gave it — which is right about a name's script, silent
      * about which source a person's name comes from, where [NAMES] narrows it, and wrong for a
-     * currency, and
-     * it is what left one answer carrying a unit in the corpus's own script beside a figure with
-     * no unit at all. Nothing governed either, so this says what a unit is: not a phrase being
-     * quoted, so the permission does not reach it, and it is given in the language of the answer
-     * like the rest of the prose around it.
+     * currency written as a word, and it is what left one answer carrying a unit in the corpus's
+     * own script beside a figure with no unit at all. Nothing governed either, so this says what a
+     * unit is: not a phrase being quoted, so the permission does not reach it, and one written as
+     * a word is given in the language of the answer like the rest of the prose around it.
+     *
+     * **A currency code is an identifier rather than a word**, so it keeps its letters or gives
+     * way to the name of the currency. Told only to leave the source's form, a model can spell the
+     * code in the script of the answer, where it can read as an ordinary word for something else.
      *
      * **It also says what to do where the material does not say what a figure measures**, which
      * is the direction a rule demanding a unit fails in: told only to carry one, a model supplies
@@ -255,10 +258,15 @@ internal object Reply {
 
         A figure you report carries what it measures: a price its currency, a quantity its unit, a
         duration its span. Give that beside the figure, in the language you are answering in — a
-        unit is not a phrase you are quoting, so it is not kept in the form the source wrote it in,
-        and two figures in one answer are not worded one way and then the other. Where the material
-        does not say what a figure measures, say that it is given without one rather than supplying
-        the likeliest.
+        unit is not a phrase you are quoting, so a unit the source wrote as a word is put into the
+        language of your answer, and two figures in one answer are not worded one way and then the
+        other. A currency the material gives as a code keeps that code in its Latin letters, or is
+        given by the name of the currency in the language of your answer. The code is never spelled
+        out in another script, because its letters there can make an ordinary word for something
+        else. A currency given as a symbol may stay a symbol, and one currency the material writes
+        in several ways is written in one of them throughout your answer. Where the material does
+        not say what a figure measures, say that it is given without one rather than supplying the
+        likeliest.
     """.trimIndent()
 
     /**
