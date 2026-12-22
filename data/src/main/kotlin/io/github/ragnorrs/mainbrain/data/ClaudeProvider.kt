@@ -56,6 +56,7 @@ import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.ToolThread
 import io.github.ragnorrs.mainbrain.domain.ToolTurn
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.util.Base64
@@ -198,7 +199,8 @@ class ClaudeProvider internal constructor(
 
     private suspend fun respondVia(request: ModelRequest, send: (MessageCreateParams) -> Message): ModelOutcome =
         try {
-            withContext(Dispatchers.IO) { exchange(model, request, continuations, send) }
+            // Interruptible, so that a caller's own bound on a call ends the wait and not only the result.
+            runInterruptible(Dispatchers.IO) { exchange(model, request, continuations, send) }
                 .also { outcome -> report(request.effort, outcome.usage, outcome::class.simpleName) }
         } catch (failure: ModelUnavailable) {
             // **A failed call is logged like any other, because it was billed like any other.**

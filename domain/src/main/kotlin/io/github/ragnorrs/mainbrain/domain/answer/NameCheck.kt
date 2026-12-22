@@ -16,25 +16,31 @@ import io.github.ragnorrs.mainbrain.domain.ModelRequest
  *
  * **The model proposes and the code decides.** It writes no answer: it names a phrase and what the
  * phrase should be, and an edit is applied only where the difference is a name's ending or a name
- * going back to its stored form. So a poor reply costs a correction and never the answer's words.
+ * going back to a stored form. So a poor reply can misname somebody and can change nothing else.
  */
 class NameCheck(private val model: ModelProvider) {
 
-    /** [answer] with its names corrected; [stored] is every name the material gives a person. */
-    suspend fun corrected(answer: Answer.Composed, stored: Set<String>): Answer.Composed {
+    /**
+     * [answer] with its names corrected, spending at most [room] output tokens.
+     *
+     * [stored] reads the names the material gives people, and is asked only where something in the
+     * answer could need one.
+     */
+    suspend fun corrected(answer: Answer.Composed, room: Int, stored: suspend () -> Set<String>): Answer.Composed {
         val lines = answer.variants.flatMap { it.body }.mapNotNull { it.words() }.distinct()
         // Nothing declines in a text wholly in Latin script, and no name in it was rendered out of it.
         if (lines.none { line -> line.any { it.isLetter() && !NameForms.isLatin(it) } }) return answer
+        val names = stored()
         val outcome = model.respond(
             ModelRequest(
                 system = SYSTEM,
-                prompt = prompt(lines, stored),
-                maxTokens = MAX_TOKENS,
+                prompt = prompt(lines, names),
+                maxTokens = minOf(MAX_TOKENS, room),
                 effort = Effort.LOW,
             ),
         )
         // Only a finished reply is read: a truncated one can end in half an edit.
-        val edited = edited(lines, (outcome as? ModelOutcome.Answered)?.text.orEmpty(), stored)
+        val edited = edited(lines, (outcome as? ModelOutcome.Answered)?.text.orEmpty(), names)
         return if (edited.isEmpty()) answer else answer.copy(variants = answer.variants.map { it.with(edited) })
     }
 
