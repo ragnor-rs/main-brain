@@ -1600,7 +1600,7 @@ true of the fallback is not that nothing names it but that no command list offer
 | Assemble | Byte-stable prefix before the cache breakpoint, retrieved material after it, each span offered under a short number assigned for this request |
 | Generate | One model call, sized to the smaller of the shape's ceiling and what the request has left. The fallback's is an exchange rather than a call: its model may ask for a read of the corpus and be handed the result, a bounded number of times — below |
 | Validate | Mechanical: citations resolve, a shape whose answer is its assertions made one, an alternative a shape offers carries text to send, the variant count matches the shape's contract — asked of the reply and again of what the removals leave — no display text where a message key belongs |
-| Name | One cheap model call over the finished text, for the shapes that offer one answer. It lists every place a person is named, with the stored person meant, the case the place calls for and the name as it should stand, and an edit is applied only where it touches a name alone and gives it another ending or a stored form. A stored Latin name is written from the store, whatever form the model gave. Which stored person a rendering in another script means is the model's judgement. A draft names people as its thread does and is not read. A call that fails, or outlasts two minutes, leaves the answer as it was written |
+| Name | Two cheap model calls at once over the finished text, for the shapes that offer one answer, and a correction from either is taken, since what a reply gets wrong is mostly a name it passed over. Each lists every place a person is named, with the stored person meant, the case the place calls for and the name as it should stand, and an edit is applied only where it touches a name alone and gives it another ending or a stored form. A stored Latin name is written from the store, whatever form the model gave. Which stored person a rendering in another script means is the model's judgement. A draft names people as its thread does and is not read. A call that fails, or outlasts two minutes, leaves the answer as it was written |
 | Render | An outcome of message keys, which the bot resolves against the chat's locale |
 
 ### Scope resolution
@@ -3209,7 +3209,7 @@ main-brain/
 │       │   ├── Answer.kt                         # what a request ends as; no message key
 │       │   ├── ShapeRegistry.kt                  # each shape registers itself
 │       │   ├── Classifier.kt                     # free text → a shape; one cheap call
-│       │   ├── NameCheck.kt · NameForms.kt       # people's names in a finished answer; one cheap call
+│       │   ├── NameCheck.kt · NameForms.kt       # people's names in a finished answer; two cheap calls
 │       │   ├── Budget.kt                         # what one request may still spend
 │       │   ├── Sizing.kt                         # effort and room for one call; effort configurable
 │       │   ├── ScopeResolver.kt · CitationCheck.kt

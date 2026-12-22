@@ -83,7 +83,7 @@ Five things are easy to get wrong and worth stating here:
   states what a run costs — against a budget that is finite and already once exhausted. Ask for it when a
   change could have moved retrieval, answering or what recognition reads, which is a judgement; everything else here is
   not. The end-to-end suite spends as well, a model call per question it puts to the stack and a
-  further one for each round a free-text question reads on by, beside a cheap one that checks the
+  further one for each round a free-text question reads on by, beside two cheap ones that check the
   names in each answer not offered as a draft: the
   cases that drive the commanded shapes are what read the rendered message, and the ones asked
   about somebody run only where a subject to ask about is configured, which is most of what bounds

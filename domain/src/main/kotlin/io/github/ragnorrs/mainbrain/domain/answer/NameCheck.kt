@@ -4,6 +4,9 @@ import io.github.ragnorrs.mainbrain.domain.Effort
 import io.github.ragnorrs.mainbrain.domain.ModelOutcome
 import io.github.ragnorrs.mainbrain.domain.ModelProvider
 import io.github.ragnorrs.mainbrain.domain.ModelRequest
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /**
  * People's names in a finished answer, put right after it is written.
@@ -18,6 +21,9 @@ import io.github.ragnorrs.mainbrain.domain.ModelRequest
  * over in one reading what it reports in the next. Listing each name with whose it is and the case
  * its place calls for makes both a thing it has to settle before it says what the name should be.
  *
+ * **It is asked twice at once, and an edit from either reply is taken.** What goes wrong in a reply is
+ * nearly always a name passed over or taken for right, and the same request asked again catches it.
+ *
  * **The model proposes and the code decides.** It writes no answer, and an edit is applied only where
  * the difference is a name's ending or a name going back to a stored form. A stored name that does not
  * decline is written by the code, whatever form of it the model gave. So a poor reply can misname
@@ -26,7 +32,7 @@ import io.github.ragnorrs.mainbrain.domain.ModelRequest
 class NameCheck(private val model: ModelProvider) {
 
     /**
-     * [answer] with its names corrected, spending at most [room] output tokens.
+     * [answer] with its names corrected, spending at most [room] output tokens over both readings.
      *
      * [stored] reads the names the material gives people, and is asked only where something in the
      * answer could need one.
@@ -36,29 +42,44 @@ class NameCheck(private val model: ModelProvider) {
         // Nothing declines in a text wholly in Latin script, and no name in it was rendered out of it.
         if (lines.none { line -> line.any { it.isLetter() && !NameForms.isLatin(it) } }) return answer
         val names = stored()
-        val outcome = model.respond(
-            ModelRequest(
-                system = SYSTEM,
-                prompt = prompt(lines, names),
-                maxTokens = minOf(MAX_TOKENS, room),
-                effort = Effort.MEDIUM,
-            ),
+        val request = ModelRequest(
+            system = SYSTEM,
+            prompt = prompt(lines, names),
+            maxTokens = minOf(MAX_TOKENS, room / READINGS),
+            effort = Effort.MEDIUM,
         )
+        val outcomes = coroutineScope { List(READINGS) { async { model.respond(request) } }.awaitAll() }
         // Only a finished reply is read: a truncated one can end in half an edit.
-        val edited = edited(lines, (outcome as? ModelOutcome.Answered)?.text.orEmpty(), names)
+        val edited = edited(lines, outcomes.mapNotNull { (it as? ModelOutcome.Answered)?.text }, names)
         return if (edited.isEmpty()) answer else answer.copy(variants = answer.variants.map { it.with(edited) })
     }
 
     /** Each line an accepted edit changed, by what it said before. */
-    private fun edited(lines: List<String>, reply: String, stored: Set<String>): Map<String, String> {
-        val listed = reply.lines().mapNotNull { listing(it.trim(), stored) }.groupBy { it.line }
-        return listed.mapNotNull { (number, names) ->
-            val line = lines.getOrNull(number - 1) ?: return@mapNotNull null
-            val changed = placed(line, names).entries.sortedByDescending { it.key.first }
-                .fold(line) { text, (at, name) -> text.replaceRange(at, name) }
+    private fun edited(lines: List<String>, replies: List<String>, stored: Set<String>): Map<String, String> {
+        val listed = replies.map { reply ->
+            reply.lines().mapNotNull { listing(it.trim(), stored) }.groupBy { it.line }
+        }
+        return lines.mapIndexedNotNull { index, line ->
+            val edits = listed.flatMap { names -> placed(line, names[index + 1].orEmpty()).entries }
+            val changed = apart(edits.filter { (at, name) -> line.substring(at) != name })
+                .fold(line) { text, (at, name) -> text.replaceRange(at, name).replace("$name ($name)", name) }
             (line to changed).takeIf { changed != line }
         }.toMap()
     }
+
+    /**
+     * [edits] with one for each place, last place first.
+     *
+     * Where two replies take one place differently the longer name is kept, since it holds the shorter,
+     * and of two the same length the first.
+     */
+    private fun apart(edits: List<Map.Entry<IntRange, String>>): List<Map.Entry<IntRange, String>> =
+        edits.sortedByDescending { it.key.last - it.key.first }
+            .fold(emptyList<Map.Entry<IntRange, String>>()) { kept, edit ->
+                val free = kept.none { it.key.first <= edit.key.last && edit.key.first <= it.key.last }
+                if (free) kept + edit else kept
+            }
+            .sortedByDescending { it.key.first }
 
     /** One place the reply lists: the name [written] on a [line], and what may stand there instead. */
     private data class Listing(val line: Int, val written: String, val settled: String?)
@@ -126,6 +147,9 @@ class NameCheck(private val model: ModelProvider) {
 
         const val BETWEEN = " | "
         val LISTING = Regex("(\\d+): (.+?) \\| (.+)")
+
+        /** How many times one text is read. */
+        const val READINGS = 2
 
         /** Room for a line per name and for the thinking that counts against it. */
         const val MAX_TOKENS = 8_192

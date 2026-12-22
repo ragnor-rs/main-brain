@@ -102,7 +102,27 @@ class NameCheckTest {
         val answer = Answer.Composed(listOf(Variant("ρώτησε τον Γιώργος Παππάς")))
 
         assertEquals(answer, NameCheck(model).corrected(answer, 5_000) { STORED })
-        assertEquals(5_000, model.requests.single().maxTokens)
+        assertEquals(listOf(2_500, 2_500), model.requests.map { it.maxTokens })
+    }
+
+    @Test
+    fun `a name one reading passes over is taken from the other`() {
+        val line = "ο Τζον Smith ρώτησε τον Γιώργος Παππάς"
+        val right = "1: Τζον Smith | John Smith | n | John Smith"
+        val partial = "1: Τζον | John Smith | n | John Smith\n1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"
+        listOf(listOf(right, partial), listOf(partial, right)).forEach { (first, second) ->
+            assertEquals("ο John Smith ρώτησε τον Γιώργο Παππά", corrected(line, first, second))
+        }
+        val given = "1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"
+        assertEquals("τον Γιώργο Παππά", corrected("τον Γιώργος Παππάς", "none", given))
+    }
+
+    @Test
+    fun `a stored name already beside its short form is not said twice`() {
+        assertEquals(
+            "στον John Smith, είπε",
+            corrected("στον Τζον (John Smith), είπε", "1: Τζον | John Smith | dative | John Smith"),
+        )
     }
 
     @Test
@@ -138,7 +158,7 @@ class NameCheckTest {
         assertEquals(listOf(claim), variant.claims)
         assertTrue(Piece.Cited(claim) in variant.body)
         assertEquals("Εισαγωγή", variant.prose)
-        assertEquals(Effort.MEDIUM, model.requests.single().effort)
+        assertTrue(model.requests.all { it.effort == Effort.MEDIUM })
     }
 
     @Test
@@ -150,8 +170,8 @@ class NameCheckTest {
         assertEquals(0, model.callCount)
     }
 
-    private fun corrected(line: String, reply: String): String = runBlocking {
-        val model = FakeModelProvider(listOf(FakeModelProvider.Reply.of(reply)))
+    private fun corrected(line: String, vararg replies: String): String = runBlocking {
+        val model = FakeModelProvider(replies.map { FakeModelProvider.Reply.of(it) })
         NameCheck(model).corrected(Answer.Composed(listOf(Variant(line))), ROOM) { STORED }.variants.single().prose
     }
 

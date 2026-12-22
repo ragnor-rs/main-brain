@@ -2479,7 +2479,7 @@ class RunnerTest {
     fun `a finished answer has its names corrected, and a draft to send does not`(): Unit = runBlocking {
         val one = NameCheckModel()
         assertEquals(CORRECTED, prose(named(1..1, one.provider)))
-        assertTrue("- $AUTHOR" in one.provider.requests.single().prompt)
+        assertTrue("- $AUTHOR" in one.provider.requests.first().prompt)
 
         val drafts = NameCheckModel()
         assertEquals(MISNAMED, prose(named(1..2, drafts.provider)))
@@ -2522,7 +2522,7 @@ class RunnerTest {
     fun `a party who wrote nothing retrieved is still a stored name`(): Unit = runBlocking {
         val model = NameCheckModel().provider
         named(1..1, model, parties = setOf("John Smith"))
-        assertTrue("- John Smith" in model.requests.single().prompt)
+        assertTrue("- John Smith" in model.requests.first().prompt)
     }
 
     private class NameCheckModel {
