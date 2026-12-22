@@ -877,11 +877,11 @@ beside it, that also admits a sentence placing the work on nobody — work state
 as needing doing, or a decision to put something off with nothing said about who then acts.
 A status answer lists what a reader is meant to act on, so an obligation nobody undertook
 sends them after work that may already be settled, which is worse than an omission. Such a
-sentence states none of the four, with two routes closed by name and one left open: an
+sentence states none of the five kinds, with two routes closed by name and one left open: an
 occasion it reports at a stated time is still an event, while the kind for a fact outside
 the closed vocabulary is refused it outright, because a figure collecting unowned work would
 stop measuring what it exists to measure. Nothing is counted for the refusal itself — it
-arrives as a window holding none of the four and is settled as one.
+arrives as a window holding none of the five and is settled as one.
 
 **The requirement is on somebody being there to act, and never on that somebody being
 nameable.** The restating stage already answers that a commitment obliges no party where no
@@ -894,6 +894,21 @@ thing on afterwards, since a speaker who puts something off and says who does it
 undertaken it; and the clause refusing such a sentence however firm a time it carries is
 what settles it against the rule sending a date something is wanted by to a commitment,
 which is itself scoped to where somebody is to do the thing.
+
+**A commitment is also about the work, and the same stage holds that.** A stored commitment
+carries a claim, a party, a date and evidence, and nothing about what it concerns, so an
+undertaking that serves a participant as a person — a favour, a lift, an errand, a social
+plan — read as a commitment reaches a status answer about the project as work owed, and
+nothing after this stage can take it out without guessing the subject from prose. The rule
+is keyed on what the thing is about and never on who does it, how small it is or which
+conversation it is in, and a case that cannot be told stays a commitment, because a
+narrowing that takes sound work with it is worse than the noise it removes. A firm time does
+not make such a sentence a commitment. The stage finds the undertaking first, by a definition
+that says nothing of the subject, and only then names it as work or as a kind of its own, so
+every undertaking is settled as one or the other. A personal line is refused: nothing is
+stored from it and it asks for no restatement. The rule governs only the readings made under
+it: a re-derivation upserts and retires nothing, so a row a broader wording produced stays in
+the store.
 
 **A candidate binding two parties comes back as one reading per party, because a row holds
 one obliged party.** A sentence putting one participant on a piece of work and another on
@@ -1066,8 +1081,8 @@ says whether that rule is holding, and because the parser tests membership alone
 a synonym of an entry already held with a relation genuinely new. An empty field is a
 prompt and a parser out of step, reported with the lines that would not parse. Summed,
 none of the three could be read for what it means. The rules declining a finding over
-where it sits or whom it is about are reported separately again, for the same reason: they
-fire as a conversation grows.
+where it sits, whom it is about or its being a personal undertaking are reported separately
+again, for the same reason: they fire in the ordinary course of a conversation.
 
 **A fourth refusal reaches the same stage and is read off the value rather than the
 field.** A legal entry over a value of a sort it does not take is invisible to every figure

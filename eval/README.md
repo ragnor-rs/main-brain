@@ -77,10 +77,11 @@ the fixture's own, so neither is empty whatever the pass did.
 The fixtures are conversations in the pinned corpus that no case asks about. Some hold
 undertakings among turns that hold none; some hold none at all. What states a commitment is
 decided by the definition recognition itself is instructed with — somebody is to do the thing,
-whoever that is — so a hedged undertaking, an instruction to another participant and an
-undertaking passed on second hand each count as one. The turns that state none are the ones a
-reading keyed on definite work gets wrong: work nobody is said to be doing, a thing put off with
-nobody taking it on, a report that something was done, a question, a figure.
+whoever that is, and the thing is about the work — so a hedged undertaking, an instruction to
+another participant and an undertaking passed on second hand each count as one. The turns that
+state none are the ones a reading keyed on definite work gets wrong: work nobody is said to be
+doing, a thing put off with nobody taking it on, a favour between colleagues, a report that
+something was done, a question, a figure.
 
 **The fixtures do not announce what they measure.** Which turn states a commitment is written in
 `eval/fixtures/recognition.json`, which nothing seeds; the corpus file carries the turns and no
