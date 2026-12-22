@@ -1286,4 +1286,4 @@ private suspend fun Answer.Composed.named(
 }
 
 /** How long a finished answer waits for its names to be checked. */
-private val NAMING = 60.seconds
+private val NAMING = 120.seconds

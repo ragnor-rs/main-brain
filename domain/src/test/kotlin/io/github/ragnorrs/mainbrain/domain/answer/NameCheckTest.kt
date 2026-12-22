@@ -69,7 +69,9 @@ class NameCheckTest {
 
     @Test
     fun `a stored name is restored over a short form, another spelling and another script`() {
-        val restored = { from: String, to: String, stored: String -> assertEquals(to, NameForms.settled(from, to, stored)) }
+        val restored = { from: String, to: String, stored: String ->
+            assertEquals(to, NameForms.settled(from, to, stored))
+        }
         restored("Αρούλης Ράλλης", "Άρης Ράλλης", "Άρης Ράλλης")
         restored("Γιώργη", "Γιώργο Παππά", "Γιώργος Παππάς")
         restored("Giorgos Pappas", "Γιώργο Παππά", "Γιώργος Παππάς")

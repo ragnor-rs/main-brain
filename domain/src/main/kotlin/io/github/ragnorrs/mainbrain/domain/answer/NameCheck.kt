@@ -82,7 +82,8 @@ class NameCheck(private val model: ModelProvider) {
         return names.groupBy { it.written }.flatMap { (written, listings) ->
             // A given name inside a full one listed apart is part of that one and no place of its own.
             val within = found.filterKeys { it.length > written.length }.values.flatten()
-            val own = found.getValue(written).filter { at -> within.none { at.first >= it.first && at.last <= it.last } }
+            val own = found.getValue(written)
+                .filter { at -> within.none { at.first >= it.first && at.last <= it.last } }
             if (own.size == listings.size) own.zip(listings) else emptyList()
         }.mapNotNull { (at, listing) -> listing.settled?.let { at to it } }.toMap()
     }
