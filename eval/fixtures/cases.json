@@ -412,7 +412,7 @@
     },
     {
       "id": "draft-logistics-planner",
-      "note": "Guards against the corpus-wide read for register bleeding another subject's terms into a draft about this one. The request is about a tariff and a schedule, which is exactly the kind of content other threads carry figures for — a route rate, a wheat price, a batch — so an option quoting any of them has drafted from the wrong thread. Nothing is required of the prose: the thread's last turn already restates the tariff, and the shape is told that a confirmation names what it confirms without restating what was already delivered, so requiring the figure would fail a draft for following its own instruction.",
+      "note": "Guards against the corpus-wide read for register bleeding another subject's terms into a draft about this one. The request is about a tariff and a schedule, which is exactly the kind of content other threads carry figures for — a route rate, a wheat price, a batch — so an option quoting any of them has drafted from the wrong thread. Nothing is required of the prose: the thread's last turn already restates the tariff, and the shape is told that what the recipient already holds is named and not restated, so requiring the figure would fail a draft for following its own instruction.",
       "shape": "draft",
       "command": "draft",
       "subject_name": "Планирование рейсов",
