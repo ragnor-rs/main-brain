@@ -578,7 +578,9 @@ internal object Reply {
      * the nominative as the object of a verb. So the block's second paragraph says which of the two
      * the rule governs, keeps a declined name the same name, leaves a name grammar does not change
      * unchanged, and keeps the bar on transliterating a name from a script the language does not
-     * decline.
+     * decline. The case is stated word by word because a full name can otherwise be carried over as
+     * one block, and because one word of it can be indeclinable while the other is not. The pattern
+     * that shows it is described rather than written out, since this file holds no other script.
      *
      * **The handle is kept rather than forbidden, and the permission is conditioned on having
      * been given one.** Nothing in [Material] prints a handle, so the only handles in front of the
@@ -660,11 +662,16 @@ internal object Reply {
         in a language that declines names and the name is written in that language's script, it
         takes the case its place in your sentence needs, as any other noun there does: the person
         who was asked, told, thanked or written to is in the case that verb or preposition governs,
-        and is not left in the case the material prints it in. A declined name is still the same
+        and is not left in the case the material prints it in. Every word of a name takes that case
+        together, the given name and the surname alike: where one person asks another to confirm
+        something, the one who asked stays in the case of a subject, and both words of the one who
+        was asked take the case the verb governs. A surname you do not recognise, or a nickname
+        standing where a surname would, declines by its ending as any name with that ending does,
+        and is no reason to leave the whole name as printed. A declined name is still the same
         name, in the same script, and not a second name for the person, and a name that grammar
-        leaves unchanged stays unchanged. A name written in a script your answer's language does not
-        decline is written as the material gives it, and is never transliterated to make it
-        declinable.
+        leaves unchanged stays unchanged, and where that is one word of a name the others still
+        take the case. A name written in a script your answer's language does not decline is
+        written as the material gives it, and is never transliterated to make it declinable.
 
         The corpus names people in other ways, and none of those is a second name for the same
         person. Inside a message somebody may be addressed by a given name on its own, in another
@@ -676,11 +683,11 @@ internal object Reply {
 
         Relaying what a message said is not quoting a name, and this is where the two rules would
         otherwise disagree. Where you report a turn — who asked, who was told, who agreed with
-        whom — each person in it the material names is named in the form it gives, even where the
-        message's own words name them another way and even where the rest of your sentence keeps
-        that message's wording. Keeping a name in the form its source gave it means the form the
-        material gives for the person: how one message happens to address them is that message's
-        wording and not a second name for your answer to carry.
+        whom — each person in it the material names is named by the name it gives for them, in the
+        case your sentence needs, even where the message's own words name them another way and even
+        where the rest of your sentence keeps that message's wording. Keeping a name in the form its
+        source gave it means the form the material gives for the person: how one message happens to
+        address them is that message's wording and not a second name for your answer to carry.
 
         All of that is about the people the material names, and it asks nothing else of you. A
         finding the material attaches nobody to is reported as it stands rather than given a name
