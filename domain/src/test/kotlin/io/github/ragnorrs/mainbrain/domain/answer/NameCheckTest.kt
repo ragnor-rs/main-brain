@@ -55,6 +55,7 @@ class NameCheckTest {
             // A word or a mark of the sentence taken along with the name.
             "1: Γιώργος Παππάς πλήρωσε | John Smith | n | John Smith",
             "1: Τζον. | John Smith | n | John Smith",
+            "1: Γιώργος Παππάς πλήρωσε 500 ευρώ στον Τζον | John Smith | n | John Smith",
             // Another person, a name nobody stores, and one stored person for another.
             "1: Γιώργος Παππάς | - | n | Νίκος Βέργος",
             "1: Τζον | Peter Brown | n | Peter Brown",
@@ -76,6 +77,7 @@ class NameCheckTest {
         restored("Γιώργη", "Γιώργο Παππά", "Γιώργος Παππάς")
         restored("Giorgos Pappas", "Γιώργο Παππά", "Γιώργος Παππάς")
         restored("Μαρία ντε Σίλβα", "Maria de Silva", "Maria de Silva")
+        assertNull(NameForms.settled("Τζον και Μαρία", "John Smith", "John Smith"))
     }
 
     @Test
@@ -101,8 +103,8 @@ class NameCheckTest {
         val model = FakeModelProvider(listOf(FakeModelProvider.Reply.Returns(cut)))
         val answer = Answer.Composed(listOf(Variant("ρώτησε τον Γιώργος Παππάς")))
 
-        assertEquals(answer, NameCheck(model).corrected(answer, 5_000) { STORED })
-        assertEquals(listOf(2_500, 2_500), model.requests.map { it.maxTokens })
+        assertEquals(answer, NameCheck(model).corrected(answer, 10_000) { STORED })
+        assertEquals(listOf(5_000, 5_000), model.requests.map { it.maxTokens })
     }
 
     @Test
@@ -119,10 +121,40 @@ class NameCheckTest {
 
     @Test
     fun `half of a name listed alone does not say the other half twice`() {
-        val line = "ο Τζον Smith είπε"
-        assertEquals(line, corrected(line, "1: Τζον | John Smith | n | John Smith"))
-        val other = "ο John Σμιθ είπε"
-        assertEquals(other, corrected(other, "1: Σμιθ | John Smith | n | John Smith"))
+        val given = "1: Τζον | John Smith | n | John Smith"
+        val surname = "1: Σμιθ | John Smith | n | John Smith"
+        listOf("ο Τζον Smith είπε", "ο John Σμιθ είπε", "ο Τζον Σμιθ είπε").forEach { line ->
+            assertEquals(line, corrected(line, "$given\n$surname"))
+        }
+        val greek = "τον Γιώργος Παππάς"
+        assertEquals(greek, corrected(greek, "1: Γιώργος | Γιώργος Παππάς | accusative | Γιώργο Παππά"))
+    }
+
+    @Test
+    fun `a stray blank costs nothing, and a stored name may end in a mark`() {
+        assertEquals("ο John Smith είπε", corrected("ο Τζον είπε", "1:  Τζον  |  John Smith | n | John Smith"))
+        val role = "1: Τζον Σμιθ | Ann Lee (HR) | n | Ann Lee (HR)"
+        assertEquals("η Ann Lee (HR) είπε", corrected("η Τζον Σμιθ είπε", role))
+        val whole = "η Ann Lee (HR) είπε"
+        assertEquals(whole, corrected(whole, "1: Ann Lee | Ann Lee (HR) | n | Ann Lee (HR)"))
+    }
+
+    @Test
+    fun `a call too small to finish is not made`(): Unit = runBlocking {
+        val model = FakeModelProvider()
+        val answer = Answer.Composed(listOf(Variant("ρώτησε τον Γιώργος Παππάς")))
+        assertEquals(answer, NameCheck(model).corrected(answer, Budget.FLOOR) { STORED })
+        assertEquals(0, model.callCount)
+    }
+
+    @Test
+    fun `the prose and the body are corrected alike whatever blanks stand around a line`(): Unit = runBlocking {
+        val line = "ρώτησε τον Γιώργος Παππάς"
+        val answer = Answer.Composed(listOf(Variant(prose = line, body = listOf(Piece.Prose("  $line ")))))
+        val reply = FakeModelProvider.Reply.of("1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά")
+        val variant = NameCheck(FakeModelProvider(listOf(reply))).corrected(answer, ROOM) { STORED }.variants.single()
+        assertEquals("ρώτησε τον Γιώργο Παππά", variant.prose)
+        assertEquals(listOf<Piece>(Piece.Prose("  ρώτησε τον Γιώργο Παππά ")), variant.body)
     }
 
     @Test
@@ -184,7 +216,7 @@ class NameCheckTest {
     }
 
     private companion object {
-        val STORED = setOf("Γιώργος Παππάς", "Άρης Ράλλης", "John Smith", "Maria de Silva", "A | B")
+        val STORED = setOf("Γιώργος Παππάς", "Άρης Ράλλης", "John Smith", "Maria de Silva", "A | B", "Ann Lee (HR)")
         const val ROOM = 100_000
     }
 }

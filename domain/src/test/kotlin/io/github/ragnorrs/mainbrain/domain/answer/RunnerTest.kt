@@ -2519,6 +2519,14 @@ class RunnerTest {
     }
 
     @Test
+    fun `an answer the corpus held nothing for has its names corrected too`(): Unit = runBlocking {
+        val generate = stage(spendsModel = true) { Progress.Settled(composed(MISNAMED), it) }
+        val open = shape(stages = listOf(generate), readsCorpus = false)
+        val names = NameCheck(NameCheckModel().provider)
+        assertEquals(CORRECTED, prose(runner(open, names = names).answer(ask())))
+    }
+
+    @Test
     fun `a party who wrote nothing retrieved is still a stored name`(): Unit = runBlocking {
         val model = NameCheckModel().provider
         named(1..1, model, parties = setOf("John Smith"))

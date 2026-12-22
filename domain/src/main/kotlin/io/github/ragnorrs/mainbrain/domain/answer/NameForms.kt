@@ -22,11 +22,13 @@ internal object NameForms {
     fun settled(written: String, correct: String, stored: String?): String? {
         val person = stored?.trim()?.split(BLANKS)
         val name = if (stored != null && stored.none { it.isLetter() && !isLatin(it) }) stored.trim() else correct
-        val from = written.split(' ')
+        val from = written.trim().split(BLANKS)
         val to = name.split(BLANKS)
         // A name and nothing beside it: a word or a mark of the sentence taken along would be lost.
         val bounded = from.size <= LONGEST && from.last().first().isUpperCase() && written.first().isUpperCase() &&
-            written.last().isLetter() && name.last().isLetter()
+            written.last().isLetter() && (name == stored?.trim() || name.last().isLetter()) &&
+            // More words written small than the name has are the sentence's own.
+            from.count { it.first().isLowerCase() } <= to.count { it.first().isLowerCase() }
         return name.takeIf { bounded && (inflects(from, to) || (person != null && restores(person, from, to))) }
     }
 

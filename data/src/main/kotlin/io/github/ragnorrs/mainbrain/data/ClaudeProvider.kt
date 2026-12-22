@@ -55,6 +55,7 @@ import io.github.ragnorrs.mainbrain.domain.ToolResult
 import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.ToolThread
 import io.github.ragnorrs.mainbrain.domain.ToolTurn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
@@ -211,6 +212,10 @@ class ClaudeProvider internal constructor(
             throw failure
         } catch (failure: ModelReplyUnreadable) {
             report(request.effort, failure.usage, failure::class.simpleName)
+            throw failure
+        } catch (failure: CancellationException) {
+            // Its cost is unknown, since the reply that would have stated it was not waited for.
+            report(request.effort, TokenUsage.NONE, "Cancelled")
             throw failure
         }
 
@@ -471,8 +476,8 @@ class ClaudeProvider internal constructor(
         const val ANSWERING = "claude-opus-5"
 
         /**
-         * And the model for the work nobody is waiting on: recognition's inference, and the
-         * classification that routes free text.
+         * And the model for the mechanical work: recognition's inference, the classification that
+         * routes free text, and the check of people's names in a finished answer.
          *
          * **The two jobs are opposites, which is the whole argument for two models.** Answering is
          * a dozen calls a day whose quality a person reads; the bulk passes are thousands of calls

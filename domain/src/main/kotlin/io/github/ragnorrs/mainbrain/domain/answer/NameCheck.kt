@@ -26,8 +26,8 @@ import kotlinx.coroutines.coroutineScope
  *
  * **The model proposes and the code decides.** It writes no answer, and an edit is applied only where
  * the difference is a name's ending or a name going back to a stored form. A stored name that does not
- * decline is written by the code, whatever form of it the model gave. So a poor reply can misname
- * somebody and can change nothing else.
+ * decline is written by the code, whatever form of it the model gave. So the most a poor reply does is
+ * misname somebody, or take a capitalised word standing before a name for part of it.
  */
 class NameCheck(private val model: ModelProvider) {
 
@@ -40,7 +40,8 @@ class NameCheck(private val model: ModelProvider) {
     suspend fun corrected(answer: Answer.Composed, room: Int, stored: suspend () -> Set<String>): Answer.Composed {
         val lines = answer.variants.flatMap { it.body }.mapNotNull { it.words() }.distinct()
         // Nothing declines in a text wholly in Latin script, and no name in it was rendered out of it.
-        if (lines.none { line -> line.any { it.isLetter() && !NameForms.isLatin(it) } }) return answer
+        val declines = lines.any { line -> line.any { it.isLetter() && !NameForms.isLatin(it) } }
+        if (!declines || room / READINGS < Budget.FLOOR) return answer
         val names = stored()
         val request = ModelRequest(
             system = SYSTEM,
@@ -61,17 +62,28 @@ class NameCheck(private val model: ModelProvider) {
         }
         return lines.mapIndexedNotNull { index, line ->
             val edits = listed.flatMap { names -> placed(line, names[index + 1].orEmpty()).entries }
-            val changed = apart(edits.filter { (at, name) -> line.substring(at) != name && !doubles(line, at, name) })
+            val wanted = edits.filter { (at, name) ->
+                // The name may stand there whole already, the reply having listed the front of it.
+                val stands = line.startsWith(name, at.first) && name.length > at.last - at.first
+                !stands && !halves(line, at, name)
+            }
+            val changed = apart(wanted)
                 .fold(line) { text, (at, name) -> text.replaceRange(at, name).replace("$name ($name)", name) }
             (line to changed).takeIf { changed != line }
         }.toMap()
     }
 
-    /** Whether [name] put at [at] would stand beside a word of its own, the reply having listed half of a name. */
-    private fun doubles(line: String, at: IntRange, name: String): Boolean {
-        val before = line.take(at.first).removeSuffix(" ").takeLastWhile { it.isLetter() }
-        val after = line.drop(at.last + 1).removePrefix(" ").takeWhile { it.isLetter() }
-        return name.split(' ').any { it == before || it == after }
+    /**
+     * Whether what stands at [at] may be half of a name, which [name] would then say in full beside
+     * its other half. A capitalised neighbour is taken for that half: it can be in any spelling, so
+     * nothing tells it from another word, and a name left as it was is the smaller mistake.
+     */
+    private fun halves(line: String, at: IntRange, name: String): Boolean {
+        val before = line.take(at.first).takeIf { it.endsWith(' ') }.orEmpty().trimEnd()
+            .takeLastWhile { it.isLetter() }
+        val after = line.drop(at.last + 1).takeIf { it.startsWith(' ') }.orEmpty().trimStart()
+        return name.count { it == ' ' } > line.substring(at).count { it == ' ' } &&
+            listOf(before, after).any { it.firstOrNull()?.isUpperCase() == true }
     }
 
     /**
@@ -124,10 +136,11 @@ class NameCheck(private val model: ModelProvider) {
         is Piece.Prose -> text
         is Piece.Cited -> claim.text
         is Piece.Heading -> text
-    }.takeIf { it.isNotBlank() }
+    }.trim().takeIf { it.isNotEmpty() }
 
     private fun Variant.with(edited: Map<String, String>): Variant {
-        val put = { text: String -> edited[text] ?: text }
+        // By what the line says, since the prose and the body keep the blanks around one differently.
+        val put = { text: String -> edited[text.trim()]?.let { text.replace(text.trim(), it) } ?: text }
         val restated = { claim: Claim -> claim.copy(text = put(claim.text)) }
         return copy(
             prose = prose.lines().joinToString("\n", transform = put),
@@ -153,7 +166,7 @@ class NameCheck(private val model: ModelProvider) {
     private companion object {
 
         const val BETWEEN = " | "
-        val LISTING = Regex("(\\d+): (.+?) \\| (.+)")
+        val LISTING = Regex("(\\d+): *(\\S.*?) +\\| +(.+)")
 
         /** How many times one text is read. */
         const val READINGS = 2

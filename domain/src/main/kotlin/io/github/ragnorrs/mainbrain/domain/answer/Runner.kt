@@ -1269,7 +1269,7 @@ private suspend fun Answer.Composed.named(
     retrieval: Retrieval,
     exchange: Exchange,
 ): Answer.Composed {
-    if (names == null || exchange.retrieved.isEmpty() || !exchange.budget.worthSpending) return this
+    if (names == null) return this
     return try {
         // Bounded, because a call that hangs would otherwise hold back an answer already written.
         withTimeoutOrNull(NAMING) {
