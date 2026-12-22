@@ -200,6 +200,18 @@ done:
   - { check: merged, answered_by: procedure,
       stop: "The change has not landed." }
 
+# What `human_verification` is put on: the tree's own stack, stood up by `dev-try` below, which
+# pauses the main checkout's and leaves the tree's teardown to hand it back. The bot is the
+# interface a reader drives; the backend is named for the app and for a read of its health.
+try_it:
+  target: dev-try
+  services:
+    - name: "bot"
+      address: "Telegram: the bot TELEGRAM_BOT_TOKEN in .env names, from an account ALLOWED_TELEGRAM_IDS admits"
+    - name: "backend"
+      address: "loopback, on the port `docker compose port backend 8080` prints in the tree"
+  steps: []
+
 checks_local:
   # ⛔ Neither of these is in `host.checks` above, and neither can be: the gate is
   # credential-free. This list is why a green gate is the minority of what has to pass here.
@@ -342,10 +354,13 @@ branch_model:
     # role started detached, which no lease follows, holds it from its first second. The main
     # checkout's standing stack is not counted: it never frees the slot by itself, so a full deploy
     # from a working tree stops it before its own stack starts and starts it again once its own is
-    # down, and a selective one is refused while it is up (`scripts/deploy.sh`). A stack brought up
-    # any other way is refused to a session in `spend_guard`.
-    # ⛔ The deploy role's start is listed, not only the script: the role reaches the script through
-    # the toolkit's runner, so the call it makes names no claiming command of its own.
+    # down; a try start (`dev-try`) stops it the same way and returns with its own stack up, and the
+    # tree's teardown, `scripts/stack.sh down`, brings that stack down and starts it again; and a
+    # selective one is refused while it is up (`scripts/deploy.sh`). A stack brought up any other
+    # way is refused to a session in `spend_guard`.
+    # ⛔ The deploy role's start and the try-it start are listed, not only the script: each role
+    # reaches the script through the toolkit's runner, so the call it makes names no claiming
+    # command of its own.
     - name: "project compose stack"
       cap: 1
       subject: tree
@@ -360,6 +375,8 @@ branch_model:
           args_match: "^(-[^ ]+ +)*([^ ]*/)?deploy\\.sh( |$)"
         - command: "python3"
           args_match: "deploy_run\\.py\"? (.* )?start( |$)"
+        - command: "python3"
+          args_match: "try_it\\.py\"? (.* )?start( |$)"
       # `-n` reads the script without running it: the shell gate this repository runs.
       never_claims:
         - command: "bash"
@@ -487,7 +504,8 @@ test_tiers:
       # ⛔ No `started` either: what starts a person looking is the record the done list keeps,
       # and a machine value here would be a verdict read for a check only a person can answer.
       # ⚠️ `deploy` means a stack still up: a full deploy from a working tree brings its stack down
-      # when it ends, so a tree is looked at after a selective deploy naming every service.
+      # when it ends, so a tree is looked at through the try-it target, `dev-try`, whose stack stays
+      # up until the tree's teardown.
       needs: [deploy, credential, material]
       selects: "the behaviour the change under review alters, as a reader meets it"
 
@@ -731,6 +749,18 @@ deploy:
     # up, measured the stack less than it looks: those are the only cases that establish it answers.
     advance_requires:
       - tier: end_to_end
+    grouping: none
+    requires_role: none
+    publishes: false
+  # The try-it target (`try_it` above): the whole stack from the item's tree, left up for a person
+  # to drive. An entry of its own rather than a choice of `dev`, because `dev` states a background
+  # run and the primary-checkout conditions, and a try-it target states neither: its command returns
+  # within the try-it carrier's bound, and the tree it runs in is the item's. It finishes no card.
+  - name: dev-try
+    not_live: true
+    invoke: command
+    command: "./scripts/deploy.sh --env dev --try"
+    advances: none
     grouping: none
     requires_role: none
     publishes: false
