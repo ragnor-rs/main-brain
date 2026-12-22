@@ -22,7 +22,8 @@ Five things are easy to get wrong and worth stating here:
 
 - **Two models, no date suffix on either.** `claude-opus-5` answers a question;
   `claude-sonnet-5` does the bulk work — recognition's inference, the classification
-  that routes free text, and the judgement of which named conversations are bodies of work —
+  that routes free text, the judgement of which named conversations are bodies of work, and the
+  check of people's names in a finished answer —
   over one credential and one connection. Thinking is on by
   default and counts against `max_tokens`; `temperature`, `top_p`, `top_k` and
   `budget_tokens` all return 400. Check `stop_reason` before reading content. Effort is

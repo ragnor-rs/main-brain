@@ -1600,6 +1600,7 @@ true of the fallback is not that nothing names it but that no command list offer
 | Assemble | Byte-stable prefix before the cache breakpoint, retrieved material after it, each span offered under a short number assigned for this request |
 | Generate | One model call, sized to the smaller of the shape's ceiling and what the request has left. The fallback's is an exchange rather than a call: its model may ask for a read of the corpus and be handed the result, a bounded number of times — below |
 | Validate | Mechanical: citations resolve, a shape whose answer is its assertions made one, an alternative a shape offers carries text to send, the variant count matches the shape's contract — asked of the reply and again of what the removals leave — no display text where a message key belongs |
+| Name | One cheap model call over the finished text, for the shapes that offer one answer. It proposes corrections to how people are named — the case a sentence needs, or a name written otherwise than it is stored — and an edit is applied only where the difference is a name's ending or a return to a stored name. A draft names people as its thread does and is not read. A call that fails leaves the answer as it was written |
 | Render | An outcome of message keys, which the bot resolves against the chat's locale |
 
 ### Scope resolution
@@ -2935,7 +2936,7 @@ second pool, no second copy of the key and no second set of retry state.
 | Work | Model | Why it is this one |
 |---|---|---|
 | Answering a question — the five request shapes | `claude-opus-5` | A dozen calls a day, and the one place a person reads the output |
-| Recognition's inference, and the classification that routes free text | `claude-sonnet-5` | Thousands of calls producing mechanical output; two fifths the price per token either way. Classification's reply is checked against the candidate set it was handed, so a worse one is caught rather than believed |
+| Recognition's inference, the classification that routes free text, and the check of people's names in a finished answer | `claude-sonnet-5` | Thousands of calls producing mechanical output; two fifths the price per token either way. Classification's reply is checked against the candidate set it was handed, and a name correction against the name it replaces, so a worse one is caught rather than believed |
 
 Going cheaper than `claude-sonnet-5` is an adapter change, not a configuration one:
 every request this build sends carries adaptive thinking and an `output_config`
@@ -3208,6 +3209,7 @@ main-brain/
 │       │   ├── Answer.kt                         # what a request ends as; no message key
 │       │   ├── ShapeRegistry.kt                  # each shape registers itself
 │       │   ├── Classifier.kt                     # free text → a shape; one cheap call
+│       │   ├── NameCheck.kt · NameForms.kt       # people's names in a finished answer; one cheap call
 │       │   ├── Budget.kt                         # what one request may still spend
 │       │   ├── Sizing.kt                         # effort and room for one call; effort configurable
 │       │   ├── ScopeResolver.kt · CitationCheck.kt

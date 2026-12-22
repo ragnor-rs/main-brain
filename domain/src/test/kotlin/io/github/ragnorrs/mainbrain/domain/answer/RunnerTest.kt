@@ -6,6 +6,7 @@ import io.github.ragnorrs.mainbrain.domain.Freshness
 import io.github.ragnorrs.mainbrain.domain.Health
 import io.github.ragnorrs.mainbrain.domain.IngestStateRepository
 import io.github.ragnorrs.mainbrain.domain.ModelOutcome
+import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
 import io.github.ragnorrs.mainbrain.domain.Pass
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
@@ -2466,6 +2467,52 @@ class RunnerTest {
         )
     }
 
+    // --- names ----------------------------------------------------------------------------
+
+    @Test
+    fun `a finished answer has its names corrected, and a draft to send does not`(): Unit = runBlocking {
+        val one = NameCheckModel()
+        assertEquals(CORRECTED, prose(named(1..1, one.provider)))
+        assertTrue("- $AUTHOR" in one.provider.requests.single().prompt)
+
+        val drafts = NameCheckModel()
+        assertEquals(MISNAMED, prose(named(1..2, drafts.provider)))
+        assertEquals(0, drafts.provider.callCount)
+    }
+
+    @Test
+    fun `a name check that fails costs the correction and not the answer`(): Unit = runBlocking {
+        val failing = FakeModelProvider(listOf(FakeModelProvider.Reply.Fails(ModelUnavailable("down"))))
+        assertEquals(MISNAMED, prose(named(1..1, failing)))
+
+        val unread = FakeRetrieval(turnsFault = IllegalStateException("the store went away"))
+        assertEquals(MISNAMED, prose(named(1..1, NameCheckModel().provider, unread)))
+    }
+
+    private class NameCheckModel {
+        val provider = FakeModelProvider(
+            listOf(FakeModelProvider.Reply.of("1: τον Γιώργος Παππάς => τον Γιώργο Παππά")),
+        )
+    }
+
+    private suspend fun named(
+        variants: IntRange,
+        model: FakeModelProvider,
+        retrieval: Retrieval = FakeRetrieval(
+            turns = mapOf(span("a message").record to Turn(span("a room").record, Channel.OneToOne, AUTHOR)),
+        ),
+    ): Answer {
+        val retrieve = stage { Progress.Carried(it.copy(retrieved = listOf(span(span("a message"))))) }
+        val generate = stage(spendsModel = true) { Progress.Settled(composed(MISNAMED), it) }
+        return runner(
+            shape(variants = variants, stages = listOf(retrieve, generate)),
+            retrieval = retrieval,
+            names = NameCheck(model),
+        ).answer(ask())
+    }
+
+    private fun prose(answer: Answer): String = assertIs<Answer.Composed>(answer).variants.single().prose
+
     // --- doubles and fixtures -------------------------------------------------------------
 
     @Suppress("LongParameterList")
@@ -2478,6 +2525,7 @@ class RunnerTest {
         faults: Faults = Faults.SILENT,
         trace: AnswerTrace = AnswerTrace.UNTRACED,
         retrieval: Retrieval = FakeRetrieval(),
+        names: NameCheck? = null,
     ) = Runner(
         shapes = ShapeRegistry(shapes = emptyList(), fallback = shape, classifier = classifier),
         scope = ScopeResolver(search),
@@ -2487,6 +2535,7 @@ class RunnerTest {
         ceiling = ceiling,
         faults = faults,
         trace = trace,
+        names = names,
     )
 
     /** Every attempt the runner reported, in the order it reported them. */
@@ -2588,6 +2637,9 @@ class RunnerTest {
     }
 
     private companion object {
+        const val AUTHOR = "Γιώργος Παππάς"
+        const val MISNAMED = "ρώτησε τον Γιώργος Παππάς"
+        const val CORRECTED = "ρώτησε τον Γιώργο Παππά"
 
         val COMPLETE_THROUGH: Instant = Instant.parse("2026-10-01T09:00:00Z")
 

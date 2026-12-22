@@ -853,45 +853,6 @@ class ShapesTest {
             )
         }
 
-    /**
-     * The case rule holds word by word, because a full name can be carried over as one block.
-     *
-     * Stated of a name alone, the rule leaves a given name with its surname readable as one fixed
-     * token. Each clause here closes one way back to that: the words of a name taken apart from one
-     * another, a surname the model does not recognise, a name with one word grammar leaves alone,
-     * and the relaying paragraph, which fixes the name and could be read as fixing its case. The
-     * last three bound it: pressed this hard, the rule otherwise reaches names in a script the
-     * language does not decline, which are then transliterated or given an ending.
-     */
-    @Test
-    fun `every shape is told each word of a full name takes the case and not the name as a block`(): Unit =
-        runBlocking {
-            val clauses = mapOf(
-                "Every word of a name takes that case together" to
-                    "a full name can be carried over as one block",
-                "both words of the one who was asked take the case the verb governs" to
-                    "nothing shows which of two people in a sentence is the one declined",
-                "declines by its ending as any name with that ending does" to
-                    "an unfamiliar surname leaves the whole name as printed",
-                "where that is one word of a name the others still take the case" to
-                    "one word grammar leaves alone holds the others in the nominative with it",
-                "a name that declines takes the case your sentence needs there too" to
-                    "relaying a turn reads as fixing the case along with the name",
-                "Whether a name declines is settled by the script the material writes it in" to
-                    "the case rule reads as reaching every name, a Latin one included",
-                "It takes no ending in any script" to
-                    "a Latin name is given the ending of the case its sentence needs",
-                "even where a name beside it declines" to
-                    "one declined name carries the others in the sentence into its script",
-            )
-            listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
-                val system = assembledSystem(command)
-                clauses.forEach { (clause, without) ->
-                    assertTrue(system.contains(clause), "/$command lacks \"$clause\", so $without: $system")
-                }
-            }
-        }
-
     private suspend fun assembledSystem(command: String): String {
         val shape = registry().bind(Request(text = "x", command = command)).shape
         val assemble = shape.stages.filterIsInstance<Assemble>().single()

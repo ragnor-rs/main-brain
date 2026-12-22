@@ -43,6 +43,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.CitationCheck
 import io.github.ragnorrs.mainbrain.domain.answer.Fault
 import io.github.ragnorrs.mainbrain.domain.answer.Lookup
 import io.github.ragnorrs.mainbrain.domain.answer.ModelClassifier
+import io.github.ragnorrs.mainbrain.domain.answer.NameCheck
 import io.github.ragnorrs.mainbrain.domain.answer.Runner
 import io.github.ragnorrs.mainbrain.domain.answer.ScopeResolver
 import io.github.ragnorrs.mainbrain.domain.answer.ShapeId
@@ -308,6 +309,8 @@ internal class BackendContainer private constructor(
             // inside the runner and carried on no answer — so a default here would leave the one
             // gate that can detect a retrieval regression with nothing to read.
             trace = LoggedAnswerTrace(),
+            // Named rather than left to its default, which leaves a name as the answering model wrote it.
+            names = NameCheck(bulk),
         )
     }
 
