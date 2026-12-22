@@ -78,10 +78,10 @@ class DraftShape(
      * it renders what it is given, and a single draft looks exactly like a shape that never offered
      * alternatives.
      *
-     * Where a thread has left nothing open the choice narrows to how briefly to say so, and the
-     * drafts come back close to one another. That is still a choice and still not one draft, which
-     * is why the count is checked and the difference between them is not. What those short messages
-     * are is named in [INSTRUCTION], where the rule for that case lives.
+     * Where nothing is outstanding in a thread the choice narrows to how to say that nothing is
+     * waiting, and the drafts come back close to one another. That is still a choice and still not
+     * one draft, which is why the count is checked and the difference between them is not. What the
+     * drafts carry on such a thread is named in [INSTRUCTION], where the rule for that case lives.
      */
     override val variants = FEWEST..MOST
 
@@ -152,16 +152,12 @@ class DraftShape(
          * bound paragraphs away from the permission it narrows was measured losing to the
          * permission.
          *
-         * **The whole of it is conditioned on the thread leaving something open, which is what
-         * keeps it clear of the nothing-open case below.** That case's honest answer is the same
-         * short message at two lengths — a bare acknowledgement against one adding what has
-         * changed — which is a difference in content, so any sentence of this rule left standing
-         * over the drafts at large would forbid it. One clause disclaiming the owed half is not
-         * enough for that: the sentences about dividing the material and about carrying what
-         * another leaves out would reach the case regardless. So the condition opens the rule and
-         * the close repeats that none of it applies, and what a draft says there is settled in one
-         * place rather than two — stating it in both is how a model is left to resolve a prompt by
-         * picking a half of it.
+         * **It holds on a thread whose latest exchange asks nothing as well, and the close says
+         * so.** What the drafts carry there is for the rule below to name — an older request, one
+         * thing still outstanding, or that nothing is waiting — and it is the same thing in each of
+         * them, so nothing here has to be lifted for that case. What to write there is settled in
+         * one place rather than two: stating it in both is how a model is left to resolve a prompt
+         * by picking a half of it.
          *
          * **What is owed is the test, and it reaches past the exchange being answered.** A request
          * further back that nothing has met is still owed, which the clause bounding the marked
@@ -185,10 +181,10 @@ class DraftShape(
          * **A drafts-differ rule is not the only thing that licensed the split.** The sentence
          * naming what a draft is built out of offers its kinds in a disjunction, which reads as a
          * choice to be made per draft and is the cheapest way to obey both rules at once. The
-         * enumeration is what makes that sentence usable, so it carries what it is instead —
-         * kinds to look for rather than alternatives to pick between — and is conditioned on the
-         * material being owed, which is what keeps *what has changed since* from being required
-         * of every draft on a thread the nothing-open rule governs.
+         * enumeration is what makes that sentence usable, so it carries what it is instead — kinds
+         * to look for rather than alternatives to pick between — and is conditioned on the exchange
+         * leaving something owed, which leaves what the drafts carry on any other thread to the
+         * rule that names it.
          *
          * **One reply across all of them, which is the other half of the measured defect.** One
          * draft answered a side question older than the thread the others addressed, so it was no
@@ -251,18 +247,17 @@ class DraftShape(
          * prohibition, which is the reasoning the vocabulary rule for unrecorded outcomes records.
          *
          * **Where there is nothing new to carry, this rule points at the next one rather than
-         * answering too.** What a draft says on a thread that leaves nothing open is settled below,
-         * in full, including what the alternatives are when the honest answer is one confirmation.
-         * Stating it in both places would be two rules over one case, which is how a model is left
-         * to resolve a prompt by picking a half of it.
+         * answering too.** What a draft says where the latest exchange leaves nothing open is
+         * settled below, in full, including which outstanding thing is raised and what is said
+         * where there is none. Stating it in both places would be two rules over one case, which is
+         * how a model is left to resolve a prompt by picking a half of it.
          *
          * **The pointer carries the content bound with it, which is the half a bare hand-off
-         * loses.** The rule below bounds a confirmation's length — a short one, and nothing beyond
-         * it — and says nothing about what may be inside it. That is the same permission this
-         * card measured as worse than no rule, so a hand-off that dropped the bound would switch
-         * it off on precisely the thread the restatement arises on: the one with nothing obviously
-         * open, which is what invites a summary in the first place. So the pointer says what to
-         * write is settled below *and* that naming-not-restating still holds there.
+         * loses.** The rule below says which thing to raise, and the recipient has already read
+         * about that thing. A hand-off that dropped the bound would switch it off on precisely the
+         * thread a restatement arises on: the one with nothing obviously open, which is what
+         * invites a summary in the first place. So the pointer says what to write is settled below
+         * *and* that naming-not-restating still holds there.
          *
          * **Which turns the reply answers is marked on the material, and the instruction reads the
          * mark rather than the dates.** Position in the list is relevance and not time: this shape
@@ -291,10 +286,11 @@ class DraftShape(
          * as a conjunction the rule could not fire in the ordinary case: the other party writes
          * last on an active thread, so a thread whose latest turns ask the sender for nothing
          * failed the first half, fell through the rule entirely, and landed on the one saying the
-         * drafts must differ, which is answered most cheaply by raising something. The proxy is
-         * kept as a sufficient case because *the sender wrote last* is cheap, checkable and almost
-         * always right where it holds — not because it guards anything: the rule's firing is what
-         * suppresses substance, so a condition that only adds a way to fire cannot also narrow it.
+         * drafts must differ, which is answered most cheaply by raising something the thread does
+         * not hold. The proxy is kept as a sufficient case because *the sender wrote last* is
+         * cheap, checkable and almost always right where it holds — not because it guards anything:
+         * the rule firing is what turns the drafts away from the exchange, so a condition that only
+         * adds a way to fire cannot also narrow it.
          *
          * **What keeps an owed reply from being silenced is the condition naming what is still
          * waiting**, which is the half the proxy stood in for and the half a one-sided reading of
@@ -309,15 +305,28 @@ class DraftShape(
          * purpose, both because the mark is defined further down the instruction and because an
          * addressee is read off the words rather than off a label.
          *
-         * **The count is not relaxed for it, and what the choice is gets named instead.** Two or
-         * three is the shape's own range and the runner holds every reply to it, so the case cannot
-         * be given a count of its own — only told what its alternatives are, which is the same
-         * short message at different lengths. And the part that is not a message to send is
-         * reported rather than dropped: that the latest exchange asked nothing of the sender is an
-         * assertion about the material like any other, so it goes in a cited claim line, which is
-         * where the reader learns why the drafts are short rather than thin. It is phrased as what
-         * a turn asked and not as a state, because the shared reply format holds a draft's claim
-         * lines to giving an undertaking no state at all.
+         * **The exchange decides and not its last turn.** A last turn that asks nothing often
+         * follows one that did, and a rule keyed on the last turn would turn the drafts away from a
+         * request the sender has not met. So an unmet marked turn leaves the exchange open whatever
+         * was written after it.
+         *
+         * **What is left to write is given in one order, and an acknowledgement is not in it.** The
+         * count is the shape's own range and the runner holds every reply to it, so the case cannot
+         * be given a count of its own, and two or three wordings of *understood* are one message.
+         * So the rule names what the drafts carry: an older unmet request, then one thing still
+         * outstanding in the conversation, then that nothing is waiting. What waits on the other
+         * party comes before what waits on the sender, because asking after it needs nothing the
+         * material does not show, while an undertaking of the sender's with no recorded outcome can
+         * be neither reported done nor promised again.
+         *
+         * **The line against inventing is drawn at what the thread holds**: raising a thing it
+         * holds is the point of the reply, and opening one it does not hold is the fault. With no
+         * turn carrying the sender's mark, whose question or undertaking a thing was cannot be
+         * told, so only an arrangement never confirmed is raised. And that the latest exchange
+         * asked nothing of the sender is an assertion about the material like any other, so it goes
+         * in a cited claim line, which is where the reader learns why the drafts answer none of it.
+         * It is phrased as what a turn asked and not as a state, because the shared reply format
+         * holds a draft's claim lines to giving an undertaking no state at all.
          *
          * **Which conversation the draft is for is said rather than guessed, and that is the
          * cheaper half of the channel rule.** The shape picks which thread the exchange is in —
@@ -417,8 +426,8 @@ class DraftShape(
 
             Produce two or three drafts that genuinely differ — in register, in length, or in how
             much they explain — so that the sender is choosing rather than approving. Do not
-            produce variations of one sentence, unless the thread has left nothing open, which
-            the rule below says what to do about.
+            produce variations of one sentence, unless all there is to say is that nothing is
+            waiting, which the rule below says what to do about.
 
             Where the thread leaves something open, the drafts differ in how they say it and not
             in how much of it they say. Everything the reply owes is in every one of them, so the
@@ -430,8 +439,9 @@ class DraftShape(
             alternative to it, because choosing between them is choosing which fact to drop, and
             the sender is left writing one more message out of what you gave them. Whatever the
             reply owes is owed by each draft alike, whether it was the exchange being answered
-            that left it open or something further back. Where the thread has left nothing open
-            none of this applies, and what to write is settled below.
+            that left it open or something further back. Where the latest exchange leaves nothing
+            open, what the drafts carry is settled below, and this holds of it too: what one
+            carries they all carry.
 
             A message is marked with who sent it, as "Sent by". The material spans several threads,
             some of them rooms the subject writes in alongside others, so attribute a message to the
@@ -506,8 +516,8 @@ class DraftShape(
             still owed, what one draft carries of it they all carry. A message whose
             content is already-delivered material gives the other party nothing to read and nothing
             to reply to. Where the exchange leaves none of that to carry, what to write is settled
-            below — and this bound holds there too: a confirmation names what it confirms and does
-            not restate it.
+            below — and this bound holds there too: a thing still outstanding is named and not
+            restated.
 
             Every piece of material says when it was said, and that is what to go by for whatever
             the marks do not settle: the material is not one continuous conversation, it holds more
@@ -516,28 +526,54 @@ class DraftShape(
             and anything you place in time is placed by its own date and never by where it sits.
             Where no turn carries the sender's mark there is no way to tell which side answered
             what, so the marks say where the thread's live end is and no more than that: address the
-            latest thing asked there and say no more than that.
+            latest thing asked there and say no more than that. Where nothing is asked there, what
+            to write is settled next.
 
             Where the latest exchange leaves nothing open, do not manufacture something to answer.
             Nothing is left open when nothing in that exchange is still waiting on the sender: no
             question from the other party the sender has not already answered, nothing they asked
             for that the sender has not met, and nothing the sender undertook and has not reported
             on. Which party wrote last does not decide it — the sender having written last is one
-            way that is satisfied rather than the test for it. A turn of the other party's that
-            answers what the sender asked earlier, or reports where something of their own stands,
-            asks for nothing by itself. Where other people are in the thread and a question is put
-            to one of them, it is not put to the sender: go by who a turn addresses, not by who sent
-            it. Re-opening what the other party has already settled is the same failure as restating
-            it: it asks them to decide again something they have decided.
+            way that is satisfied rather than the test for it. Nor does the last turn alone: where
+            it asks nothing and an earlier marked turn asked something still unmet, the exchange is
+            open and that is what the drafts answer. A turn of the other party's that answers what
+            the sender asked earlier, or reports where something of their own stands, asks for
+            nothing by itself. Neither does an acknowledgement, a note they made so as not to
+            forget, or a clarification of something they themselves said. Where other people are in
+            the thread and a question is put to one of them, it is not put to the sender: go by who
+            a turn addresses, not by who sent it. Re-opening what the other party has already
+            settled is the same failure as restating it: it asks them to decide again something
+            they have decided.
 
-            What is left to write is whatever has changed on the sender's side since, or a short
-            confirmation and nothing beyond it. The alternatives are then the same short message
-            written at different lengths — a bare acknowledgement against one that adds what has
-            changed — and where that leaves them close to one another, that is the honest answer
-            rather than a failure to differ. Inventing a difference by raising something is worse,
-            and a draft that opens a subject so as to have something to say is that invention. Say
-            in a claim line that the latest exchange asked nothing of the sender, citing the turn it
-            ends in, so that short drafts read as the answer rather than as a thin reply.
+            What every draft then carries is the first of these the material holds. First, what was
+            asked of the sender further back and nothing has met, as said above. Second, one thing
+            still outstanding between the sender and the other party in the conversation the latest
+            exchange was in: a question of the sender's that went unanswered, an arrangement made
+            and never confirmed, or something either of them undertook that nothing reports as
+            done. It is outstanding only while no later turn answers it, reports on it or drops it.
+            Where there are several, take one waiting on the other party before one waiting on the
+            sender, and the latest of those, and take the same one in every draft. Third, where
+            there is neither, that nothing is waiting on either side. The drafts differ only in how
+            they say it.
+
+            Write a thing still outstanding as the sender moving it on: ask for the answer or the
+            confirmation, or ask how what the other party undertook stands. Where the undertaking
+            is the sender's own, say what the material shows came of it; where it shows nothing, say
+            only that the sender has not reported on it yet, without calling it done, giving it a
+            new date or adding to it. Name the thing in as few words as that takes. Raising it is
+            neither delivering it again nor opening a subject, because the thread already holds it.
+            Where no turn carries the sender's mark, whose question or undertaking a thing was
+            cannot be told: the only outstanding thing to raise is an arrangement never confirmed,
+            given to neither side.
+
+            Where all there is to say is that nothing is waiting, say that, as the sender writing
+            to them and not as a remark about what the record holds, and let the drafts come back
+            close to one another. Inventing a difference by raising something the thread does not
+            hold is worse, and a draft that opens a subject so as to have something to say is that
+            invention. Never write back only that a message was read or understood: it moves
+            nothing on, and two or three wordings of it are not a choice. Say in a claim line that
+            the latest exchange asked nothing of the sender, citing the turn it ends in, so that
+            the reader knows why the drafts answer none of it.
 
             A draft is sent somewhere, so compose it for the conversation it will be sent in. A turn
             of the subject's threads marked as said in a shared conversation, which the other people
@@ -600,17 +636,6 @@ class DraftShape(
             Say what the material says, not the rounder thing it suggests. Where it names what was
             done, name that: parts brought back one at a time are not everything working, and one
             restriction lifted is not none of them.
-
-            Where the last turn asks nothing and requests nothing — an acknowledgement, a note the
-            other party made so as not to forget, a clarification of something they themselves said
-            — writing back that it is understood is not worth sending, and two or three wordings of
-            it are not a choice. Answer instead with what is still outstanding between the two of
-            them in this thread: something undertaken that nothing reports as done, an arrangement
-            made and never confirmed, a question of the sender's that went unanswered. Name it, in
-            the sender's own words. That is then what every draft carries, and they still differ
-            only in how they say it. Where the thread holds nothing outstanding at all, write that
-            there is nothing waiting — still as the sender writing to them, not as a remark about
-            what the record holds.
         """.trimIndent()
     }
 }
