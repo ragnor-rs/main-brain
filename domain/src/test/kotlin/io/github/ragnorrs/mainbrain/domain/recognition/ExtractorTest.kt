@@ -780,7 +780,7 @@ class ExtractorTest {
         // The commitment definition carried no first-person requirement and did not need to grow
         // one: what was missing is the statement that it does not matter who performs the thing.
         assertTrue(
-            "will be done, whoever" in instruction,
+            "will be done for the work, whoever is to do it" in instruction,
             "The commitment definition does not say it holds whoever performs the thing, so an " +
                 "obligation the speaker places on somebody else reads as neither kind until the " +
                 "time attached to it sends it to the event read.",
@@ -1028,7 +1028,7 @@ class ExtractorTest {
         val instruction = Extractor.CLASSIFY_SYSTEM.replace(Regex("\\s+"), " ")
 
         assertTrue(
-            "Each is none of the four" in instruction,
+            "Each is none of the five" in instruction,
             "The rule says what these sentences are not and leaves the model to work out what to " +
                 "answer instead: $instruction",
         )
@@ -1130,82 +1130,48 @@ class ExtractorTest {
     }
 
     /**
-     * A commitment is required to be about the work, keyed on its subject and falling to a
-     * commitment where that cannot be told.
+     * Every undertaking is settled as a commitment or as a personal one, by what it is for.
      *
-     * **Each half pinned on its own, because each fails differently.** Without the scope a favour
+     * **Each half pinned on its own, because each fails differently.** Without the choice a favour
      * between colleagues is stored as work owed and reaches a status answer about the project;
-     * without the bound the rule reaches a small undertaking, or one made in a social thread, by
-     * how it looks rather than what it is about; without the fallback an ambiguous work
-     * undertaking is refused, which is the loss the narrowing must not buy. Every case in this
-     * suite writes its own replies, so all of them stay green when the paragraph is deleted.
+     * without the word among the kinds the model has nowhere to put one; without the bound the
+     * rule reaches a small undertaking, or one made in a social thread, by how it looks; without
+     * the fallback an ambiguous work undertaking is refused. Every case in this suite writes its
+     * own replies, so all of them stay green when the paragraph is deleted.
      */
     @Test
-    fun `a commitment is about the work and an unclear case stays one`() {
+    fun `an undertaking is about the work or personal and an unclear one is a commitment`() {
         val instruction = Extractor.CLASSIFY_SYSTEM.replace(Regex("\\s+"), " ")
 
-        assertTrue(
-            "A commitment is also about the work" in instruction,
-            "Nothing requires a commitment to be about the work, so a favour between colleagues " +
-                "is stored as work owed: $instruction",
-        )
-        assertTrue(
-            "serves a participant as a person rather than the business is not a commitment" in instruction,
-            "The instruction names no shape of undertaking that is not about the work, so the " +
-                "scope is an abstraction the model has to recognise the case from: $instruction",
-        )
-        // Money between participants is the case a scope listing only what the business pays for
-        // reads as personal, and losing it costs sound work readings.
-        assertTrue(
-            "any payment between the participants" in instruction,
-            "The scope does not say a payment between participants is about the work, so a " +
-                "settlement between colleagues reads as a personal favour: $instruction",
-        )
-        assertTrue(
-            "never who is to do it, how small it is or which conversation it is in" in instruction,
-            "The rule is not bounded to the subject, so it reaches an undertaking by its size, its " +
-                "party or the thread it was made in: $instruction",
-        )
-        assertTrue(
-            "tell whether the thing is about the work, it is a commitment" in instruction,
-            "Nothing says an unclear case stays a commitment, so the narrowing takes sound work " +
-                "with it: $instruction",
-        )
-        // Settled against the deadline rule, which sends a date something is wanted by to a
-        // commitment wherever somebody is to do it: a dated favour meets that rule's test too.
-        assertTrue(
-            "a social plan, a gift, however firm a time it carries" in instruction,
-            "Nothing says a stated time does not make a favour a commitment, so the deadline rule " +
-                "reaches the sentence this one refuses: $instruction",
-        )
-        // The event route in the event paragraph's own terms, which take an occasion that is to
-        // happen as well as one that happened: a narrower route stated here would be the kind
-        // given twice and unequally.
-        assertTrue(
-            "an occasion it states, one that happened or is to happen, is an event" in instruction,
-            "The route to the event kind is stated in other terms than the event paragraph's, so " +
-                "a planned occasion is one kind in one paragraph and none in the other: $instruction",
-        )
-        assertTrue(
-            "and it is not ${Extractor.UNLISTED}, which is for a fact" in instruction,
-            "The route to the fourth kind is left open, so a favour can be counted in the figure " +
-                "that measures material outside the vocabulary: $instruction",
-        )
-
-        // The worked pair, refused and kept, so the model has the contrast in front of it rather
-        // than a refusal alone. Escaped, as every example in the corpus's script is here.
         listOf(
+            "Something that will be done is a commitment or ${Extractor.PERSONAL}, and never both",
+            "It is a commitment where it is for the business the participants do together",
+            // The case a scope listing only what the business pays for reads as personal.
+            "any payment between the participants",
+            "It is ${Extractor.PERSONAL} where it is for a participant as a person",
+            // The bound, and what settles a dated favour against the deadline rule.
+            "Never settle it by who is to do the thing, how small it is, how firm a time it carries",
+            "Where you cannot tell which it is, it is a commitment",
+            "kind is commitment, ${Extractor.PERSONAL}, event, attribute or ${Extractor.UNLISTED}.",
+            // The worked pair. Escaped, as every example in the corpus's script is here.
             "\u041A\u0443\u043F\u043B\u044E \u0442\u0435\u0431\u0435 \u043A\u043E\u0444\u0435 " +
-                "\u043F\u043E \u0434\u043E\u0440\u043E\u0433\u0435 is that shape",
+                "\u043F\u043E \u0434\u043E\u0440\u043E\u0433\u0435 is ${Extractor.PERSONAL}",
             "\u041F\u0440\u0438\u0448\u043B\u044E \u0434\u043E\u0433\u043E\u0432\u043E\u0440 " +
                 "\u0434\u043E \u043F\u044F\u0442\u043D\u0438\u0446\u044B is a commitment",
-        )
-            .forEach { shown ->
-                assertTrue(
-                    shown in instruction,
-                    "The instruction shows no worked pair for the subject rule: $instruction",
-                )
-            }
+        ).forEach { stated ->
+            assertTrue(stated in instruction, "The instruction does not say `$stated`: $instruction")
+        }
+    }
+
+    @Test
+    fun `a personal undertaking is refused and restated by nobody`(): Unit = runBlocking {
+        val model = FakeModelProvider(listOf(Reply.of("${Extractor.PERSONAL}|m1|plain|none")))
+
+        val found = assertIs<Candidacy.Found>(classify(model))
+
+        assertEquals(emptyList(), found.asks, "A favour was sent to the stage that restates, so it is stored.")
+        assertEquals(1, found.refused, "A favour the model named was not counted as a rule declining it.")
+        assertEquals(0, found.lost, "The instructed answer was reported as a line this build could not read.")
     }
 
     /**

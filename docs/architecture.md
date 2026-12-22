@@ -877,11 +877,11 @@ beside it, that also admits a sentence placing the work on nobody — work state
 as needing doing, or a decision to put something off with nothing said about who then acts.
 A status answer lists what a reader is meant to act on, so an obligation nobody undertook
 sends them after work that may already be settled, which is worse than an omission. Such a
-sentence states none of the four, with two routes closed by name and one left open: an
+sentence states none of the five kinds, with two routes closed by name and one left open: an
 occasion it reports at a stated time is still an event, while the kind for a fact outside
 the closed vocabulary is refused it outright, because a figure collecting unowned work would
 stop measuring what it exists to measure. Nothing is counted for the refusal itself — it
-arrives as a window holding none of the four and is settled as one.
+arrives as a window holding none of the five and is settled as one.
 
 **The requirement is on somebody being there to act, and never on that somebody being
 nameable.** The restating stage already answers that a commitment obliges no party where no
@@ -903,9 +903,9 @@ nothing after this stage can take it out without guessing the subject from prose
 is keyed on what the thing is about and never on who does it, how small it is or which
 conversation it is in, and a case that cannot be told stays a commitment, because a
 narrowing that takes sound work with it is worse than the noise it removes. A firm time does
-not make such a sentence a commitment. It is an event where what it states is an occasion,
-in the instruction's own definition of one, and never the kind for a fact outside the
-vocabulary. The rule governs only the readings made under it: a re-derivation upserts and
+not make such a sentence a commitment. The stage names it as a kind of its own, so every
+undertaking is settled as one or the other, and the line is refused: nothing is stored from it
+and it asks for no restatement. The rule governs only the readings made under it: a re-derivation upserts and
 retires nothing, so a row a broader wording produced stays in the store.
 
 **A candidate binding two parties comes back as one reading per party, because a row holds
