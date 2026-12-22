@@ -118,6 +118,14 @@ class NameCheckTest {
     }
 
     @Test
+    fun `half of a name listed alone does not say the other half twice`() {
+        val line = "ο Τζον Smith είπε"
+        assertEquals(line, corrected(line, "1: Τζον | John Smith | n | John Smith"))
+        val other = "ο John Σμιθ είπε"
+        assertEquals(other, corrected(other, "1: Σμιθ | John Smith | n | John Smith"))
+    }
+
+    @Test
     fun `a stored name already beside its short form is not said twice`() {
         assertEquals(
             "στον John Smith, είπε",

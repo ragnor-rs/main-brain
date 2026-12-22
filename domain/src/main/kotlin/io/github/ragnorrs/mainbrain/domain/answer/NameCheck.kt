@@ -61,10 +61,17 @@ class NameCheck(private val model: ModelProvider) {
         }
         return lines.mapIndexedNotNull { index, line ->
             val edits = listed.flatMap { names -> placed(line, names[index + 1].orEmpty()).entries }
-            val changed = apart(edits.filter { (at, name) -> line.substring(at) != name })
+            val changed = apart(edits.filter { (at, name) -> line.substring(at) != name && !doubles(line, at, name) })
                 .fold(line) { text, (at, name) -> text.replaceRange(at, name).replace("$name ($name)", name) }
             (line to changed).takeIf { changed != line }
         }.toMap()
+    }
+
+    /** Whether [name] put at [at] would stand beside a word of its own, the reply having listed half of a name. */
+    private fun doubles(line: String, at: IntRange, name: String): Boolean {
+        val before = line.take(at.first).removeSuffix(" ").takeLastWhile { it.isLetter() }
+        val after = line.drop(at.last + 1).removePrefix(" ").takeWhile { it.isLetter() }
+        return name.split(' ').any { it == before || it == after }
     }
 
     /**
