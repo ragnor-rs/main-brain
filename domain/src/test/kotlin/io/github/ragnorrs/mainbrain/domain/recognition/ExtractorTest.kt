@@ -780,7 +780,7 @@ class ExtractorTest {
         // The commitment definition carried no first-person requirement and did not need to grow
         // one: what was missing is the statement that it does not matter who performs the thing.
         assertTrue(
-            "will be done for the work, whoever is to do it" in instruction,
+            "will be done, whoever" in instruction,
             "The commitment definition does not say it holds whoever performs the thing, so an " +
                 "obligation the speaker places on somebody else reads as neither kind until the " +
                 "time attached to it sends it to the event read.",
@@ -1144,14 +1144,15 @@ class ExtractorTest {
         val instruction = Extractor.CLASSIFY_SYSTEM.replace(Regex("\\s+"), " ")
 
         listOf(
-            "Something that will be done is a commitment or ${Extractor.PERSONAL}, and never both",
-            "It is a commitment where it is for the business the participants do together",
+            "Find the commitment first, by the paragraphs above and by nothing else",
+            "Everything else stays a commitment",
             // The case a scope listing only what the business pays for reads as personal.
             "any payment between the participants",
-            "It is ${Extractor.PERSONAL} where it is for a participant as a person",
+            "in place of commitment where the thing is plainly for a participant as a person",
             // The bound, and what settles a dated favour against the deadline rule.
             "Never settle it by who is to do the thing, how small it is, how firm a time it carries",
             "Where you cannot tell which it is, it is a commitment",
+            "always reported under one of the two names and never left out",
             "kind is commitment, ${Extractor.PERSONAL}, event, attribute or ${Extractor.UNLISTED}.",
             // The worked pair. Escaped, as every example in the corpus's script is here.
             "\u041A\u0443\u043F\u043B\u044E \u0442\u0435\u0431\u0435 \u043A\u043E\u0444\u0435 " +

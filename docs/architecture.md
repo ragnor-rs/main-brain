@@ -903,7 +903,8 @@ nothing after this stage can take it out without guessing the subject from prose
 is keyed on what the thing is about and never on who does it, how small it is or which
 conversation it is in, and a case that cannot be told stays a commitment, because a
 narrowing that takes sound work with it is worse than the noise it removes. A firm time does
-not make such a sentence a commitment. The stage names it as a kind of its own, so every
+not make such a sentence a commitment. The stage finds the undertaking first, by a definition
+that says nothing of the subject, and only then names it as work or as a kind of its own, so every
 undertaking is settled as one or the other, and the line is refused: nothing is stored from it
 and it asks for no restatement. The rule governs only the readings made under it: a re-derivation upserts and
 retires nothing, so a row a broader wording produced stays in the store.

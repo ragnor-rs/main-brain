@@ -1300,10 +1300,12 @@ class Extractor(
          * rule two paragraphs below, which sends a date something is wanted by to a commitment —
          * scoped, in its turn, to where somebody is to do the thing.
          *
-         * **A commitment is also required to be about the work, and that is the second clause of
-         * the same judgement rather than a rule of its own.** A stored commitment carries a claim,
-         * a party, a date and evidence, and nothing about what the undertaking concerns — so a
-         * favour between colleagues, read here as a commitment, is indistinguishable downstream
+         * **What is stored as a commitment is also required to be about the work, and that is
+         * settled after the commitment is found and never as part of finding it.** Written into the
+         * definition, the subject makes the model report nothing for work it would have found, so
+         * the definition carries no word of it and the subject decides only the name. A stored
+         * commitment carries a claim, a party, a date and evidence, and nothing about what the
+         * undertaking concerns — so a favour between colleagues, read here as a commitment, is indistinguishable downstream
          * from a deliverable and reaches a status answer about the project as work owed. Nothing
          * after this stage can take it out without guessing subject matter from prose, which is
          * the judgement this stage exists to make. Keyed on what the thing is about and never on
@@ -1348,10 +1350,10 @@ class Extractor(
          */
         val CLASSIFY_SYSTEM = """
             You read one message of a business conversation and find five kinds of thing stated in
-            it: a commitment, where someone states that something will be done for the work, whoever
-            is to do it; $PERSONAL, where someone states that something will be done and it is for
-            somebody's own life rather than for the work; an event, which is something that happened or is to happen; an attribute, which is
-            one of the facts on this closed list about a person or a company:
+            it: a commitment, where someone states that something will be done, whoever is to do
+            it; $PERSONAL, which is the name a commitment takes where the thing to be done is plainly
+            for somebody's own life; an event, which is something that happened or is to happen; an
+            attribute, which is one of the facts on this closed list about a person or a company:
 
             $VALUES
 
@@ -1389,16 +1391,18 @@ class Extractor(
             undertaking it, where the thing accepted is theirs to do. What the two shapes above
             lack is anybody at all who is to do the thing.
 
-            Something that will be done is a commitment or $PERSONAL, and never both. Settle which
-            for every one of them, by what the thing is for. It is a commitment where it is for the
-            business the participants do together — a deliverable, a task, a client or a supplier, a
-            call or a meeting, a document, access to something, and any payment between the
-            participants, however it is made. It is $PERSONAL where it is for a participant as a
-            person: a favour, a lift, an errand, a meal, a social plan, a gift, or anything done for
-            somebody's own trip, home, family, animal or belongings. Never settle it by who is to
-            do the thing, how small it is, how firm a time it carries or what the messages around it
-            are about: Куплю тебе кофе по дороге is $PERSONAL and Пришлю договор до пятницы is a
-            commitment. Where you cannot tell which it is, it is a commitment.
+            Find the commitment first, by the paragraphs above and by nothing else: what the thing is
+            for has no bearing on whether there is one. Only then settle what to call it. Write
+            $PERSONAL in place of commitment where the thing is plainly for a participant as a person:
+            a favour, a lift, an errand, a meal, a social plan, a gift, or anything done for
+            somebody's own trip, home, family, animal or belongings. Everything else stays a
+            commitment — a deliverable, a task, a client or a supplier, a call or a meeting, a
+            document, access to something — and so does any payment between the participants,
+            however it is made. Never settle it by who is to do the thing, how small it is, how firm
+            a time it carries or what the messages around it are about: Куплю тебе кофе по дороге is
+            $PERSONAL and Пришлю договор до пятницы is a commitment. Where you cannot tell which it
+            is, it is a commitment. A commitment you have found is always reported under one of the
+            two names and never left out.
 
             An event is the occasion itself — a meeting, a trip, a visit, something that took
             place — and not something somebody undertook to do, however definite the time attached
