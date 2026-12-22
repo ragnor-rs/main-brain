@@ -127,7 +127,9 @@ tree's `build/main-paused`, says whether the index had caught up, and returns wi
 up. The tree's teardown, the same `scripts/stack.sh down` that runs after a merge, brings that
 stack down with its volumes kept and starts exactly those containers again; one that cannot
 bring the tree's stack down keeps the main checkout's stopped and prints the command that starts
-it. While the tree's stack is up, a full deploy from another tree waits for the slot and a
+it. The teardown runs at the main checkout, from its copy of the script, so the hand-back is the
+main checkout's once its `main` is pulled, and the try start itself the tree's once its branch
+carries it. While the tree's stack is up, a full deploy from another tree waits for the slot and a
 selective one is refused. A selective deploy from
 a working tree is refused while the main checkout's stack is up, and a stack started any other
 way is refused to a session. Because the count sees every holder, a refused deploy can wait for
