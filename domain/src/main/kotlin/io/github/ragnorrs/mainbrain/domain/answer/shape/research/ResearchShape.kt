@@ -159,6 +159,7 @@ class ResearchShape(
             name, a title or a phrase you quote keeps the form its source gave it. For a person the
             material names, that form is the one it gives for them — the name marked on the message,
             not the way a message addresses them and not the way a source on the web writes it.
+            Which name a person goes by is fixed by that; the case it takes in your sentence is not.
 
             Say plainly when you could not find something on the web. An absence there is yours to
             report, because you ran that search yourself, and it is useful; a plausible guess is the

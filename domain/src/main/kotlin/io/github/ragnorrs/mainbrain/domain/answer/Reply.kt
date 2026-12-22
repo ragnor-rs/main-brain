@@ -568,9 +568,17 @@ internal object Reply {
      * one.** A turn the archive owner wrote carries their role in brackets after the name — see
      * `Material.authoredBySelf`, which appends it to the name rather than beside it — and the shape
      * that prepares for a call tells the model never to write that parenthesis into the brief.
-     * Stated without the exemption, *character for character* and *never cut to a shorter form*
-     * would contradict that in the same prompt, which is the silent disagreement the relaying
-     * paragraph below exists to prevent in the other direction.
+     * Stated without the exemption, *the same name* and *never cut to a shorter form* would
+     * contradict that in the same prompt, which is the silent disagreement the relaying paragraph
+     * below exists to prevent in the other direction.
+     *
+     * **It fixes which name, and leaves the case to the sentence.** A case ending is grammar and not
+     * a second name for the person, and a rule about which name to use reads as a rule about its
+     * case too unless it says otherwise: in a language that declines names, a name is then left in
+     * the nominative as the object of a verb. So the block's second paragraph says which of the two
+     * the rule governs, keeps a declined name the same name, leaves a name grammar does not change
+     * unchanged, and keeps the bar on transliterating a name from a script the language does not
+     * decline.
      *
      * **The handle is kept rather than forbidden, and the permission is conditioned on having
      * been given one.** Nothing in [Material] prints a handle, so the only handles in front of the
@@ -633,7 +641,7 @@ internal object Reply {
      * narrowing stated here alone left the model relaying names as its messages write them, because
      * the permission it narrows is granted in the shape's own instruction and read before this
      * block. So the pointer sits where the permission is granted, says only which form a person's
-     * name takes, and leaves the rule itself in one place.
+     * name takes and that its case is still the sentence's, and leaves the rule itself in one place.
      *
      * A value rather than a function, as [STATE] and [SUBJECT] are: every shape is told this and told
      * it identically.
@@ -642,11 +650,21 @@ internal object Reply {
         One person is named one way in the whole of your answer, and that way is the one the
         material gives for them. Wherever it names a person — who wrote a turn, who stated a
         finding, which party a finding obliges, who an attribute is about — that name is what you
-        call them: character for character, in the script it is written in, never transliterated,
-        never translated and never cut to a shorter form, even where every other word of the
-        sentence is in another language. What a bracketed clause after a name says — that this is
-        the person you are writing for, or the one being written to — is a label on the material
-        and no part of anybody's name, so leaving one out is not shortening a name.
+        call them: the same name, in the script it is written in, never transliterated, never
+        translated and never cut to a shorter form, even where every other word of the sentence is
+        in another language. What a bracketed clause after a name says — that this is the person
+        you are writing for, or the one being written to — is a label on the material and no part
+        of anybody's name, so leaving one out is not shortening a name.
+
+        That is a rule about which name a person goes by, not about grammar. Where your answer is
+        in a language that declines names and the name is written in that language's script, it
+        takes the case its place in your sentence needs, as any other noun there does: the person
+        who was asked, told, thanked or written to is in the case that verb or preposition governs,
+        and is not left in the case the material prints it in. A declined name is still the same
+        name, in the same script, and not a second name for the person, and a name that grammar
+        leaves unchanged stays unchanged. A name written in a script your answer's language does not
+        decline is written as the material gives it, and is never transliterated to make it
+        declinable.
 
         The corpus names people in other ways, and none of those is a second name for the same
         person. Inside a message somebody may be addressed by a given name on its own, in another

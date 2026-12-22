@@ -465,6 +465,7 @@ class PrepareShape(
             another language; a name
             or a phrase you quote keeps the form the source gave it. For a person the material names, that form
             is the one it gives for them, and not the way a message happens to address them.
+            Which name a person goes by is fixed by that; the case it takes in your sentence is not.
 
             Write each item as a whole sentence that says what follows from it. An item that trails
             off — a dash and a word, a label with no sentence around it, half a quotation — leaves
