@@ -8,6 +8,7 @@
 # worse than one that declines.
 #
 #   ./scripts/deploy.sh --env dev [--eval] [--all | --backend --bot --ingest --postgres --embeddings]
+#   ./scripts/deploy.sh --env dev --try
 #
 # A full dev deploy is: build the fat jars, build the images, bring the stack up, wait for the
 # index pass and then recognition to catch up with the corpus, then run the end-to-end suite — and,
@@ -18,6 +19,12 @@
 # — so a stack that came up broken still fails rather than passing in silence. A selective one
 # (--bot, --backend, ...) builds and starts only what was asked and runs no suite at all — they
 # assert against the whole stack.
+#
+# A try start (--try) is the toolkit's try-it target: from a working tree it stands the whole stack
+# up for a person to drive, the way a full deploy does, waits for the index within a bound shorter
+# than the one the toolkit allows it, says whether the index caught up, and returns with the stack
+# still up. It runs no suite and brings nothing down: the tree's teardown, `scripts/stack.sh down`,
+# does that and hands the slot back.
 #
 # `--eval` additionally runs the evaluation set, which is by far the larger part of a deploy's
 # model spend, nearly all of it the cases of the one shape that reads the open web; what a run
@@ -86,6 +93,12 @@ RECOGNITION_DRAIN_SECONDS=900
 # already migrated pays seconds of it.
 EVAL_BACKEND_READY_SECONDS=300
 
+# How long a try start may take before it returns, counted from this script's start and so with the
+# builds inside it. The toolkit's try-it carrier gives the start 900 seconds and stops waiting on it
+# after that, so the sidecar and index waits are cut short at this instead, leaving the closing line
+# room to be read. Overridable from the environment, which is how a start that fails is exercised.
+TRY_START_SECONDS=${TRY_START_SECONDS:-840}
+
 die() { printf '\n\033[31merror:\033[0m %s\n\n' "$*" >&2; exit 1; }
 say() { printf '\n\033[36m==>\033[0m %s\n' "$*"; }
 
@@ -101,6 +114,8 @@ while [[ $# -gt 0 ]]; do
       ;;
     # Opt-in because it is the only part of a deploy that spends money. See the header.
     --eval) EVAL=1; shift ;;
+    # The try-it target's start. See the header.
+    --try) TRY=1; shift ;;
     # Does not clear SERVICES. Clearing it meant `--bot --all` erased the flag before the
     # exclusivity check below could see it, so one of the two orders still slipped through
     # as a silent full deploy — the exact order-dependence the check exists to remove.
@@ -120,6 +135,14 @@ done
 # order they were typed in.
 if [[ "${ALL:-0}" -eq 1 && ${#SERVICES[@]} -gt 0 ]]; then
   die "--all and a service flag are mutually exclusive. Pass one or the other."
+fi
+
+# A try start stands the whole stack up for a person and runs no suite, so a service flag or the
+# evaluation set beside it is a contradiction rather than a narrower start.
+if [[ "${TRY:-0}" -eq 1 ]]; then
+  [[ ${#SERVICES[@]} -eq 0 ]] || die "--try stands the whole stack up; it takes no service flag."
+  [[ "${EVAL:-0}" -eq 0 ]] || die "--try runs no suite, so --eval beside it would run nothing.
+       Deploy without --try to run the evaluation set."
 fi
 
 [[ -n "$ENVIRONMENT" ]] || die "--env is required. One of: dev, prod."
@@ -217,8 +240,8 @@ fi
 # designed around, so without this a full deploy on a clean machine brings the stack up and
 # then dies on an import — which reads as a broken deploy rather than a missing dependency.
 # A selective deploy runs no suite, so demanding the libraries there would refuse work that
-# does not need them.
-if [[ ${#SERVICES[@]} -eq 0 ]]; then
+# does not need them, and neither does a try start.
+if [[ ${#SERVICES[@]} -eq 0 && "${TRY:-0}" -eq 0 ]]; then
   "$PYTHON" -c 'import pytest, telethon' || die "the end-to-end harness needs its client
        libraries, and importing them failed (the error is above). They are not optional on
        a full deploy: the suites are how it knows it worked.
@@ -254,6 +277,15 @@ fi
 #   A tree stack that would not come down, or whose project cannot be read, keeps the main
 #   checkout's stopped, since starting it would put two ingestions on one session, and the command
 #   that starts it is printed.
+# - A try start hands over in two halves, run by two scripts. It stops the main checkout's running
+#   containers as a full deploy does and returns with its own stack up, setting no handler, so the
+#   person drives the change; the tree's teardown, `scripts/stack.sh down`, brings that stack down
+#   and starts exactly those containers again. It is refused while another tree holds the slot.
+# - Which containers were stopped is kept in `build/main-paused` in the tree, written whole before
+#   the stop, so that whichever script hands the slot back — this one's handler, or the teardown
+#   after a try start, a failed one included — starts exactly those, and a later deploy from the
+#   same tree adds to the record rather than losing it. The record goes once they have started, and
+#   stays while the main checkout's stack is left stopped.
 # - A selective deploy does not hand over: it keeps its stack and runs no suite, so it has no end
 #   to hand back at. It is refused while the main checkout's stack is up, and while another tree
 #   holds the slot, which is when that stack is paused for another tree's deploy.
@@ -261,6 +293,24 @@ fi
 #   over and is never brought down here.
 MAIN_PROJECT=$(basename "$MAIN_CHECKOUT" | tr '[:upper:]' '[:lower:]')
 MAIN_PAUSED=()
+PAUSED_RECORD=build/main-paused
+# The recorded ids that still name a container, in their order and once each. A container gone since
+# the record was written — the main checkout redeployed meanwhile — has nothing to start.
+read_paused() {
+  local container
+  [[ -s $PAUSED_RECORD ]] || return 0
+  while IFS= read -r container; do
+    [[ -n $container && " ${MAIN_PAUSED[*]-} " != *" $container "* ]] || continue
+    docker inspect --format '{{.Id}}' "$container" >/dev/null 2>&1 && MAIN_PAUSED+=("$container")
+  done < "$PAUSED_RECORD"
+  return 0
+}
+# Written to a file beside it and moved into place, so a reader sees the whole record or the old one.
+write_paused() {
+  mkdir -p "$(dirname "$PAUSED_RECORD")"
+  printf '%s\n' "${MAIN_PAUSED[@]}" > "$PAUSED_RECORD.tmp"
+  mv "$PAUSED_RECORD.tmp" "$PAUSED_RECORD"
+}
 # The store and the sidecar first, which the rest depend on: `docker start` takes them in this order
 # and waits on no health, and a service that comes up before its store is restarted by its
 # `unless-stopped` policy until the store answers.
@@ -281,6 +331,7 @@ release_slot() {
   local status=$? project
   trap '' INT TERM
   trap - EXIT
+  read_paused
   project=$(docker compose config 2>/dev/null | sed -n 's/^name: //p') || project=""
   if [[ -z $project ]]; then
     printf 'could not read this tree'"'"'s Compose project, so its stack was not brought down; it
@@ -305,13 +356,25 @@ release_slot() {
   fi
   if [[ ${#MAIN_PAUSED[@]} -gt 0 ]]; then
     say "Starting the main checkout's stack again"
-    docker start "${MAIN_PAUSED[@]}" >/dev/null || printf 'could not start the main checkout'"'"'s
-    stack again; start it with: docker start %s\n' "${MAIN_PAUSED[*]}" >&2
+    if docker start "${MAIN_PAUSED[@]}" >/dev/null; then
+      rm -f "$PAUSED_RECORD"
+    else
+      printf 'could not start the main checkout'"'"'s stack again; start it with: docker start %s\n' \
+        "${MAIN_PAUSED[*]}" >&2
+    fi
   fi
   exit "$status"
 }
-if [[ "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
-  if [[ ${#SERVICES[@]} -gt 0 ]]; then
+if [[ "$(pwd -P)" == "$(cd "$MAIN_CHECKOUT" && pwd -P)" ]]; then
+  [[ "${TRY:-0}" -eq 0 ]] || die "--try stands a working tree's stack up beside a paused main
+       checkout; from the main checkout itself there is nothing to pause. Deploy without it."
+else
+  if [[ "${TRY:-0}" -eq 1 ]]; then
+    # No handler: the stack stays up when this returns, and the teardown hands the slot back.
+    [[ $(./scripts/stack.sh count) == 0 ]] || die "another tree holds the stack slot — its stack is
+       up or its deploy is in flight, with the main checkout's stack paused for it — so this try
+       start would start a second stack. Start again once it has ended."
+  elif [[ ${#SERVICES[@]} -gt 0 ]]; then
     ! main_is_up || die "the main checkout's stack is up, and a selective deploy from a working
        tree does not take the stack slot over from it: two stacks would contend for the one
        Telegram session. Deploy the whole stack from here (--all), which hands the slot over and
@@ -378,12 +441,21 @@ if [[ ${#SERVICES[@]} -eq 0 && "$(pwd -P)" != "$(cd "$MAIN_CHECKOUT" && pwd -P)"
   [[ -n $OWN_PROJECT ]] || die "could not read this tree's Compose project (docker compose config
        failed), so its stack could not be brought down again; nothing was paused or started."
   if [[ $OWN_PROJECT != "$MAIN_PROJECT" ]]; then
+    read_paused
+    STOPPING=()
     while IFS= read -r container; do
-      [[ -n $container ]] && MAIN_PAUSED+=("$container")
+      [[ -n $container ]] || continue
+      STOPPING+=("$container")
+      [[ " ${MAIN_PAUSED[*]-} " == *" $container "* ]] || MAIN_PAUSED+=("$container")
     done < <(main_running)
-    if [[ ${#MAIN_PAUSED[@]} -gt 0 ]]; then
-      say "Stopping the main checkout's stack for the length of this deploy (it starts again when this one ends)"
-      docker stop "${MAIN_PAUSED[@]}" >/dev/null
+    if [[ ${#STOPPING[@]} -gt 0 ]]; then
+      write_paused
+      if [[ "${TRY:-0}" -eq 1 ]]; then
+        say "Stopping the main checkout's stack (it starts again when this tree's teardown brings this stack down)"
+      else
+        say "Stopping the main checkout's stack for the length of this deploy (it starts again when this one ends)"
+      fi
+      docker stop "${STOPPING[@]}" >/dev/null
     fi
   fi
 fi
@@ -422,6 +494,16 @@ else
   say "Waiting for the embeddings sidecar to load its weights"
   ready=""
   deadline=$(( SECONDS + SIDECAR_READY_SECONDS ))
+  sidecar_bound="within ${SIDECAR_READY_SECONDS}s"
+  # A try start's waits end at its own budget, whichever comes first.
+  if [[ "${TRY:-0}" -eq 1 ]] && (( deadline > TRY_START_SECONDS )); then
+    (( SECONDS < TRY_START_SECONDS )) || die "the builds and the stack's start used the whole try
+       start budget of ${TRY_START_SECONDS}s, builds included, before the sidecar was asked. The
+       main checkout's containers are stopped; the tree's teardown (scripts/stack.sh down) starts
+       them again. Start once more with the builds warm, or with TRY_START_SECONDS raised."
+    deadline=$TRY_START_SECONDS
+    sidecar_bound="by ${TRY_START_SECONDS}s into the try start, builds included"
+  fi
   while (( SECONDS < deadline )); do
     ready=$(docker compose exec -T embeddings python -c \
       "import json, urllib.request
@@ -432,9 +514,9 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['ready']
     fi
     sleep 5
   done
-  [[ $ready == "True" ]] || die "the embeddings sidecar did not report ready within
-       ${SIDECAR_READY_SECONDS}s, so retrieval would have returned nothing and the suites
-       would have blamed the answer path. Its own log separates the two cases — still
+  [[ $ready == "True" ]] || die "the embeddings sidecar did not report ready
+       ${sidecar_bound}, so retrieval would have returned nothing, which reads as
+       the answer path being broken. Its own log separates the two cases — still
        fetching, or a load that failed: docker compose logs embeddings."
 
   # **A sidecar that can embed is not a corpus that has been embedded, and the suite needs the
@@ -531,6 +613,11 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
   settled=""
   since=""
   deadline=$(( SECONDS + INDEX_DRAIN_SECONDS ))
+  index_bound=$INDEX_DRAIN_SECONDS
+  if [[ "${TRY:-0}" -eq 1 ]] && (( deadline > TRY_START_SECONDS )); then
+    deadline=$TRY_START_SECONDS
+    index_bound=$(( TRY_START_SECONDS > SECONDS ? TRY_START_SECONDS - SECONDS : 0 ))
+  fi
   while :; do
     probe=0
     # Taken before the read, so the recognition wait below asks for the backend's log from a moment
@@ -544,7 +631,7 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     if (( probe == 2 )); then
       die "could not read the index state out of postgres, so whether the corpus is indexed is
        unknown — which is not the same as it being cold, and this is the one failure that would
-       otherwise wait ${INDEX_DRAIN_SECONDS}s and then report a skip. The query is the index
+       otherwise wait ${index_bound}s and then report a skip. The query is the index
        pass's own definition of owed, so an unapplied migration reaches it as a missing column.
        What came back: ${PROBE_OUT:-nothing at all}"
     fi
@@ -596,6 +683,39 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
         -U "${pg_user:-mainbrain}" -d "${pg_db:-mainbrain}" 2>/dev/null | tr -d '[:space:]') || text_share=""
   if [[ $text_share =~ ^([0-9]+)\|([0-9]+)\|([0-9]+)\|([0-9]+)$ ]] && (( BASH_REMATCH[1] > 0 )); then
     say "Text: ${BASH_REMATCH[2]} of ${BASH_REMATCH[1]} message(s) carry none ($(( BASH_REMATCH[2] * 100 / BASH_REMATCH[1] ))%), ${BASH_REMATCH[3]} of them an attachment; ${BASH_REMATCH[4]} record no kind, which a re-read of the source fills in."
+  fi
+
+  # Why the index had not caught up, where it had not: said by the try start's closing line and by
+  # the deselection below.
+  why=""
+  if (( caught_up == 0 )); then
+    if (( RECORDS == 0 )); then
+      why="the corpus holds no records at all, so nothing has been ingested and no sweep could
+    have changed that — the ingest log says why"
+    else
+      why="the index still owes ${OWED} of ${RECORDS} record(s) after ${index_bound}s"
+      # Nothing owed and still not caught up is the other way out of the wait: the pass kept up
+      # and the count never stood still, which is ingestion's doing and not the index's.
+      (( OWED > 0 )) || why="the record count was not seen standing still within ${index_bound}s:
+    the index owed nothing at the last poll, but the ${RECORDS} record(s) it had read were not
+    seen to be all of them"
+    fi
+  fi
+
+  # **A try start ends here, on one line saying whether the index had caught up.** The stack stays
+  # up for the person driving the change, the passes carry on in it, and the line is the last thing
+  # printed, inside what the try-it carrier keeps of the output.
+  if [[ "${TRY:-0}" -eq 1 ]]; then
+    if (( caught_up == 1 )); then
+      index_state="the index had caught up with this tree's store when the start returned (${RECORDS} record(s), none owed)"
+    else
+      index_state="the index had NOT caught up with this tree's store when the start returned: ${why}; a question needing material may be told there is nothing to answer from until it has"
+    fi
+    say "Try start complete: ${index_state}. No suite ran and nothing was scored, so this start
+    is not evidence that the stack answers. The stack stays up and the passes carry on in it. The
+    tree's teardown (scripts/stack.sh down) brings it down, its volumes kept, and starts again the
+    main checkout's containers this start stopped."
+    exit 0
   fi
 
   # **The tests that need material are dropped; the rest of the suite is not.** Each of them could
@@ -700,16 +820,6 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     each sweep in \`docker compose logs backend\`, on the line that begins \`pass-state\`."
     MB_E2E_TARGET=dev "$PYTHON" -m pytest e2e/ -v -rs -m "not derived"
   else
-    if (( RECORDS == 0 )); then
-      why="the corpus holds no records at all, so nothing has been ingested and no sweep could
-    have changed that — the ingest log says why"
-    else
-      why="the index still owes ${OWED} of ${RECORDS} record(s) after ${INDEX_DRAIN_SECONDS}s"
-      # Nothing owed and still not caught up is the other way out of the wait: the pass kept up
-      # and the count never stood still, which is ingestion's doing and not the index's.
-      (( OWED > 0 )) || why="the corpus was still arriving after ${INDEX_DRAIN_SECONDS}s: the
-    index owed nothing, and the ${RECORDS} record(s) it had read were not yet all of them"
-    fi
     say "Every test that needs material is DESELECTED and this run is not evidence that the stack
     answers: ${why}. Those tests could only have failed for want of material, which reads
     identically to the answer path being broken. The rest of the suite still runs, so a stack that

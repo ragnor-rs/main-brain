@@ -102,8 +102,12 @@ MB_E2E_TARGET=dev python3 -m pytest e2e/ -v
 That needs a stack that is still up. The main checkout's stays up after its deploy, so that is
 where it is run by hand. A full deploy from a working tree brings its stack down when it ends and
 starts the main checkout's again, and a selective deploy from a tree is refused while the main
-checkout's stack is up, so a tree's own stack is run against by hand only while the main
-checkout's is down, which is a person's decision.
+checkout's stack is up, so a tree's own stack is run against through the try-it target:
+`./scripts/deploy.sh --env dev --try`, which the toolkit's try-it start runs, stops the main
+checkout's stack, says whether the index had caught up and returns with the tree's stack up, and
+the tree's teardown, `scripts/stack.sh down`, brings that stack down with its volumes kept and
+starts the main checkout's containers again. A teardown that cannot bring the tree's stack down
+keeps the main checkout's stopped and prints the command that starts it.
 
 Without a configured account the Telegram checks **skip, naming what is missing**. The stack
 checks still run. An unrun check is never reported as a passing one.
