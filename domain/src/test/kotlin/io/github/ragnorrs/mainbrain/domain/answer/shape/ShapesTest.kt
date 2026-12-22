@@ -859,7 +859,9 @@ class ShapesTest {
      * Stated of a name alone, the rule leaves a given name with its surname readable as one fixed
      * token. Each clause here closes one way back to that: the words of a name taken apart from one
      * another, a surname the model does not recognise, a name with one word grammar leaves alone,
-     * and the relaying paragraph, which fixes the name and could be read as fixing its case.
+     * and the relaying paragraph, which fixes the name and could be read as fixing its case. The
+     * last three bound it: pressed this hard, the rule otherwise reaches names in a script the
+     * language does not decline, which are then transliterated or given an ending.
      */
     @Test
     fun `every shape is told each word of a full name takes the case and not the name as a block`(): Unit =
@@ -873,8 +875,14 @@ class ShapesTest {
                     "an unfamiliar surname leaves the whole name as printed",
                 "where that is one word of a name the others still take the case" to
                     "one word grammar leaves alone holds the others in the nominative with it",
-                "is named by the name it gives for them, in the case your sentence needs" to
+                "a name that declines takes the case your sentence needs there too" to
                     "relaying a turn reads as fixing the case along with the name",
+                "Whether a name declines is settled by the script the material writes it in" to
+                    "the case rule reads as reaching every name, a Latin one included",
+                "It takes no ending in any script" to
+                    "a Latin name is given the ending of the case its sentence needs",
+                "even where a name beside it declines" to
+                    "one declined name carries the others in the sentence into its script",
             )
             listOf("status", "draft", "prepare", "research", "ask").forEach { command ->
                 val system = assembledSystem(command)
