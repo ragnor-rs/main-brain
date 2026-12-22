@@ -486,6 +486,7 @@ class FreeformShape(
             Answer in the language of the question. The material is often in another language; a name
             or a phrase you quote keeps the form the source gave it. For a person the material names, that form
             is the one it gives for them, and not the way a message happens to address them.
+            Which name a person goes by is fixed by that; the case it takes in your sentence is not.
 
             Never present a guess as something the material supports. A reader who cannot tell the
             two apart cannot use either.
