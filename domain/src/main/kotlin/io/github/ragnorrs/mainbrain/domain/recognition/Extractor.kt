@@ -1281,7 +1281,7 @@ class Extractor(
          * refused sentence would otherwise take. The event route is left open where the message
          * does report an occurrence, in the terms the event paragraph states and not narrower ones
          * — a condition stated twice and unequally is what makes a kind unreliable, which is the
-         * fault the paragraph below this one describes. The fourth kind is closed outright: a
+         * fault the paragraph below this one describes. [UNLISTED] is closed outright: a
          * figure that collected unowned work would stop measuring what it is there to measure,
          * which is material the closed vocabulary cannot label.
          *
@@ -1301,12 +1301,12 @@ class Extractor(
          * scoped, in its turn, to where somebody is to do the thing.
          *
          * **What is stored as a commitment is also required to be about the work, and that is
-         * settled after the commitment is found and never as part of finding it.** Written into the
-         * definition, the subject makes the model report nothing for work it would have found, so
-         * the definition carries no word of it and the subject decides only the name. A stored
-         * commitment carries a claim, a party, a date and evidence, and nothing about what the
-         * undertaking concerns — so a favour between colleagues, read here as a commitment, is indistinguishable downstream
-         * from a deliverable and reaches a status answer about the project as work owed. Nothing
+         * settled after the commitment is found and never as part of finding it.** So the definition
+         * carries no word of the subject, which decides only the name. A stored commitment carries
+         * a claim, a party, a date and evidence, and nothing about what the undertaking concerns —
+         * so a favour between colleagues, read here as a commitment, is indistinguishable
+         * downstream from a deliverable and reaches a status answer about the project as work
+         * owed. Nothing
          * after this stage can take it out without guessing subject matter from prose, which is
          * the judgement this stage exists to make. Keyed on what the thing is about and never on
          * who does it, its size or the conversation, because a small undertaking in a social
