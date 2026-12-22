@@ -199,13 +199,13 @@ class Extractor(
      * **The three ways a line produces no candidate are counted apart, because they mean different
      * things.** A line the parser cannot read at all says the model is answering in a shape this
      * build does not know — a prompt and a parser that have drifted apart, which is a total failure
-     * worth a deployment's attention. A line read perfectly and refused by a rule — a finding placed
-     * on a context message, an attribute whose subject field is not the author's own label — is the
-     * ordinary course of events and will happen on most sweeps. And a line naming [UNLISTED] is
-     * neither: it is the stage saying it met a fact outside the closed vocabulary, which is the
-     * answer the instruction asks for and the one figure that says how often that happens. Folded
-     * into one figure the routine case buries the
-     * total one, which is the shape that made four unrelated answer-path failures read as one.
+     * worth a deployment's attention. A line read perfectly and refused by a rule — a finding
+     * placed on a context message, an attribute whose subject field is not the author's own label,
+     * an undertaking named as [PERSONAL] — is the ordinary course of events and will happen on most
+     * sweeps. And a line naming [UNLISTED] is neither: it is the stage saying it met a fact outside
+     * the closed vocabulary, which is the answer the instruction asks for and the one figure that
+     * says how often that happens. Folded into one figure the routine case buries the total one,
+     * which is the shape that made four unrelated answer-path failures read as one.
      *
      * None asks for a restatement, which is why all three travel on [Candidacy.Found] rather than
      * being inferred later from how many replies came back — and why refusing a reading here rather
@@ -827,6 +827,10 @@ class Extractor(
             fields[KIND].equals(UNLISTED, ignoreCase = true) ->
                 if (placed) Reading.Unlisted else Reading.Refused
 
+            // An undertaking for somebody's own life, which the instruction asks to be named and
+            // nothing stores. Refused wherever it is placed, so its other fields are not read.
+            fields[KIND].equals(PERSONAL, ignoreCase = true) -> Reading.Refused
+
             kind == null || hedged == null -> Reading.Unreadable
             placed && established -> Reading.Read(Candidate(kind, target, window.conversation, hedged))
             else -> Reading.Refused
@@ -1179,7 +1183,7 @@ class Extractor(
         private const val PARTY = 2
         private const val CLAIM = 3
 
-        /** What the model answers when a window holds none of the four. */
+        /** What the model answers when a window holds none of the five kinds. */
         const val NOTHING = "none"
 
         /**
@@ -1203,6 +1207,16 @@ class Extractor(
          * to report is the strongest the instruction can be without a fifth entry nothing queries.
          */
         const val UNLISTED = "unlisted"
+
+        /**
+         * What the model answers for an undertaking that is for somebody's own life and not the work.
+         *
+         * **A kind of its own, and nothing is stored from one.** Told only that a favour is not a
+         * commitment, the model has nothing to call an undertaking it has plainly found, and falls
+         * back on the nearest kind it holds. Naming the other side makes the subject a choice it
+         * has to make for every undertaking.
+         */
+        const val PERSONAL = "personal"
 
         /**
          * Whether [value] is a shape no entry of the vocabulary can take.
@@ -1263,11 +1277,11 @@ class Extractor(
          * [UNLISTED], which exists because of it — and this rule cannot do better than one for the
          * refused shapes themselves: nothing is stored from them and no figure counts them, so a
          * window refused here comes back as the word for nothing and is settled like any other
-         * window holding none of the four. What it can do, and does, is close the two routes a
+         * window holding none of the five. What it can do, and does, is close the two routes a
          * refused sentence would otherwise take. The event route is left open where the message
          * does report an occurrence, in the terms the event paragraph states and not narrower ones
          * — a condition stated twice and unequally is what makes a kind unreliable, which is the
-         * fault the paragraph below this one describes. The fourth kind is closed outright: a
+         * fault the paragraph below this one describes. [UNLISTED] is closed outright: a
          * figure that collected unowned work would stop measuring what it is there to measure,
          * which is material the closed vocabulary cannot label.
          *
@@ -1283,8 +1297,28 @@ class Extractor(
          * afterwards: a speaker who puts something off and says who does it next has made a
          * commitment, and a rule keyed on the deferring itself would lose it. The clause refusing
          * such a sentence however firm a time it carries is what settles it against the deadline
-         * rule two paragraphs below, which sends a date something is wanted by to a commitment —
+         * rule in the event paragraph, which sends a date something is wanted by to a commitment —
          * scoped, in its turn, to where somebody is to do the thing.
+         *
+         * **What is stored as a commitment is also required to be about the work, and that is
+         * settled after the commitment is found and never as part of finding it.** So the definition
+         * carries no word of the subject, which decides only the name. A stored commitment carries
+         * a claim, a party, a date and evidence, and nothing about what the undertaking concerns —
+         * so a favour between colleagues, read here as a commitment, is indistinguishable
+         * downstream from a deliverable and reaches a status answer about the project as work
+         * owed. Nothing
+         * after this stage can take it out without guessing subject matter from prose, which is
+         * the judgement this stage exists to make. Keyed on what the thing is about and never on
+         * who does it, its size or the conversation, because a small undertaking in a social
+         * thread can be work and a large one in a project chat can be a favour; and an unclear
+         * case stays a commitment, because the narrowing that takes sound work with it is worse
+         * than the noise it removes. What such a sentence becomes is a kind of its own, [PERSONAL],
+         * so that every undertaking is settled as one or the other rather than refused into
+         * nothing. A firm time does not make it a commitment, which is what settles it against the
+         * deadline rule, as the same clause does for unowned work.
+         *
+         * **Narrowing it changes new readings only.** A re-derivation upserts and nothing retires a
+         * commitment it no longer finds, so a row an earlier wording produced stays in the store.
          *
          * **The event kind is stated once, and the single statement is what makes it reliable.**
          * Given twice and incompatibly — a kind list requiring a stated time against a paragraph
@@ -1299,7 +1333,7 @@ class Extractor(
          * **Its exclusion is there because the recall is otherwise bought with precision**, and
          * it says that excluding something reclassifies nothing. Told only what is not an event,
          * the model looks for the next closest kind and finds the commitment, which this rule has
-         * no measurement to move: the sentence is what holds the other three still. The rates for
+         * no measurement to move: the sentence is what holds the other kinds still. The rates for
          * both halves are in the issue this was filed as, which is where a rate belongs.
          *
          * **A dateless event is this stage's to produce and the comparison stage's to describe,
@@ -1315,10 +1349,11 @@ class Extractor(
          * Flyway verifies checksums.
          */
         val CLASSIFY_SYSTEM = """
-            You read one message of a business conversation and find four kinds of thing stated in
+            You read one message of a business conversation and find five kinds of thing stated in
             it: a commitment, where someone states that something will be done, whoever is to do
-            it; an event, which is something that happened or is to happen; an attribute, which is
-            one of the facts on this closed list about a person or a company:
+            it; $PERSONAL, which is the name a commitment takes where the thing to be done is plainly
+            for somebody's own life; an event, which is something that happened or is to happen; an
+            attribute, which is one of the facts on this closed list about a person or a company:
 
             $VALUES
 
@@ -1329,7 +1364,7 @@ class Extractor(
             another sort — a machine, a service, a setting, a document — is $UNLISTED, and that is
             what to report it as rather than reaching for whichever entry the fact resembles.
             $UNLISTED is for a fact of that shape and for nothing else a message happens to say,
-            so a message stating no fact about anyone or anything states none of the four.
+            so a message stating no fact about anyone or anything states none of the five.
 
             A commitment is a commitment whoever is to do it. Where the speaker states what another
             participant is to do — agreeing it for them, or saying what that participant owes and
@@ -1341,7 +1376,7 @@ class Extractor(
             something off or to drop it, with nobody said to be taking it on afterwards. Нужно
             обновить сертификат and Раскатку перенести на следующую неделю are those two shapes —
             each states work and nobody to do it, so neither is a commitment, however definite the
-            work is and however firm a time it carries. Each is none of the four, unless what the
+            work is and however firm a time it carries. Each is none of the five, unless what the
             message states is one of the others, and one of the others is in reach: an occurrence
             the message reports as having happened is an event, whoever acted on it. Work nobody
             undertook is not $UNLISTED either — that is for a fact stated about a person, a company
@@ -1355,6 +1390,19 @@ class Extractor(
             will do. Accepting a way of doing something that was put to the sender is the sender
             undertaking it, where the thing accepted is theirs to do. What the two shapes above
             lack is anybody at all who is to do the thing.
+
+            Find the commitment first, by the paragraphs above and by nothing else: what the thing is
+            for has no bearing on whether there is one. Only then settle what to call it. Write
+            $PERSONAL in place of commitment where the thing is plainly for a participant as a person:
+            a favour, a lift, an errand, a meal, a social plan, a gift, or anything done for
+            somebody's own trip, home, family, animal or belongings. Everything else stays a
+            commitment — a deliverable, a task, a client or a supplier, a call or a meeting, a
+            document, access to something — and so does any payment between the participants,
+            however it is made. Never settle it by who is to do the thing, how small it is, how firm
+            a time it carries or what the messages around it are about: Куплю тебе кофе по дороге is
+            $PERSONAL and Пришлю договор до пятницы is a commitment. Where you cannot tell which it
+            is, it is a commitment. A commitment you have found is always reported under one of the
+            two names and never left out.
 
             An event is the occasion itself — a meeting, a trip, a visit, something that took
             place — and not something somebody undertook to do, however definite the time attached
@@ -1370,7 +1418,7 @@ class Extractor(
             happened — something being asked about, something wanted, expected or guessed at, and
             a view taken on an occurrence rather than the occurrence itself. Excluding one here is
             no reason to read it as another kind: whether it is a commitment is settled above on
-            its own terms, and a message stating none of the four states none of them.
+            its own terms, and a message stating none of the five states none of them.
 
             The first line you are given is the identifier of the message to read. The lines after
             it are that message and the conversation around it, one message per line, as fields
@@ -1391,7 +1439,7 @@ class Extractor(
 
             kind|message|hedge|subject
 
-            kind is commitment, event, attribute or $UNLISTED.
+            kind is commitment, $PERSONAL, event, attribute or $UNLISTED.
             message is the identifier of the message to read, copied exactly from the first line.
             It is the only identifier that may appear here.
             hedge is about how far the thing can be relied on, and two separate conditions make
@@ -1418,11 +1466,11 @@ class Extractor(
             company, or about a sender who has no label, there is no subject to record it against,
             so leave it out.
 
-            Write none for a commitment, for an event and for $UNLISTED, none of which asserts
-            anything about a subject this records. Write plain as the hedge of $UNLISTED: nothing
+            Write none for a commitment, for $PERSONAL, for an event and for $UNLISTED, none of which
+            asserts anything about a subject this records. Write plain as the hedge of $UNLISTED: nothing
             is recorded from one, so how far it can be relied on is not read.
 
-            Answer with the single word none if the message to read states none of the four.
+            Answer with the single word none if the message to read states none of the five.
             Report a thing once, even where it is discussed across several messages.
         """.trimIndent()
 
@@ -1767,8 +1815,8 @@ sealed interface Candidacy {
      * a total failure: nothing can be read from any reply until a build fixes it.
      *
      * [refused] counts the lines that were read and declined by a rule — a finding placed on a
-     * context message, an attribute whose subject is not the author's own label. Routine, and
-     * expected on most sweeps.
+     * context message, an attribute whose subject is not the author's own label, an undertaking
+     * that is not about the work. Routine, and expected on most sweeps.
      *
      * **Separate figures and not one total, because the routine ones bury the rest.** They are
      * counted here rather than inferred later from how many replies came back, since none of them

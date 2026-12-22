@@ -2425,14 +2425,14 @@ data class Bounds(
  *
  * **Every way a finding fails to become a row is its own figure, and the division that matters is
  * routine against total.** [refused] is a reading made perfectly and declined by a rule — a finding
- * placed on a context line rather than on the message it was asked about, or an attribute whose
- * subject is not the author who stated it. [unnamed] is an attribute the model answered the refusal
- * word for, which is the instructed answer where no entry fits. [outsideVocabulary] is that
- * instruction disobeyed, a predicate stretched past the closed list. [misshapen] is the one neither
- * of those two can see — a predicate the list does hold, over a value of a sort it does not take.
- * [unanswered] is a restatement
- * the model would not give. [unplaced] is an attribute about somebody identity has not recognised
- * yet. All of these are the ordinary course of events and fire on most sweeps.
+ * placed on a context line rather than on the message it was asked about, an attribute whose
+ * subject is not the author who stated it, or an undertaking the model named as personal. [unnamed]
+ * is an attribute the model answered the refusal word for, which is the instructed answer where no
+ * entry fits. [outsideVocabulary] is that instruction disobeyed, a predicate stretched past the
+ * closed list. [misshapen] is the one neither of those two can see — a predicate the list does
+ * hold, over a value of a sort it does not take. [unanswered] is a restatement the model would not
+ * give. [unplaced] is an attribute about somebody identity has not recognised yet. All of these are
+ * the ordinary course of events and fire on most sweeps.
  *
  * **[unlisted] is on neither side of that division, being no shortfall at all.** It is the
  * classification naming a fact as outside the closed vocabulary, which costs no restatement and
@@ -2592,11 +2592,12 @@ data class Inference(
     /**
      * How many readings were declined by a rule rather than misread.
      *
-     * **Both reading stages produce these**, and the rules are about where a finding sits and which
-     * party the model named: a classification declines a finding placed on a context line, or an
-     * attribute whose subject field is not the author's own label; a restatement declines a stored
-     * line whose subject its window no longer bears out, a label having moved in between. Neither
-     * rule can see what a fact is actually about, only what the model said it was about.
+     * **Both reading stages produce these**, and the rules are about where a finding sits, which
+     * party the model named and whether it named an undertaking as personal: a classification
+     * declines a finding placed on a context line, an attribute whose subject field is not the
+     * author's own label, or a line of the kind [Extractor.PERSONAL]; a restatement declines a stored
+     * line whose subject its window no longer bears out, a label having moved in between. No
+     * rule can see what a finding is actually about, only what the model said it was about.
      *
      * **No rule about the predicate or its value reaches here.** Those are [unnamed],
      * [outsideVocabulary] and [misshapen],
@@ -2637,8 +2638,8 @@ data class Inference(
      * synonym of an entry already held and a relation genuinely new both land in it.
      *
      * Routine on a corpus that is not English, so it is out of [lost] and [unextractable] for the
-     * reason those two state. It is also out of [refused], whose rules are about placement and
-     * subject.
+     * reason those two state. It is also out of [refused], whose rules are about placement,
+     * subject and an undertaking named as personal.
      */
     val outsideVocabulary: Int = 0,
     /**

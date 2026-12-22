@@ -1020,7 +1020,7 @@ class ExtractorTest {
      * **What the rule cannot do is give the refusal a report of its own**, which is the shape the
      * fourth kind's own wording calls the strongest an instruction can take. Nothing is stored
      * from a refused sentence and no counter sees it: the window comes back holding none of the
-     * four and is settled as one. So the instruction closes the routes instead, and that is what
+     * five and is settled as one. So the instruction closes the routes instead, and that is what
      * these pins hold.
      */
     @Test
@@ -1028,7 +1028,7 @@ class ExtractorTest {
         val instruction = Extractor.CLASSIFY_SYSTEM.replace(Regex("\\s+"), " ")
 
         assertTrue(
-            "Each is none of the four" in instruction,
+            "Each is none of the five" in instruction,
             "The rule says what these sentences are not and leaves the model to work out what to " +
                 "answer instead: $instruction",
         )
@@ -1127,6 +1127,53 @@ class ExtractorTest {
             "Nothing shows a terse undertaking being kept, so the refused examples are the only " +
                 "ones the model has in front of it: $instruction",
         )
+    }
+
+    /**
+     * Every undertaking is settled as a commitment or as a personal one, by what it is for.
+     *
+     * **Each half pinned on its own, because each fails differently.** Without the choice a favour
+     * between colleagues is stored as work owed and reaches a status answer about the project;
+     * without the word among the kinds the model has nowhere to put one; without the bound the
+     * rule reaches a small undertaking, or one made in a social thread, by how it looks; without
+     * the fallback an ambiguous work undertaking is refused. Every case in this suite writes its
+     * own replies, so all of them stay green when the paragraph is deleted.
+     */
+    @Test
+    fun `an undertaking is about the work or personal and an unclear one is a commitment`() {
+        val instruction = Extractor.CLASSIFY_SYSTEM.replace(Regex("\\s+"), " ")
+
+        listOf(
+            "Find the commitment first, by the paragraphs above and by nothing else",
+            "Everything else stays a commitment",
+            // The case a scope listing only what the business pays for reads as personal.
+            "any payment between the participants",
+            "in place of commitment where the thing is plainly for a participant as a person",
+            // The bound, and what settles a dated favour against the deadline rule.
+            "Never settle it by who is to do the thing, how small it is, how firm a time it carries " +
+                "or what the messages around it are about",
+            "Where you cannot tell which it is, it is a commitment",
+            "always reported under one of the two names and never left out",
+            "kind is commitment, ${Extractor.PERSONAL}, event, attribute or ${Extractor.UNLISTED}.",
+            // The worked pair. Escaped, as every example in the corpus's script is here.
+            "\u041A\u0443\u043F\u043B\u044E \u0442\u0435\u0431\u0435 \u043A\u043E\u0444\u0435 " +
+                "\u043F\u043E \u0434\u043E\u0440\u043E\u0433\u0435 is ${Extractor.PERSONAL}",
+            "\u041F\u0440\u0438\u0448\u043B\u044E \u0434\u043E\u0433\u043E\u0432\u043E\u0440 " +
+                "\u0434\u043E \u043F\u044F\u0442\u043D\u0438\u0446\u044B is a commitment",
+        ).forEach { stated ->
+            assertTrue(stated in instruction, "The instruction does not say `$stated`: $instruction")
+        }
+    }
+
+    @Test
+    fun `a personal undertaking is refused and restated by nobody`(): Unit = runBlocking {
+        val model = FakeModelProvider(listOf(Reply.of("${Extractor.PERSONAL}|m1|plain|none")))
+
+        val found = assertIs<Candidacy.Found>(classify(model))
+
+        assertEquals(emptyList(), found.asks, "A favour was sent to the stage that restates, so it is stored.")
+        assertEquals(1, found.refused, "A favour the model named was not counted as a rule declining it.")
+        assertEquals(0, found.lost, "The instructed answer was reported as a line this build could not read.")
     }
 
     /**
