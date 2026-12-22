@@ -19,11 +19,12 @@
 #
 # **The main checkout's standing stack is not counted.** It is up by default and never frees the
 # slot by itself, so counting it would refuse every deploy from a working tree for as long as it
-# runs. One stack at a time still holds, because the deploy is what keeps it: a full deploy from a
-# working tree stops the main checkout's stack before its own starts and starts it again once its
-# own is down, and a selective one is refused while the main checkout's is up — `scripts/deploy.sh`
-# says how. A stack brought up any other way is not a deploy, and the toolkit's configuration
-# refuses it to a session.
+# runs. One stack at a time still holds, because the deploy is what keeps it, through one of two
+# hand-overs `scripts/deploy.sh` describes: a full deploy from a working tree stops the main
+# checkout's stack before its own starts and starts it again once its own is down, and a try start
+# stops it the same way and leaves the starting to this script's `down`, the tree's teardown. A
+# selective deploy is refused while the main checkout's is up. A stack brought up any other way is
+# not a deploy, and the toolkit's configuration refuses it to a session.
 #
 # A stack is identified by its containers' `working_dir` label, never by a name derived from the
 # directory: a deploy may override the project name, and a stack nobody can name cannot be dropped.
@@ -33,10 +34,13 @@
 # Three guards matter more than the action:
 #   - NEVER `-v`. The volume is that tree's store, and `down` without it is undone by `up`.
 #     Deleting a dev database is a separate cleanup and stays a person's to ask for.
-#   - NEVER the main checkout's stack, by directory or by project name. It holds the corpus and its
-#     ingest must keep reading; the deploy's pause of it is the deploy's, and nothing here takes
-#     part in it. A tree deployed under the main checkout's project name is that same stack, so it
-#     is reported and the removal is held rather than the stack dropped.
+#   - NEVER the main checkout's stack brought down, by directory or by project name. It holds the
+#     corpus and its ingest must keep reading. Its containers are started from here and only one
+#     way: the ids a try start stopped, kept in the tree's `build/main-paused`, once the tree has no
+#     stack left up, so two ingestions never share the one session. Where the tree's stack will not
+#     come down they stay stopped and the command that starts them is printed. A tree deployed under
+#     the main checkout's project name is that same stack, so it is reported and the removal is held
+#     rather than the stack dropped.
 #   - An unreachable daemon is "cannot tell", never "nothing is up". The services restart unless
 #     stopped, so containers may come back with the daemon, and removing the tree would delete the
 #     compose file from under them. Every subcommand exits nonzero on it, which keeps the tree.
@@ -86,9 +90,39 @@ drop() {
   [[ -f $MJOLNIR_TREE/docker-compose.yml ]] && from="$MJOLNIR_TREE"
   ( cd "$from" && docker compose -p "$project" down ) >/dev/null 2>&1
   if project_is_up "$project"; then
+    paused_hint
     fail "stack $project still has containers up; bring it down with: docker compose -p $project down"
   fi
   printf 'dropped the stack %s (containers only; its volumes are kept)\n' "$project"
+}
+
+paused_record() { printf '%s/build/main-paused' "$MJOLNIR_TREE"; }
+
+paused_hint() {
+  local record
+  record=$(paused_record)
+  [[ -s $record ]] || return 0
+  printf 'the main checkout'"'"'s stack stays stopped; once this tree'"'"'s stack is down, start it with: docker start %s\n' \
+    "$(grep -v '^$' "$record" | paste -sd' ' -)" >&2
+}
+
+# The second half of a try start's hand-over: start the main checkout's containers the start stopped,
+# in the order it kept — store and sidecar first, since `docker start` waits on no dependency — and
+# drop the record once they run. Called only once the tree has no stack up. A recorded id that no
+# longer names a container has nothing to start; a start that fails keeps the record and the tree.
+hand_back() {
+  local record container ids=()
+  record=$(paused_record)
+  [[ -s $record ]] || return 0
+  while IFS= read -r container; do
+    [[ -n $container ]] || continue
+    docker inspect --format '{{.Id}}' "$container" >/dev/null 2>&1 && ids+=("$container")
+  done < "$record"
+  if [[ ${#ids[@]} -gt 0 ]] && ! docker start "${ids[@]}" >/dev/null 2>&1; then
+    fail "could not start the main checkout's stack again; start it with: docker start ${ids[*]}"
+  fi
+  rm -f "$record"
+  printf 'started the main checkout'"'"'s stack again (%s container(s) this tree had stopped)\n' "${#ids[@]}"
 }
 
 need_tree() {
@@ -155,6 +189,7 @@ case "${1:-}" in
       [[ -n $project ]] || continue
       drop "$project" "$root"
     done <<< "$projects"
+    hand_back
     ;;
   up)
     need_tree
@@ -172,6 +207,8 @@ case "${1:-}" in
     need_docker
     root=$(main_checkout) || fail "not inside a repository, so the main checkout is unknown."
     drop "$MJOLNIR_RESOURCE" "$root"
+    left=$(stacks_of "$MJOLNIR_TREE") || fail "could not list the running containers."
+    [[ -n $left ]] || hand_back
     ;;
   *)
     fail "usage: stack.sh down|up|list|stop|count"

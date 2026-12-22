@@ -100,11 +100,11 @@ project knows — the Compose stack a tree started — the facet names a project
 | Rule | What happens |
 |---|---|
 | At most two Gradle builds | the call is **refused** while every place is held; what unblocks it is a place coming back — a holder finishing, or its lease expiring |
-| At most one project Compose stack, the main checkout's included | refused while another working tree's stack is up or another tree's deploy is in flight; the refusal names a wait that holds a place in line, served in the order the waits arrived. The main checkout's standing stack is handed over by the deploy rather than waited on |
+| At most one project Compose stack, the main checkout's included | refused while another working tree's stack is up or another tree's deploy is in flight; the refusal names a wait that holds a place in line, served in the order the waits arrived. The main checkout's standing stack is handed over by the deploy, or by a try start and the tree's teardown, rather than waited on |
 | A merge of any pull request | refused until the change itself carries a recorded approval of the merge, given in answer to the ask put immediately before it |
 | A gate CI has already run green on this commit | declined locally, in its canonical form only, with `MB_LOCAL_GATE` as the one escape |
 | A command that spends | refused outright: the deploy, and the evaluation set |
-| After a merge | that tree's stack comes down before the tree is removed, containers only and never the main checkout's; a stack still up, or a Docker daemon that cannot be reached, keeps the tree and is reported |
+| After a merge | that tree's stack comes down before the tree is removed, containers only and never the main checkout's, whose containers a try start stopped then start again; a stack still up, or a Docker daemon that cannot be reached, keeps the tree and is reported |
 | At every session start | a tree whose branch has landed is reaped the same way, and a stack whose tree is gone is brought down |
 | Entering a working tree | the toolkit reads its untracked private file and person map from the primary checkout, where the tree carries neither |
 
@@ -120,7 +120,15 @@ started detached holds it from its first second, though no lease follows it. The
 left out, so a redeploy is never held back by its own stack. **The main checkout's standing stack
 is not counted**, because it never frees the slot by itself: a full deploy from a working tree
 hands the slot over instead, stopping the main checkout's stack before its own starts and
-starting it again once its own is down, on every way out of the deploy. A selective deploy from
+starting it again once its own is down, on every way out of the deploy. **A try start hands it
+over in two halves.** The try-it target, `dev-try`, stands a tree's stack up for a person to
+drive: it stops the main checkout's stack the same way, keeps which containers it stopped in the
+tree's `build/main-paused`, says whether the index had caught up, and returns with its own stack
+up. The tree's teardown, the same `scripts/stack.sh down` that runs after a merge, brings that
+stack down with its volumes kept and starts exactly those containers again; one that cannot
+bring the tree's stack down keeps the main checkout's stopped and prints the command that starts
+it. While the tree's stack is up, a full deploy from another tree waits for the slot and a
+selective one is refused. A selective deploy from
 a working tree is refused while the main checkout's stack is up, and a stack started any other
 way is refused to a session. Because the count sees every holder, a refused deploy can wait for
 the slot, in line and for up to an hour, rather than only being refused; a wait that runs out
@@ -173,7 +181,8 @@ The dev stack is per checkout — see below — so a deploy in a worktree brings
 project of its own, and that stack is nobody's afterwards. A full deploy from a worktree brings
 its stack down once its suites have given their verdict, or once it stops short of them, so
 the slot frees without waiting for the merge, and starts the main checkout's stack again, which
-it stopped for its length; a selective one leaves its stack up. Retiring a merged worktree takes
+it stopped for its length; a selective one leaves its stack up, and so does a try start, until
+the tree's teardown brings it down and starts the main checkout's stack again. Retiring a merged worktree takes
 its containers down first and then removes the directory, so what outlives it is the volume
 holding that stack's store, which `docker volume rm` is for once the data is not wanted.
 A card marked `Done` would then point at a stack that happens to exist rather than at
@@ -293,14 +302,15 @@ stack it leaves.
 
   An unmerged tree's stack is another session's live work, and the main checkout's stack holds
   the archive: neither is a session's to take down by hand. The one exception is the deploy's
-  own pause of the main checkout's stack, which starts it again when the deploy ends.
+  own pause of the main checkout's stack, which a full deploy starts again when it ends and a try
+  start leaves to the tree's teardown.
 - **One ingestion session per machine.** `TELEGRAM_SESSION_HOST_PATH` is one path while `.env` is
   one shared file, so whichever `ingest` starts second fails on the session's lock indefinitely
   while the deploy looks green. The stack cap and the deploy together keep a second stack from
   starting, whether or not it would ingest: a worktree's deploy waits while another working
   tree's stack is up or another deploy is in flight, and a full one stops the main checkout's
-  stack for its length and starts it again at its end, so the bot and ingestion pause while it
-  runs. Where the worktree's own stack would not come down, the main checkout's stays stopped,
+  stack for its length and starts it again at its end, and a try start stops it until the tree's
+  teardown, so the bot and ingestion pause while either runs. Where the worktree's own stack would not come down, the main checkout's stays stopped,
   and the deploy prints the command that starts it. `INGEST_ENABLED=false` switches one deployment's ingestion off and is set for one
   deploy, never in `.env`, which every tree reads.
 - **Read a run by its skip lines, not its exit code.** Three things skip when unconfigured, and
