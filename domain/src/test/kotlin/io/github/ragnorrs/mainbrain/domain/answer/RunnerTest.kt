@@ -2527,7 +2527,7 @@ class RunnerTest {
 
     private class NameCheckModel {
         val provider = FakeModelProvider(
-            listOf(FakeModelProvider.Reply.of("1: τον Γιώργος Παππάς => τον Γιώργο Παππά")),
+            listOf(FakeModelProvider.Reply.of("1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά")),
         )
     }
 

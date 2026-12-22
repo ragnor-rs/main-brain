@@ -14,9 +14,14 @@ import io.github.ragnorrs.mainbrain.domain.ModelRequest
  * nominative, or renders a name into the answer's own script. Rewording the rule moved neither rate,
  * so the finished text is read once more with nothing else to attend to.
  *
- * **The model proposes and the code decides.** It writes no answer: it names a phrase and what the
- * phrase should be, and an edit is applied only where the difference is a name's ending or a name
- * going back to a stored form. So a poor reply can misname somebody and can change nothing else.
+ * **It lists every name rather than the wrong ones.** Asked only for what is wrong, the model passes
+ * over in one reading what it reports in the next. Listing each name with whose it is and the case
+ * its place calls for makes both a thing it has to settle before it says what the name should be.
+ *
+ * **The model proposes and the code decides.** It writes no answer, and an edit is applied only where
+ * the difference is a name's ending or a name going back to a stored form. A stored name that does not
+ * decline is written by the code, whatever form of it the model gave. So a poor reply can misname
+ * somebody and can change nothing else.
  */
 class NameCheck(private val model: ModelProvider) {
 
@@ -36,7 +41,7 @@ class NameCheck(private val model: ModelProvider) {
                 system = SYSTEM,
                 prompt = prompt(lines, names),
                 maxTokens = minOf(MAX_TOKENS, room),
-                effort = Effort.LOW,
+                effort = Effort.MEDIUM,
             ),
         )
         // Only a finished reply is read: a truncated one can end in half an edit.
@@ -46,19 +51,45 @@ class NameCheck(private val model: ModelProvider) {
 
     /** Each line an accepted edit changed, by what it said before. */
     private fun edited(lines: List<String>, reply: String, stored: Set<String>): Map<String, String> {
-        val current = lines.toMutableList()
-        reply.lines().mapNotNull { EDIT.matchEntire(it.trim()) }.forEach { match ->
-            val (number, written, corrected) = match.destructured
-            val at = (number.toIntOrNull() ?: return@forEach) - 1
-            val line = current.getOrNull(at) ?: return@forEach
-            // Once and as whole words: a phrase found twice does not say which of the two is wrong.
-            val found = Regex("(?<![\\p{L}\\p{N}])${Regex.escape(written)}(?![\\p{L}\\p{N}])").findAll(line).toList()
-            if (found.size == 1 && NameForms.permitted(written, corrected, stored)) {
-                current[at] = line.replaceRange(found.single().range, corrected)
-            }
-        }
-        return lines.zip(current).filter { (before, after) -> before != after }.toMap()
+        val listed = reply.lines().mapNotNull { listing(it.trim(), stored) }.groupBy { it.line }
+        return listed.mapNotNull { (number, names) ->
+            val line = lines.getOrNull(number - 1) ?: return@mapNotNull null
+            val changed = placed(line, names).entries.sortedByDescending { it.key.first }
+                .fold(line) { text, (at, name) -> text.replaceRange(at, name) }
+            (line to changed).takeIf { changed != line }
+        }.toMap()
     }
+
+    /** One place the reply lists: the name [written] on a [line], and what may stand there instead. */
+    private data class Listing(val line: Int, val written: String, val settled: String?)
+
+    private fun listing(text: String, stored: Set<String>): Listing? {
+        val (number, written, rest) = LISTING.matchEntire(text)?.destructured ?: return null
+        val correct = rest.substringAfterLast(BETWEEN)
+        // Matched whole rather than split off, since a stored name may hold the mark between two parts.
+        val person = stored.filter { rest.startsWith(it + BETWEEN) }.maxByOrNull { it.length }
+        return number.toIntOrNull()?.let { Listing(it, written, NameForms.settled(written, correct, person)) }
+    }
+
+    /**
+     * Where on [line] each accepted name goes.
+     *
+     * A name standing more than once is told apart by order, which holds only where the reply lists it
+     * as often as it stands. Anywhere else nothing says which place was meant, and all are left.
+     */
+    private fun placed(line: String, names: List<Listing>): Map<IntRange, String> {
+        val found = names.map { it.written }.distinct().associateWith { standing(it, line) }
+        return names.groupBy { it.written }.flatMap { (written, listings) ->
+            // A given name inside a full one listed apart is part of that one and no place of its own.
+            val within = found.filterKeys { it.length > written.length }.values.flatten()
+            val own = found.getValue(written).filter { at -> within.none { at.first >= it.first && at.last <= it.last } }
+            if (own.size == listings.size) own.zip(listings) else emptyList()
+        }.mapNotNull { (at, listing) -> listing.settled?.let { at to it } }.toMap()
+    }
+
+    /** Every place [name] stands on [line] as whole words. */
+    private fun standing(name: String, line: String): List<IntRange> =
+        Regex("(?<![\\p{L}\\p{N}])${Regex.escape(name)}(?![\\p{L}\\p{N}])").findAll(line).map { it.range }.toList()
 
     private fun Piece.words(): String? = when (this) {
         is Piece.Prose -> text
@@ -92,7 +123,8 @@ class NameCheck(private val model: ModelProvider) {
 
     private companion object {
 
-        val EDIT = Regex("(\\d+): (.+?) => (.+)")
+        const val BETWEEN = " | "
+        val LISTING = Regex("(\\d+): (.+?) \\| (.+)")
 
         /** Room for a line per name and for the thinking that counts against it. */
         const val MAX_TOKENS = 8_192
@@ -101,36 +133,36 @@ class NameCheck(private val model: ModelProvider) {
             You proofread how people are named in a finished text. You change nothing else.
 
             You are given the names as they are stored and the text, one numbered line at a time.
-            Read every line, find each place a person is named, and report the ones that are wrong
-            in one of these two ways.
+            Go through the text line by line and list every place where a person is named in the
+            script of the text's own language, whether it is right or wrong: a full name, a given
+            name alone, a surname alone, a short or familiar form. Skip none, and skip no line. A name
+            in another script than the text's is listed only where it is not written as a stored name is.
 
-            1. The case is wrong. The text's language declines names, the name is written in that
-               language's script, and it stands in a case its sentence does not call for. Look
-               first for a full name left in the nominative: the person who was asked, told or
-               given something, the person something came from, is about or belongs to. Work out
-               what the verb, preposition or noun beside the name governs, and put every word of
-               the name in that case, the given name and the surname alike. This holds for any
-               person's name, stored or not. A word the language leaves unchanged stays unchanged,
-               and a name that is the subject of its verb stays in the nominative.
+            Reply with one line for each place, in the order the places stand in the text, and nothing
+            else. Each has four parts:
 
-            2. The name is not the stored one. A person on the list is written in another script
-               than their stored name, or by a short or familiar form of it. Write the stored name
-               instead. A stored name in a script the language does not decline is written exactly
-               as stored, with no ending, wherever it stands. A stored name in the language's own
-               script takes the case its place needs. Do this only where it is certain which stored
-               person is meant: where two could be, or none is, leave the text as it is.
+            <line number>: <written> | <stored> | <case> | <correct>
 
-            Leave alone an account handle, an address, a link, the name of a company, a product or
-            a place, and anything between quotation marks.
+            <written> is the name exactly as the line has it, with no word beside it.
 
-            Reply with one line for each correction and nothing else:
+            <stored> is the stored name of the person meant, copied exactly from the list. Compare
+            across scripts: a stored name in another script may be written in the text by its sound,
+            or by a short or familiar form of its given name. Where two stored people could be meant,
+            or none is, write a hyphen.
 
-            <line number>: <phrase as written> => <phrase corrected>
+            <case> is the case the place calls for, whatever case the name now stands in. Work it out
+            from the verb, preposition or noun that governs the name. The second of two names joined
+            by a conjunction takes the same case as the first. The subject of a verb is nominative.
 
-            Copy the phrase from the line exactly, with a word or two beside the name so that the
-            phrase stands only once in that line, and repeat those words unchanged in the corrected
-            phrase. Where one line holds two wrong names, write two lines. Where nothing is wrong,
-            reply with the one word: none
+            <correct> is the name as that place should have it. Where the stored name is in another
+            script than the text's, it is the stored name, letter for letter, with no ending.
+            Otherwise it is the name in the case you gave, every word of it, the given name and the
+            surname alike: the stored name where there is one, and the written name where there is a
+            hyphen. It is often the same as <written>.
+
+            Leave out an account handle, an address, a link, the name of a company, a product or a
+            place, and anything between quotation marks. Where there is no place to list, reply with
+            the one word: none
         """.trimIndent()
     }
 }

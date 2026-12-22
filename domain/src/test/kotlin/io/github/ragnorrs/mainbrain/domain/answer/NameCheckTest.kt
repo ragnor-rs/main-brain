@@ -11,7 +11,7 @@ import io.github.ragnorrs.mainbrain.domain.record.Source
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -23,54 +23,64 @@ import kotlin.test.assertTrue
 class NameCheckTest {
 
     @Test
-    fun `every word of a full name takes the ending its sentence needs`() {
+    fun `every word of a full name takes the ending its sentence needs, in the place that needs it`() {
         assertEquals(
             "Η Άννα ρώτησε τον Γιώργο Παππά, και ο Γιώργος Παππάς απάντησε",
             corrected(
                 "Η Άννα ρώτησε τον Γιώργος Παππάς, και ο Γιώργος Παππάς απάντησε",
-                "1: τον Γιώργος Παππάς => τον Γιώργο Παππά",
+                """
+                1: Άννα | - | nominative | Άννα
+                1: Γιώργος Παππάς | Γιώργος Παππάς | accusative | Γιώργο Παππά
+                1: Γιώργος Παππάς | Γιώργος Παππάς | nominative | Γιώργος Παππάς
+                """.trimIndent(),
             ),
         )
     }
 
     @Test
-    fun `a stored Latin name replaces a rendering of it and loses an ending it was given`() {
-        assertEquals("ο John Smith, είπε", corrected("ο Τζον Σμιθ, είπε", "1: ο Τζον Σμιθ, => ο John Smith,"))
-        assertEquals("του John Smith εδώ", corrected("του John Smithου εδώ", "1: John Smithου => John Smith"))
+    fun `a stored Latin name is written as stored, whatever form of it the reply gives`() {
+        listOf("John Smith", "Τζον Σμιθ", "Τζον").forEach { given ->
+            assertEquals("ο John Smith, είπε", corrected("ο Τζον Σμιθ, είπε", "1: Τζον Σμιθ | John Smith | n | $given"))
+            assertEquals("στον John Smith.", corrected("στον Τζον.", "1: Τζον | John Smith | dative | $given"))
+        }
+        assertEquals("του John Smith", corrected("του John Smithου", "1: John Smithου | John Smith | n | John Smith"))
+        assertEquals("ο A | B εδώ", corrected("ο Άλφα εδώ", "1: Άλφα | A | B | nominative | A | B"))
     }
 
     @Test
     fun `an edit that is not to a name is refused`() {
         val line = "ο Γιώργος Παππάς πλήρωσε 500 ευρώ στον Τζον."
         listOf(
-            "1: πλήρωσε 500 => πλήρωσε 900",
-            "1: πλήρωσε 500 ευρώ => οφείλει 500 ευρώ",
-            // Another person, a name nobody stores, and a stored name cut short.
-            "1: ο Γιώργος Παππάς => ο Νίκος Βέργος",
-            "1: στον Τζον => στον Peter Brown",
-            "1: στον Τζον => στον John",
-            // A full name for another stored one, and a mark that goes with the name.
-            "1: ο Γιώργος Παππάς => ο Άρης Ράλλης",
-            "1: Τζον. => John Smith",
-            // A line that is not there, and a phrase the line does not hold.
-            "7: στον Τζον => στον John Smith",
-            "1: στην Τζον => στην John Smith",
+            "1: πλήρωσε 500 | - | n | πλήρωσε 900",
+            // A word or a mark of the sentence taken along with the name.
+            "1: Γιώργος Παππάς πλήρωσε | John Smith | n | John Smith",
+            "1: Τζον. | John Smith | n | John Smith",
+            // Another person, a name nobody stores, and one stored person for another.
+            "1: Γιώργος Παππάς | - | n | Νίκος Βέργος",
+            "1: Τζον | Peter Brown | n | Peter Brown",
+            "1: Γιώργος Παππάς | Άρης Ράλλης | n | Άρης Ράλλης",
+            // A line that is not there, a name the line does not hold, and a part missing.
+            "7: Τζον | John Smith | n | John Smith",
+            "1: Τζονι | John Smith | n | John Smith",
+            "1: Τζον => John Smith",
             "none",
         ).forEach { reply -> assertEquals(line, corrected(line, reply), "Applied: $reply") }
     }
 
     @Test
-    fun `a stored name is restored around the words of it already right`() {
-        assertEquals("ο John Smith εδώ", corrected("ο Τζον Smith εδώ", "1: ο Τζον Smith => ο John Smith"))
-        assertEquals("ο Άρης Ράλλης εδώ", corrected("ο Αρούλης Ράλλης εδώ", "1: Αρούλης Ράλλης => Άρης Ράλλης"))
-        assertEquals("η Maria de Silva", corrected("η Μαρία ντε Σίλβα", "1: η Μαρία ντε Σίλβα => η Maria de Silva"))
+    fun `a stored name is restored over a short form, another spelling and another script`() {
+        val restored = { from: String, to: String, stored: String -> assertEquals(to, NameForms.settled(from, to, stored)) }
+        restored("Αρούλης Ράλλης", "Άρης Ράλλης", "Άρης Ράλλης")
+        restored("Γιώργη", "Γιώργο Παππά", "Γιώργος Παππάς")
+        restored("Giorgos Pappas", "Γιώργο Παππά", "Γιώργος Παππάς")
+        restored("Μαρία ντε Σίλβα", "Maria de Silva", "Maria de Silva")
     }
 
     @Test
     fun `two people whose names begin alike are not two forms of one`() {
-        assertFalse(NameForms.permitted("Άννα", "Άντων", emptySet()))
-        assertFalse(NameForms.permitted("Όλγα", "Όλεγκ", emptySet()))
-        assertFalse(NameForms.permitted("David Brown", "David Jones", setOf("John Smith")))
+        assertNull(NameForms.settled("Άννα", "Άντων", null))
+        assertNull(NameForms.settled("Όλγα", "Όλεγκ", null))
+        assertNull(NameForms.settled("David Brown", "David Jones", null))
     }
 
     @Test
@@ -80,12 +90,12 @@ class NameCheckTest {
             "Λουδοβίκος βαν Μπετόβενος" to "Λουδοβίκο βαν Μπετόβενο",
             "Λέω Παππάς" to "Λου Παππά",
             "Γ.Παππάς" to "Γ.Παππά",
-        ).forEach { (from, to) -> assertTrue(NameForms.permitted(from, to, emptySet()), "$from => $to") }
+        ).forEach { (from, to) -> assertEquals(to, NameForms.settled(from, to, null)) }
     }
 
     @Test
     fun `an unfinished reply changes nothing, and the call keeps to its room`(): Unit = runBlocking {
-        val cut = ModelOutcome.Truncated("1: τον Γιώργος Παππάς => τον Γιώργο Παππά", TokenUsage.NONE)
+        val cut = ModelOutcome.Truncated("1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά", TokenUsage.NONE)
         val model = FakeModelProvider(listOf(FakeModelProvider.Reply.Returns(cut)))
         val answer = Answer.Composed(listOf(Variant("ρώτησε τον Γιώργος Παππάς")))
 
@@ -94,9 +104,20 @@ class NameCheckTest {
     }
 
     @Test
-    fun `a phrase standing twice in its line is left alone`() {
+    fun `a name standing more often than it is listed is left alone`() {
         val line = "Γιώργος Παππάς και Γιώργος Παππάς"
-        assertEquals(line, corrected(line, "1: Γιώργος Παππάς => Γιώργο Παππά"))
+        assertEquals(line, corrected(line, "1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"))
+    }
+
+    @Test
+    fun `a given name alone is told from the same one inside a full name`() {
+        assertEquals(
+            "ο Άρης Ράλλης και τον Άρη",
+            corrected(
+                "ο Άρης Ράλλης και τον Άρης",
+                "1: Άρης Ράλλης | Άρης Ράλλης | n | Άρης Ράλλης\n1: Άρης | - | accusative | Άρη",
+            ),
+        )
     }
 
     @Test
@@ -106,7 +127,7 @@ class NameCheckTest {
             listOf(Variant("Εισαγωγή", listOf(Claim("ρώτησε τον Γιώργος Παππάς", cites)))),
         )
         val model = FakeModelProvider(
-            listOf(FakeModelProvider.Reply.of("2: τον Γιώργος Παππάς => τον Γιώργο Παππά")),
+            listOf(FakeModelProvider.Reply.of("2: Γιώργος Παππάς | - | accusative | Γιώργο Παππά")),
         )
 
         val variant = NameCheck(model).corrected(answer, ROOM) { STORED }.variants.single()
@@ -115,7 +136,7 @@ class NameCheckTest {
         assertEquals(listOf(claim), variant.claims)
         assertTrue(Piece.Cited(claim) in variant.body)
         assertEquals("Εισαγωγή", variant.prose)
-        assertEquals(Effort.LOW, model.requests.single().effort)
+        assertEquals(Effort.MEDIUM, model.requests.single().effort)
     }
 
     @Test
@@ -133,7 +154,7 @@ class NameCheckTest {
     }
 
     private companion object {
-        val STORED = setOf("Γιώργος Παππάς", "Άρης Ράλλης", "John Smith", "Maria de Silva")
+        val STORED = setOf("Γιώργος Παππάς", "Άρης Ράλλης", "John Smith", "Maria de Silva", "A | B")
         const val ROOM = 100_000
     }
 }

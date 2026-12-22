@@ -12,51 +12,33 @@ import java.text.Normalizer
  */
 internal object NameForms {
 
-    /** Whether [corrected] may take the place of [written], where the material stores the names [stored]. */
-    fun permitted(written: String, corrected: String, stored: Set<String>): Boolean {
+    /**
+     * What may stand in place of [written], given that the model would write [correct] and takes the
+     * person for [stored], or null to leave the name alone.
+     *
+     * A stored name in a script that does not decline has one form, so it is taken from the store and
+     * not from the model, which knows whose name it is more reliably than it copies it.
+     */
+    fun settled(written: String, correct: String, stored: String?): String? {
+        val person = stored?.trim()?.split(BLANKS)
+        val name = if (stored != null && stored.none { it.isLetter() && !isLatin(it) }) stored.trim() else correct
         val from = written.split(' ')
-        val to = corrected.split(' ')
-        val head = from.zip(to).takeWhile { (a, b) -> a == b }.size
-        val tail = from.drop(head).reversed().zip(to.drop(head).reversed()).takeWhile { (a, b) -> a == b }.size
-        val before = bare(from.subList(head, from.size - tail))
-        val after = bare(to.subList(head, to.size - tail))
-        // The marks around a name are the sentence's, so an edit that moves one is not to a name.
-        val touchesOnlyWords = before != null && after != null && before.marks == after.marks
-        return touchesOnlyWords && before.words.size <= LONGEST && before.words.first().first().isUpperCase() &&
-            (
-                inflects(before.words, after.words) ||
-                    stored.any { restores(it.trim().split(BLANKS), from, to, head, tail) }
-                )
-    }
-
-    /** A run of words, and the marks standing before the first and after the last. */
-    private data class Bare(val words: List<String>, val marks: Pair<String, String>)
-
-    private fun bare(words: List<String>): Bare? {
-        val text = words.joinToString(" ")
-        val opening = text.takeWhile { !it.isLetter() }
-        val closing = text.drop(opening.length).takeLastWhile { !it.isLetter() }
-        val name = text.removePrefix(opening).removeSuffix(closing)
-        return if (name.isEmpty()) null else Bare(name.split(' '), opening to closing)
+        val to = name.split(BLANKS)
+        // A name and nothing beside it: a word or a mark of the sentence taken along would be lost.
+        val bounded = from.size <= LONGEST && from.last().first().isUpperCase() && written.first().isUpperCase() &&
+            written.last().isLetter() && name.last().isLetter()
+        return name.takeIf { bounded && (inflects(from, to) || (person != null && restores(person, from, to))) }
     }
 
     /**
-     * Whether the edit leaves [name] standing whole, over everything it changed and whatever words of
-     * the name it kept.
+     * Whether [to] is the stored [name] whole, in any case where its script declines.
      *
-     * Exactly as stored where its script does not decline, and in any case where it does. Where what
-     * it replaces is a name of several words in the same script, one word at least has to be the
-     * stored one, so that a full name never becomes one it shares nothing with.
+     * Where what it replaces is a name of several words in the same script, one word at least has to be
+     * the stored one, so that a full name never becomes one it shares nothing with.
      */
-    private fun restores(name: List<String>, from: List<String>, to: List<String>, head: Int, tail: Int): Boolean {
-        val starts = maxOf(0, to.size - tail - name.size)..minOf(head, to.size - name.size)
-        return starts.any { start ->
-            val after = bare(to.subList(start, start + name.size))?.words
-            val before = bare(from.subList(start, from.size - (to.size - start - name.size)))?.words.orEmpty()
-            val whole = after == name || (after != null && inflects(name, after))
-            whole && (before.size < 2 || !sameScript(before, name) || before.any { a -> name.any { b -> kin(a, b) } })
-        }
-    }
+    private fun restores(name: List<String>, from: List<String>, to: List<String>): Boolean =
+        (to == name || inflects(name, to)) &&
+            (from.size < 2 || !sameScript(from, name) || from.any { a -> name.any { b -> kin(a, b) } })
 
     /** One word of two names being the same word, whatever ending either carries. */
     private fun kin(a: String, b: String): Boolean =
