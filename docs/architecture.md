@@ -2228,12 +2228,14 @@ how many threads a shape reads is the bound on this too.
 **A drafted reply answers what the other party left open, and the instruction has to say so because
 nothing else does.** Every other rule a draft is held to — the register of the thread, two or three
 that genuinely differ, no placeholders, nothing stated beyond the material, and which side of the
-thread it is written from — is satisfied in full by a summary of the sender's own earlier turns. That
-summary is fluent, correctly attributed and grounded, and the other party was present for all of it,
-so it moves nothing on and nothing downstream can see the difference: a draft carries no claims by
-design, so the grounding check has nothing to bite on. Where a thread leaves nothing open the rule
-does not lapse but inverts — the drafts say less and come back close to one another, because
-inventing something to answer re-opens what was settled and asks the other party to decide it again.
+thread it is written from — is satisfied in full by a summary of the sender's own earlier turns.
+That summary is fluent, correctly attributed and grounded, and the other party was present for all
+of it, so it moves nothing on and nothing downstream can see the difference: a draft carries no
+claims by design, so the grounding check has nothing to bite on. Where the latest exchange leaves
+nothing open the rule does not lapse but turns to the rest of the thread: the drafts carry something
+still outstanding between the two parties, and where nothing is, say that nothing is waiting.
+Writing back only that a message was understood moves nothing on, and inventing something to answer
+re-opens what was settled and asks the other party to decide it again.
 
 **The sender's own turns are offered for two purposes, and the instruction states both, because
 stating only the first is what makes the restatement the easiest draft to write.** They are the
@@ -2262,8 +2264,9 @@ detail is not, and a fact something since has put back in question is the except
 afresh. Each draft is required to carry something its readers do not have, which is the same rule
 stated as a thing to do: told only what not to send, a model sends the nearest thing outside the
 prohibition. The bound is carried into the nothing-open case rather than handed off with it, because
-the rule for that case bounds a confirmation's length and not its content, and the thread with
-nothing obviously open is the one that invites the summary in the first place.
+the rule for that case says which thing a draft raises and the recipient has already read about that
+thing, and the thread with nothing obviously open is the one that invites the summary in the first
+place.
 
 **The drafts differ in how they say it and not in how much of it they say, and the invariant needs
 stating because the rule asking them to differ is answered most cheaply by dividing the material
@@ -2281,16 +2284,13 @@ same facts beside that prohibition is a prompt that forbids a reading and then a
 **What is owed is the test, and it reaches past the exchange being answered**, since a request
 further back that nothing has met is still owed. Keyed on the marked exchange alone the invariant
 would leave a partition across exactly the material the sibling rule admits, so it names both
-sources. **The whole rule is conditioned on the thread leaving something open**, which is what
-keeps it clear of the nothing-open case: the same short message at two lengths is the honest answer
-there, and that is a difference in content, so any sentence left standing over the drafts at large
-would forbid it — a single clause disclaiming the owed half would not reach the ones about dividing
-the material. The condition opens the rule and its close repeats that none of it applies, which
-leaves what a draft says on a settled thread stated in one place. The sentence naming the kinds a
-draft is built out of offers them in a disjunction, which reads as a choice to make per draft; the
-enumeration is what makes it usable, so it carries what it is — kinds to look for, not alternatives
-to pick between — under the same condition, which keeps *what has changed since* from being
-required of every draft on a thread that is settled.
+sources. **It holds on a thread whose latest exchange asks nothing as well.** What the drafts carry
+there is settled in one place, by the rule for that case, and it is the same thing in each of them,
+so nothing here has to be lifted for it. The sentence naming the kinds a draft is built out of
+offers them in a disjunction, which reads as a choice to make per draft; the enumeration is what
+makes it usable, so it carries what it is — kinds to look for, not alternatives to pick between —
+and is conditioned on the exchange leaving something owed, which leaves every other thread to the
+rule for it.
 
 **All of the drafts are aimed at one thing, which is the same defect reached through the clause that
 keeps the rest of the material in bounds.** That clause holds: a request further back that nothing
@@ -2302,18 +2302,31 @@ only thing to answer, it is what every draft answers: stated unconditionally the
 the one sendable reply on that thread, and a rule the correct answer breaks is discounted wholesale
 rather than obeyed narrowly.
 
-**What makes that inversion fire is what the latest exchange still leaves waiting on the sender,
-and not which party wrote last.** The other party writes last on an active thread, so a test keyed
-on the sender having written last cannot fire in the ordinary case at all; that party having written
-last is one way the condition is satisfied rather than the test for it. Three things bound it, each
-of them a reading the condition would otherwise invert: a question the sender has already answered
-is not one still asked, an undertaking they gave and have not reported on is still theirs to write
-about however little the other party asked for, and a question put to somebody else in a thread
-other people are in is not put to them — so an addressee is what the instruction sends the model to,
-not a sender. The count is not narrowed for the case, because the runner holds every reply to the
-shape's range: what the instruction names instead is the alternatives, one short message at
-different lengths. That the exchange asked nothing is reported to the reader in a cited claim line,
-which is what keeps a short pair of drafts readable as the answer rather than as a thin reply.
+**What turns the drafts to the rest of the thread is what the latest exchange still leaves waiting on
+the sender, and not which party wrote last.** The other party writes last on an active thread, so a
+test keyed on the sender having written last cannot fire in the ordinary case at all; that party
+having written last is one way the condition is satisfied rather than the test for it. Three things
+bound it, each of them a reading the condition would otherwise invert: a question the sender has
+already answered is not one still asked, an undertaking they gave and have not reported on is still
+theirs to write about however little the other party asked for, and a question put to somebody else
+in a thread other people are in is not put to them — so an addressee is what the instruction sends
+the model to, not a sender. Nor does the last turn decide it alone, since an earlier marked turn
+still unmet leaves the exchange open.
+
+**What the drafts then carry is named in one order, because the count is not narrowed for the
+case**: the runner holds every reply to the shape's range. What the request itself asks to have
+written comes before any of it. Otherwise an older request nothing has met comes first; then one
+thing still outstanding in that conversation — a question of the sender's that went unanswered, an
+arrangement never confirmed, an undertaking nothing reports as done — with what waits on the other
+party before what waits on the sender; and where there is neither, that nothing is waiting in that
+conversation, which is as far as the search went. An acknowledgement is not in that order, being one
+message however it is worded. Raising what the thread holds is not the invention the rule forbids;
+opening a subject it does not hold is. An undertaking of the sender's own is reported as the
+material has it, neither called done nor promised afresh. Where no turn carries the sender's mark,
+whose question or undertaking a thing was cannot be told, so it is asked after without being given
+to either side. That the exchange leaves the sender nothing to answer is reported to the reader in a
+cited claim line whichever of them the drafts carry, which is what says why the drafts answer none
+of it.
 
 **Which turns a reply is aimed at is selected where it can be computed, and marked on the material,
 because a draft's material is ordered by relevance and not by time.** A shape reading several threads has
