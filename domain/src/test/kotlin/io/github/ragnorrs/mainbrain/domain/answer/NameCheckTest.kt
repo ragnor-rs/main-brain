@@ -29,9 +29,9 @@ class NameCheckTest {
             corrected(
                 "Η Άννα ρώτησε τον Γιώργος Παππάς, και ο Γιώργος Παππάς απάντησε",
                 """
-                1: Άννα | - | nominative | Άννα
-                1: Γιώργος Παππάς | Γιώργος Παππάς | accusative | Γιώργο Παππά
-                1: Γιώργος Παππάς | Γιώργος Παππάς | nominative | Γιώργος Παππάς
+                100: Άννα | - | nominative | Άννα
+                100: Γιώργος Παππάς | Γιώργος Παππάς | accusative | Γιώργο Παππά
+                100: Γιώργος Παππάς | Γιώργος Παππάς | nominative | Γιώργος Παππάς
                 """.trimIndent(),
             ),
         )
@@ -40,30 +40,31 @@ class NameCheckTest {
     @Test
     fun `a stored Latin name is written as stored, whatever form of it the reply gives`() {
         listOf("John Smith", "Τζον Σμιθ", "Τζον").forEach { given ->
-            assertEquals("ο John Smith, είπε", corrected("ο Τζον Σμιθ, είπε", "1: Τζον Σμιθ | John Smith | n | $given"))
-            assertEquals("στον John Smith.", corrected("στον Τζον.", "1: Τζον | John Smith | dative | $given"))
+            val whole = "100: Τζον Σμιθ | John Smith | n | $given"
+            assertEquals("ο John Smith, είπε", corrected("ο Τζον Σμιθ, είπε", whole))
+            assertEquals("στον John Smith.", corrected("στον Τζον.", "100: Τζον | John Smith | dative | $given"))
         }
-        assertEquals("του John Smith", corrected("του John Smithου", "1: John Smithου | John Smith | n | John Smith"))
-        assertEquals("ο A | B εδώ", corrected("ο Άλφα εδώ", "1: Άλφα | A | B | nominative | A | B"))
+        assertEquals("του John Smith", corrected("του John Smithου", "100: John Smithου | John Smith | n | John Smith"))
+        assertEquals("ο A | B εδώ", corrected("ο Άλφα εδώ", "100: Άλφα | A | B | nominative | A | B"))
     }
 
     @Test
     fun `an edit that is not to a name is refused`() {
         val line = "ο Γιώργος Παππάς πλήρωσε 500 ευρώ στον Τζον."
         listOf(
-            "1: πλήρωσε 500 | - | n | πλήρωσε 900",
+            "100: πλήρωσε 500 | - | n | πλήρωσε 900",
             // A word or a mark of the sentence taken along with the name.
-            "1: Γιώργος Παππάς πλήρωσε | John Smith | n | John Smith",
-            "1: Τζον. | John Smith | n | John Smith",
-            "1: Γιώργος Παππάς πλήρωσε 500 ευρώ στον Τζον | John Smith | n | John Smith",
+            "100: Γιώργος Παππάς πλήρωσε | John Smith | n | John Smith",
+            "100: Τζον. | John Smith | n | John Smith",
+            "100: Γιώργος Παππάς πλήρωσε 500 ευρώ στον Τζον | John Smith | n | John Smith",
             // Another person, a name nobody stores, and one stored person for another.
-            "1: Γιώργος Παππάς | - | n | Νίκος Βέργος",
-            "1: Τζον | Peter Brown | n | Peter Brown",
-            "1: Γιώργος Παππάς | Άρης Ράλλης | n | Άρης Ράλλης",
+            "100: Γιώργος Παππάς | - | n | Νίκος Βέργος",
+            "100: Τζον | Peter Brown | n | Peter Brown",
+            "100: Γιώργος Παππάς | Άρης Ράλλης | n | Άρης Ράλλης",
             // A line that is not there, a name the line does not hold, and a part missing.
             "7: Τζον | John Smith | n | John Smith",
-            "1: Τζονι | John Smith | n | John Smith",
-            "1: Τζον => John Smith",
+            "100: Τζονι | John Smith | n | John Smith",
+            "100: Τζον => John Smith",
             "none",
         ).forEach { reply -> assertEquals(line, corrected(line, reply), "Applied: $reply") }
     }
@@ -99,7 +100,7 @@ class NameCheckTest {
 
     @Test
     fun `an unfinished reply changes nothing, and the call keeps to its room`(): Unit = runBlocking {
-        val cut = ModelOutcome.Truncated("1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά", TokenUsage.NONE)
+        val cut = ModelOutcome.Truncated("100: Γιώργος Παππάς | - | accusative | Γιώργο Παππά", TokenUsage.NONE)
         val model = FakeModelProvider(listOf(FakeModelProvider.Reply.Returns(cut)))
         val answer = Answer.Composed(listOf(Variant("ρώτησε τον Γιώργος Παππάς")))
 
@@ -110,33 +111,33 @@ class NameCheckTest {
     @Test
     fun `a name one reading passes over is taken from the other`() {
         val line = "ο Τζον Smith ρώτησε τον Γιώργος Παππάς"
-        val right = "1: Τζον Smith | John Smith | n | John Smith"
-        val partial = "1: Τζον | John Smith | n | John Smith\n1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"
+        val right = "100: Τζον Smith | John Smith | n | John Smith"
+        val partial = "100: Τζον | John Smith | n | John Smith\n100: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"
         listOf(listOf(right, partial), listOf(partial, right)).forEach { (first, second) ->
             assertEquals("ο John Smith ρώτησε τον Γιώργο Παππά", corrected(line, first, second))
         }
-        val given = "1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"
+        val given = "100: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"
         assertEquals("τον Γιώργο Παππά", corrected("τον Γιώργος Παππάς", "none", given))
     }
 
     @Test
     fun `half of a name listed alone does not say the other half twice`() {
-        val given = "1: Τζον | John Smith | n | John Smith"
-        val surname = "1: Σμιθ | John Smith | n | John Smith"
+        val given = "100: Τζον | John Smith | n | John Smith"
+        val surname = "100: Σμιθ | John Smith | n | John Smith"
         listOf("ο Τζον Smith είπε", "ο John Σμιθ είπε", "ο Τζον Σμιθ είπε").forEach { line ->
             assertEquals(line, corrected(line, "$given\n$surname"))
         }
         val greek = "τον Γιώργος Παππάς"
-        assertEquals(greek, corrected(greek, "1: Γιώργος | Γιώργος Παππάς | accusative | Γιώργο Παππά"))
+        assertEquals(greek, corrected(greek, "100: Γιώργος | Γιώργος Παππάς | accusative | Γιώργο Παππά"))
     }
 
     @Test
     fun `a stray blank costs nothing, and a stored name may end in a mark`() {
-        assertEquals("ο John Smith είπε", corrected("ο Τζον είπε", "1:  Τζον  |  John Smith | n | John Smith"))
-        val role = "1: Τζον Σμιθ | Ann Lee (HR) | n | Ann Lee (HR)"
+        assertEquals("ο John Smith είπε", corrected("ο Τζον είπε", "100:  Τζον  |  John Smith | n | John Smith"))
+        val role = "100: Τζον Σμιθ | Ann Lee (HR) | n | Ann Lee (HR)"
         assertEquals("η Ann Lee (HR) είπε", corrected("η Τζον Σμιθ είπε", role))
         val whole = "η Ann Lee (HR) είπε"
-        assertEquals(whole, corrected(whole, "1: Ann Lee | Ann Lee (HR) | n | Ann Lee (HR)"))
+        assertEquals(whole, corrected(whole, "100: Ann Lee | Ann Lee (HR) | n | Ann Lee (HR)"))
     }
 
     @Test
@@ -151,7 +152,7 @@ class NameCheckTest {
     fun `the prose and the body are corrected alike whatever blanks stand around a line`(): Unit = runBlocking {
         val line = "ρώτησε τον Γιώργος Παππάς"
         val answer = Answer.Composed(listOf(Variant(prose = line, body = listOf(Piece.Prose("  $line ")))))
-        val reply = FakeModelProvider.Reply.of("1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά")
+        val reply = FakeModelProvider.Reply.of("100: Γιώργος Παππάς | - | accusative | Γιώργο Παππά")
         val variant = NameCheck(FakeModelProvider(listOf(reply))).corrected(answer, ROOM) { STORED }.variants.single()
         assertEquals("ρώτησε τον Γιώργο Παππά", variant.prose)
         assertEquals(listOf<Piece>(Piece.Prose("  ρώτησε τον Γιώργο Παππά ")), variant.body)
@@ -161,14 +162,14 @@ class NameCheckTest {
     fun `a stored name already beside its short form is not said twice`() {
         assertEquals(
             "στον John Smith, είπε",
-            corrected("στον Τζον (John Smith), είπε", "1: Τζον | John Smith | dative | John Smith"),
+            corrected("στον Τζον (John Smith), είπε", "100: Τζον | John Smith | dative | John Smith"),
         )
     }
 
     @Test
     fun `a name standing more often than it is listed is left alone`() {
         val line = "Γιώργος Παππάς και Γιώργος Παππάς"
-        assertEquals(line, corrected(line, "1: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"))
+        assertEquals(line, corrected(line, "100: Γιώργος Παππάς | - | accusative | Γιώργο Παππά"))
     }
 
     @Test
@@ -177,7 +178,7 @@ class NameCheckTest {
             "ο Άρης Ράλλης και τον Άρη",
             corrected(
                 "ο Άρης Ράλλης και τον Άρης",
-                "1: Άρης Ράλλης | Άρης Ράλλης | n | Άρης Ράλλης\n1: Άρης | - | accusative | Άρη",
+                "100: Άρης Ράλλης | Άρης Ράλλης | n | Άρης Ράλλης\n100: Άρης | - | accusative | Άρη",
             ),
         )
     }
@@ -189,7 +190,7 @@ class NameCheckTest {
             listOf(Variant("Εισαγωγή", listOf(Claim("ρώτησε τον Γιώργος Παππάς", cites)))),
         )
         val model = FakeModelProvider(
-            listOf(FakeModelProvider.Reply.of("2: Γιώργος Παππάς | - | accusative | Γιώργο Παππά")),
+            listOf(FakeModelProvider.Reply.of("477: Γιώργος Παππάς | - | accusative | Γιώργο Παππά")),
         )
 
         val variant = NameCheck(model).corrected(answer, ROOM) { STORED }.variants.single()
@@ -199,6 +200,17 @@ class NameCheckTest {
         assertTrue(Piece.Cited(claim) in variant.body)
         assertEquals("Εισαγωγή", variant.prose)
         assertTrue(model.requests.all { it.effort == Effort.MEDIUM })
+    }
+
+    @Test
+    fun `no two lines are called the same, and none is called by its place`(): Unit = runBlocking {
+        val model = FakeModelProvider()
+        val lines = (1..1_000).map { "γραμμή $it" }
+        NameCheck(model).corrected(Answer.Composed(listOf(Variant(lines.joinToString("\n")))), ROOM) { STORED }
+
+        val called = Regex("(?m)^(\\d+): γραμμή").findAll(model.requests.first().prompt).map { it.groupValues[1] }
+        assertEquals(1_000, called.toSet().size)
+        assertTrue(called.zipWithNext().none { (one, next) -> next.toInt() == one.toInt() + 1 })
     }
 
     @Test

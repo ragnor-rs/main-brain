@@ -61,7 +61,7 @@ class NameCheck(private val model: ModelProvider) {
             reply.lines().mapNotNull { listing(it.trim(), stored) }.groupBy { it.line }
         }
         return lines.mapIndexedNotNull { index, line ->
-            val edits = listed.flatMap { names -> placed(line, names[index + 1].orEmpty()).entries }
+            val edits = listed.flatMap { names -> placed(line, names[label(index)].orEmpty()).entries }
             val wanted = edits.filter { (at, name) ->
                 // The name may stand there whole already, the reply having listed the front of it.
                 val stands = line.startsWith(name, at.first) && name.length > at.last - at.first
@@ -160,13 +160,24 @@ class NameCheck(private val model: ModelProvider) {
         stored.sorted().forEach { appendLine("- $it") }
         appendLine()
         appendLine("Text:")
-        lines.forEachIndexed { index, line -> appendLine("${index + 1}: $line") }
+        lines.forEachIndexed { index, line -> appendLine("${label(index)}: $line") }
     }
 
     private companion object {
 
         const val BETWEEN = " | "
         val LISTING = Regex("(\\d+): *(\\S.*?) +\\| +(.+)")
+
+        /**
+         * What the line at [index] is called. Out of order, because a model given lines numbered in
+         * turn counts them instead of copying the number, and a miscount puts a name on another line.
+         */
+        fun label(index: Int): Int = LABELS + index * STEP % SPREAD + index / SPREAD * SPREAD
+
+        /** Three digits each; the step shares no factor with the spread, so no two lines share one. */
+        const val LABELS = 100
+        const val SPREAD = 900
+        const val STEP = 377
 
         /** How many times one text is read. */
         const val READINGS = 2
@@ -177,7 +188,8 @@ class NameCheck(private val model: ModelProvider) {
         val SYSTEM = """
             You proofread how people are named in a finished text. You change nothing else.
 
-            You are given the names as they are stored and the text, one numbered line at a time.
+            You are given the names as they are stored and the text. Each line of the text opens with a
+            number of its own; the numbers are in no order, so copy a line's number and never count.
             Go through the text line by line and list every place where a person is named in the
             script of the text's own language, whether it is right or wrong: a full name, a given
             name alone, a surname alone, a short or familiar form. Skip none, and skip no line. A name
@@ -186,7 +198,9 @@ class NameCheck(private val model: ModelProvider) {
             Reply with one line for each place, in the order the places stand in the text, and nothing
             else. Each has four parts:
 
-            <line number>: <written> | <stored> | <case> | <correct>
+            <number>: <written> | <stored> | <case> | <correct>
+
+            <number> is the one the line holding the name opens with, copied from it.
 
             <written> is the name exactly as the line has it, with no word beside it.
 
