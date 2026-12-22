@@ -752,7 +752,7 @@ deploy:
     grouping: none
     requires_role: none
     publishes: false
-  # The try-it target (`try_it` below): the whole stack from the item's tree, left up for a person
+  # The try-it target (`try_it` above): the whole stack from the item's tree, left up for a person
   # to drive. An entry of its own rather than a choice of `dev`, because `dev` states a background
   # run and the primary-checkout conditions, and a try-it target states neither: its command returns
   # within the try-it carrier's bound, and the tree it runs in is the item's. It finishes no card.

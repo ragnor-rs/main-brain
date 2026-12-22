@@ -497,8 +497,12 @@ else
   sidecar_bound="within ${SIDECAR_READY_SECONDS}s"
   # A try start's waits end at its own budget, whichever comes first.
   if [[ "${TRY:-0}" -eq 1 ]] && (( deadline > TRY_START_SECONDS )); then
+    (( SECONDS < TRY_START_SECONDS )) || die "the builds and the stack's start used the whole try
+       start budget of ${TRY_START_SECONDS}s, builds included, before the sidecar was asked. The
+       main checkout's containers are stopped; the tree's teardown (scripts/stack.sh down) starts
+       them again. Start once more with the builds warm, or with TRY_START_SECONDS raised."
     deadline=$TRY_START_SECONDS
-    sidecar_bound="by ${TRY_START_SECONDS}s into the try start"
+    sidecar_bound="by ${TRY_START_SECONDS}s into the try start, builds included"
   fi
   while (( SECONDS < deadline )); do
     ready=$(docker compose exec -T embeddings python -c \
@@ -511,8 +515,8 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['ready']
     sleep 5
   done
   [[ $ready == "True" ]] || die "the embeddings sidecar did not report ready
-       ${sidecar_bound}, so retrieval would have returned nothing and the suites
-       would have blamed the answer path. Its own log separates the two cases — still
+       ${sidecar_bound}, so retrieval would have returned nothing, which reads as
+       the answer path being broken. Its own log separates the two cases — still
        fetching, or a load that failed: docker compose logs embeddings."
 
   # **A sidecar that can embed is not a corpus that has been embedded, and the suite needs the
@@ -627,7 +631,7 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     if (( probe == 2 )); then
       die "could not read the index state out of postgres, so whether the corpus is indexed is
        unknown — which is not the same as it being cold, and this is the one failure that would
-       otherwise wait ${INDEX_DRAIN_SECONDS}s and then report a skip. The query is the index
+       otherwise wait ${index_bound}s and then report a skip. The query is the index
        pass's own definition of owed, so an unapplied migration reaches it as a missing column.
        What came back: ${PROBE_OUT:-nothing at all}"
     fi
@@ -692,8 +696,9 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
       why="the index still owes ${OWED} of ${RECORDS} record(s) after ${index_bound}s"
       # Nothing owed and still not caught up is the other way out of the wait: the pass kept up
       # and the count never stood still, which is ingestion's doing and not the index's.
-      (( OWED > 0 )) || why="the corpus was still arriving after ${index_bound}s: the
-    index owed nothing, and the ${RECORDS} record(s) it had read were not yet all of them"
+      (( OWED > 0 )) || why="the record count was not seen standing still within ${index_bound}s:
+    the index owed nothing at the last poll, but the ${RECORDS} record(s) it had read were not
+    seen to be all of them"
     fi
   fi
 
@@ -706,7 +711,8 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
     else
       index_state="the index had NOT caught up with this tree's store when the start returned: ${why}; a question needing material may be told there is nothing to answer from until it has"
     fi
-    say "Try start complete: ${index_state}. The stack stays up and the passes carry on in it. The
+    say "Try start complete: ${index_state}. No suite ran and nothing was scored, so this start
+    is not evidence that the stack answers. The stack stays up and the passes carry on in it. The
     tree's teardown (scripts/stack.sh down) brings it down, its volumes kept, and starts again the
     main checkout's containers this start stopped."
     exit 0

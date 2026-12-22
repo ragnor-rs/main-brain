@@ -118,9 +118,13 @@ hand_back() {
     [[ -n $container ]] || continue
     docker inspect --format '{{.Id}}' "$container" >/dev/null 2>&1 && ids+=("$container")
   done < "$record"
-  if [[ ${#ids[@]} -gt 0 ]] && ! docker start "${ids[@]}" >/dev/null 2>&1; then
-    fail "could not start the main checkout's stack again; start it with: docker start ${ids[*]}"
+  if [[ ${#ids[@]} -eq 0 ]]; then
+    rm -f "$record"
+    printf 'none of the main checkout'"'"'s containers this tree had stopped still exists, so nothing was started\n'
+    return 0
   fi
+  docker start "${ids[@]}" >/dev/null 2>&1 \
+    || fail "could not start the main checkout's stack again; start it with: docker start ${ids[*]}"
   rm -f "$record"
   printf 'started the main checkout'"'"'s stack again (%s container(s) this tree had stopped)\n' "${#ids[@]}"
 }
