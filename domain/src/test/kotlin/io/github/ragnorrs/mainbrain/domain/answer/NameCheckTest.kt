@@ -89,6 +89,11 @@ class NameCheckTest {
     }
 
     @Test
+    fun `a name that carries an ending is not put back as it is stored`() {
+        assertNull(NameForms.settled("Γιώργο Παππά", "Γιώργος Παππάς", "Γιώργος Παππάς"))
+    }
+
+    @Test
     fun `a hyphenated name, a particle and a very short name take their endings`() {
         listOf(
             "Παππάς-Ράλλης" to "Παππά-Ράλλη",

@@ -212,6 +212,8 @@ class NameCheck(private val model: ModelProvider) {
             <case> is the case the place calls for, whatever case the name now stands in. Work it out
             from the verb, preposition or noun that governs the name. The second of two names joined
             by a conjunction takes the same case as the first. The subject of a verb is nominative.
+            A name right after a preposition is never nominative, even where the two people act
+            together and the verb is plural: in "A with B came", B takes the case "with" governs.
 
             <correct> is the name as that place should have it. Where the stored name is in another
             script than the text's, it is the stored name, letter for letter, with no ending.

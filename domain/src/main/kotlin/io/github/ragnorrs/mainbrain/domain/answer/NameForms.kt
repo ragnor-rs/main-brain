@@ -24,13 +24,22 @@ internal object NameForms {
         val name = if (stored != null && stored.none { it.isLetter() && !isLatin(it) }) stored.trim() else correct
         val from = written.trim().split(BLANKS)
         val to = name.split(BLANKS)
-        // A name and nothing beside it: a word or a mark of the sentence taken along would be lost.
-        val bounded = from.size <= LONGEST && from.last().first().isUpperCase() && written.first().isUpperCase() &&
-            written.last().isLetter() && (name == stored?.trim() || name.last().isLetter()) &&
-            // More words written small than the name has are the sentence's own.
-            from.count { it.first().isLowerCase() } <= to.count { it.first().isLowerCase() }
-        return name.takeIf { bounded && (inflects(from, to) || (person != null && restores(person, from, to))) }
+        // A name goes wrong by being left as it is stored, so one that carries an ending keeps it.
+        val undone = to == person && from != to && inflects(from, to) && !name.any(::isLatin)
+        val ends = written.last().isLetter() && (name == stored?.trim() || name.last().isLetter())
+        return name.takeIf {
+            ends && nameAlone(from, to) && !undone &&
+                (inflects(from, to) || (person != null && restores(person, from, to)))
+        }
     }
+
+    /**
+     * Whether [from] is a name and nothing beside it: a word of the sentence taken along would be lost.
+     * More words written small than the name has are the sentence's own.
+     */
+    private fun nameAlone(from: List<String>, to: List<String>): Boolean =
+        from.size <= LONGEST && from.first().first().isUpperCase() && from.last().first().isUpperCase() &&
+            from.count { it.first().isLowerCase() } <= to.count { it.first().isLowerCase() }
 
     /**
      * Whether [to] is the stored [name] whole, in any case where its script declines.
