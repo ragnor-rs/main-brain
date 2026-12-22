@@ -2300,17 +2300,19 @@ the model to, not a sender. Nor does the last turn decide it alone, since an ear
 still unmet leaves the exchange open.
 
 **What the drafts then carry is named in one order, because the count is not narrowed for the
-case**: the runner holds every reply to the shape's range. An older request nothing has met comes
-first; then one thing still outstanding in that conversation — a question of the sender's that went
-unanswered, an arrangement never confirmed, an undertaking nothing reports as done — with what waits
-on the other party before what waits on the sender; and where there is neither, that nothing is
-waiting. An acknowledgement is not in that order, being one message however it is worded. Raising
-what the thread holds is not the invention the rule forbids; opening a subject it does not hold is.
-An undertaking of the sender's own is reported as the material has it, neither called done nor
-promised afresh, and where no turn carries the sender's mark only an arrangement never confirmed is
-raised, because whose question or undertaking anything else was cannot be told. That the exchange
-asked nothing is reported to the reader in a cited claim line, which is what says why the drafts
-answer none of it.
+case**: the runner holds every reply to the shape's range. What the request itself asks to have
+written comes before any of it. Otherwise an older request nothing has met comes first; then one
+thing still outstanding in that conversation — a question of the sender's that went unanswered, an
+arrangement never confirmed, an undertaking nothing reports as done — with what waits on the other
+party before what waits on the sender; and where there is neither, that nothing is waiting in that
+conversation, which is as far as the search went. An acknowledgement is not in that order, being one
+message however it is worded. Raising what the thread holds is not the invention the rule forbids;
+opening a subject it does not hold is. An undertaking of the sender's own is reported as the
+material has it, neither called done nor promised afresh. Where no turn carries the sender's mark,
+whose question or undertaking a thing was cannot be told, so it is asked after without being given
+to either side. That the exchange leaves the sender nothing to answer is reported to the reader in a
+cited claim line whichever of them the drafts carry, which is what says why the drafts answer none
+of it.
 
 **Which turns a reply is aimed at is selected where it can be computed, and marked on the material,
 because a draft's material is ordered by relevance and not by time.** A shape reading several threads has

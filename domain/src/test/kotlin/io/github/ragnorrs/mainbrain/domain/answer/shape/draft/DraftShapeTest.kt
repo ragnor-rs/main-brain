@@ -1163,10 +1163,6 @@ class DraftShapeTest {
             // **An order is stated because the drafts have to raise the same thing.** Told only to
             // find something outstanding, each draft may find its own, which is the partition the
             // completeness rule forbids.
-            //
-            // The claim line is pinned on its citation clause rather than its wording, because an
-            // uncited claim line is dropped and takes its variant with it — so what has to survive
-            // is the instruction to cite, not the sentence around it.
             val stages = shape(FakeRetrieval(), FakeIndex()).stages
             val carried = assertIs<Progress.Carried>(
                 stages[1].apply(Exchange(Request(text = "draft a reply"))),
@@ -1174,8 +1170,15 @@ class DraftShapeTest {
             val system = requireNotNull(carried.exchange.assembled).system.replace(WHITESPACE, " ")
 
             assertTrue(
-                system.contains("What every draft then carries is the first of these the material holds"),
+                system.contains("what every draft carries is the first of these the material holds"),
                 "what is left to write is given in no order, so each draft picks a thing of its own: $system",
+            )
+            assertTrue(
+                system.contains(
+                    "Where the request says what the message is to say, that is what every draft carries",
+                ),
+                "a request stating its own content is overridden by the order, or its content reads " +
+                    "as a subject the draft invented: $system",
             )
             assertTrue(
                 system.contains(
@@ -1190,10 +1193,29 @@ class DraftShapeTest {
                 "with several things outstanding nothing says which, so the drafts split over them: $system",
             )
             assertTrue(
-                system.contains("Third, where there is neither, that nothing is waiting on either side"),
+                system.contains("Third, where there is neither, that nothing is waiting in this conversation"),
                 "a thread with nothing outstanding is left with no answer, and the count fills it " +
                     "with an invention: $system",
             )
+        }
+
+    @Test
+    fun `an outstanding thing is raised without inventing, and the reader is told why`(): Unit =
+        runBlocking {
+            // **Raising what the thread holds sits beside three rules that could forbid it** — on
+            // inventing, on restating and on undertakings — so what is pinned is where each gives
+            // way to it and where it does not.
+            //
+            // The claim line is pinned whole: the citation, because an uncited claim line is dropped
+            // and takes its variant with it; the scope, because a line asked for only where nothing
+            // is waiting leaves a raised thing unexplained; and the wording, because an exchange the
+            // sender has already answered did ask something.
+            val stages = shape(FakeRetrieval(), FakeIndex()).stages
+            val carried = assertIs<Progress.Carried>(
+                stages[1].apply(Exchange(Request(text = "draft a reply"))),
+            )
+            val system = requireNotNull(carried.exchange.assembled).system.replace(WHITESPACE, " ")
+
             assertTrue(
                 system.contains("without calling it done, giving it a new date or adding to it"),
                 "an undertaking of the sender's with no recorded outcome may be reported done or " +
@@ -1205,9 +1227,13 @@ class DraftShapeTest {
                     "forbid, so the prompt argues with itself: $system",
             )
             assertTrue(
-                system.contains("the only outstanding thing to raise is an arrangement never confirmed"),
+                system.contains("ask how the matter stands, without saying whose it was or who owes it"),
                 "on material carrying no sender's mark a draft may chase the other party for the " +
-                    "sender's own undertaking: $system",
+                    "sender's own undertaking, or say nothing is waiting where something is: $system",
+            )
+            assertTrue(
+                system.contains("or it is itself the outstanding thing the drafts raise"),
+                "the bound on undertakings forbids carrying the one this rule asks for: $system",
             )
             assertTrue(
                 system.contains("Never write back only that a message was read or understood"),
@@ -1219,20 +1245,23 @@ class DraftShapeTest {
                     "forbids: $system",
             )
             assertTrue(
-                system.contains("citing the turn it ends in"),
-                "nothing carries to the reader that the exchange asked nothing, so drafts that " +
-                    "answer none of it read as a miss: $system",
+                system.contains(
+                    "Whichever of these the drafts carry, say in a claim line that the latest exchange " +
+                        "leaves nothing for the sender to answer, citing the turn it ends in",
+                ),
+                "the reader is not told why the drafts answer none of the exchange, or is told it " +
+                    "asked nothing where it asked and was answered: $system",
             )
         }
 
     @Test
-    fun `one rule covers a thread that asks nothing, and no second statement of it is left`(): Unit =
+    fun `one rule covers a thread that asks nothing, and neither old statement of it is left`(): Unit =
         runBlocking {
             // **Two rules over one case leave a model to pick a half**, and here the halves are
             // opposite: one offers an acknowledgement as the answer and the other forbids it. A pin
             // on the rule that is there passes with both in the prompt, so what is asserted is that
-            // no other paragraph speaks of an acknowledgement, which a second rule over this case
-            // has to do however it is worded.
+            // no other paragraph speaks of an acknowledgement and that neither old wording is back.
+            // A second rule in words of its own is beyond a pin on words, and is a reviewer's to see.
             val stages = shape(FakeRetrieval(), FakeIndex()).stages
             val carried = assertIs<Progress.Carried>(
                 stages[1].apply(Exchange(Request(text = "draft a reply"))),

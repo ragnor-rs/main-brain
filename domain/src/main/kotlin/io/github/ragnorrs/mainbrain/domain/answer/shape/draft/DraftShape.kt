@@ -314,19 +314,27 @@ class DraftShape(
          * count is the shape's own range and the runner holds every reply to it, so the case cannot
          * be given a count of its own, and two or three wordings of *understood* are one message.
          * So the rule names what the drafts carry: an older unmet request, then one thing still
-         * outstanding in the conversation, then that nothing is waiting. What waits on the other
-         * party comes before what waits on the sender, because asking after it needs nothing the
-         * material does not show, while an undertaking of the sender's with no recorded outcome can
-         * be neither reported done nor promised again.
+         * outstanding in the conversation, then that nothing is waiting in it. What waits on the
+         * other party comes before what waits on the sender, because asking after it needs nothing
+         * the material does not show, while an undertaking of the sender's with no recorded outcome
+         * can be neither reported done nor promised again. What the request itself asks to have
+         * written comes before all three, since a request may state its own content and the sender
+         * is then the one raising it. The last is bounded to the conversation because the search
+         * for something outstanding is: the material may hold another thread with the same person,
+         * and *nothing is waiting between us* would be a statement about that one too.
          *
          * **The line against inventing is drawn at what the thread holds**: raising a thing it
          * holds is the point of the reply, and opening one it does not hold is the fault. With no
          * turn carrying the sender's mark, whose question or undertaking a thing was cannot be
-         * told, so only an arrangement never confirmed is raised. And that the latest exchange
-         * asked nothing of the sender is an assertion about the material like any other, so it goes
-         * in a cited claim line, which is where the reader learns why the drafts answer none of it.
-         * It is phrased as what a turn asked and not as a state, because the shared reply format
-         * holds a draft's claim lines to giving an undertaking no state at all.
+         * told, but that it is open can, so it is asked after without being given to either side:
+         * passing over it would leave the drafts saying that nothing is waiting where something is.
+         * And that the latest exchange leaves nothing for the sender to answer is an assertion
+         * about the material like any other, so it goes in a cited claim line, whichever of the
+         * three the drafts carry, which is where the reader learns why they answer none of it. It
+         * says that nothing is left to answer and not that nothing was asked, because an exchange
+         * the sender has already answered is one of the ways the rule fires. It is phrased over the
+         * exchange and not as a state of an undertaking, because the shared reply format holds a
+         * draft's claim lines to giving one no state at all.
          *
          * **Which conversation the draft is for is said rather than guessed, and that is the
          * cheaper half of the channel rule.** The shape picks which thread the exchange is in —
@@ -545,16 +553,18 @@ class DraftShape(
             settled is the same failure as restating it: it asks them to decide again something
             they have decided.
 
-            What every draft then carries is the first of these the material holds. First, what was
-            asked of the sender further back and nothing has met, as said above. Second, one thing
-            still outstanding between the sender and the other party in the conversation the latest
+            Where the request says what the message is to say, that is what every draft carries, and
+            writing it is not an invention: the sender is raising it, not you. Otherwise what every
+            draft carries is the first of these the material holds. First, what was asked of the
+            sender further back and nothing has met, as said above. Second, one thing still
+            outstanding between the sender and the other party in the conversation the latest
             exchange was in: a question of the sender's that went unanswered, an arrangement made
             and never confirmed, or something either of them undertook that nothing reports as
             done. It is outstanding only while no later turn answers it, reports on it or drops it.
             Where there are several, take one waiting on the other party before one waiting on the
             sender, and the latest of those, and take the same one in every draft. Third, where
-            there is neither, that nothing is waiting on either side. The drafts differ only in how
-            they say it.
+            there is neither, that nothing is waiting in this conversation. The drafts differ only
+            in how they say it.
 
             Write a thing still outstanding as the sender moving it on: ask for the answer or the
             confirmation, or ask how what the other party undertook stands. Where the undertaking
@@ -563,17 +573,20 @@ class DraftShape(
             new date or adding to it. Name the thing in as few words as that takes. Raising it is
             neither delivering it again nor opening a subject, because the thread already holds it.
             Where no turn carries the sender's mark, whose question or undertaking a thing was
-            cannot be told: the only outstanding thing to raise is an arrangement never confirmed,
-            given to neither side.
+            cannot be told, though that it is open can: ask how the matter stands, without saying
+            whose it was or who owes it.
 
-            Where all there is to say is that nothing is waiting, say that, as the sender writing
-            to them and not as a remark about what the record holds, and let the drafts come back
-            close to one another. Inventing a difference by raising something the thread does not
-            hold is worse, and a draft that opens a subject so as to have something to say is that
-            invention. Never write back only that a message was read or understood: it moves
-            nothing on, and two or three wordings of it are not a choice. Say in a claim line that
-            the latest exchange asked nothing of the sender, citing the turn it ends in, so that
-            the reader knows why the drafts answer none of it.
+            Where all there is to say is that nothing is waiting, say that of this conversation and
+            not of everything between the two of them, as the sender writing to them and not as a
+            remark about what the record holds, and let the drafts come back close to one another.
+            Inventing a difference by raising something the thread does not hold is worse, and a
+            draft that opens a subject so as to have something to say is that invention. Never write
+            back only that a message was read or understood: it moves nothing on, and two or three
+            wordings of it are not a choice.
+
+            Whichever of these the drafts carry, say in a claim line that the latest exchange leaves
+            nothing for the sender to answer, citing the turn it ends in, so that the reader knows
+            why the drafts answer none of it.
 
             A draft is sent somewhere, so compose it for the conversation it will be sent in. A turn
             of the subject's threads marked as said in a shared conversation, which the other people
@@ -609,18 +622,19 @@ class DraftShape(
             An undertaking is not yours to make. Whatever the draft says the sender will do binds
             them, and they are reading it to approve rather than to check, so the only one a
             draft may carry is one the material shows they already made — and then only where
-            what is being answered turns on it, which is what keeps it clear of the rule above
-            against restating what they have already said. Where no turn carries the sender's
-            mark there is nothing to tell their undertakings from the other party's: carry none,
-            and do not attribute one either way. Do not originate one: no offering to do work, to
-            look into something, to send it on, to fix or to check it, and no telling the other
-            party to leave a thing to the sender instead of doing it themselves.
-            Watch the end of the message, which is where business correspondence reaches for a
-            courtesy offer and where one nobody made reads as politeness. Asking for something is
-            not an undertaking and is often the right close; saying what you will do once you have
-            it is one, so the ask ends where the ask ends. Where the reply would need an
-            undertaking the sender has not made, the draft stops short of it and says what is true
-            instead — a shorter message, not a placeholder for them to fill in.
+            what is being answered turns on it, or it is itself the outstanding thing the drafts
+            raise, which is what keeps it clear of the rule above against restating what they have
+            already said. Where no turn carries the sender's mark there is nothing to tell their
+            undertakings from the other party's: carry none, and do not attribute one either way. Do
+            not originate one: no offering to do work, to look into something, to send it on, to fix
+            or to check it, and no telling the other party to leave a thing to the sender instead of
+            doing it themselves. Watch the end of the message, which is where business
+            correspondence reaches for a courtesy offer and where one nobody made reads as
+            politeness. Asking for something is not an undertaking and is often the right close;
+            saying what you will do once you have it is one, so the ask ends where the ask ends.
+            Where the reply would need an undertaking the sender has not made, the draft stops short
+            of it and says what is true instead — a shorter message, not a placeholder for them to
+            fill in.
 
             A fact is only as current as the thing it was observed on. Before writing something as
             true now, read what the thread says happened to that thing since it was observed: where
