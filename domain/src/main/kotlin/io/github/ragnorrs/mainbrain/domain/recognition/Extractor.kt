@@ -199,13 +199,13 @@ class Extractor(
      * **The three ways a line produces no candidate are counted apart, because they mean different
      * things.** A line the parser cannot read at all says the model is answering in a shape this
      * build does not know — a prompt and a parser that have drifted apart, which is a total failure
-     * worth a deployment's attention. A line read perfectly and refused by a rule — a finding placed
-     * on a context message, an attribute whose subject field is not the author's own label — is the
-     * ordinary course of events and will happen on most sweeps. And a line naming [UNLISTED] is
-     * neither: it is the stage saying it met a fact outside the closed vocabulary, which is the
-     * answer the instruction asks for and the one figure that says how often that happens. Folded
-     * into one figure the routine case buries the
-     * total one, which is the shape that made four unrelated answer-path failures read as one.
+     * worth a deployment's attention. A line read perfectly and refused by a rule — a finding
+     * placed on a context message, an attribute whose subject field is not the author's own label,
+     * an undertaking named as [PERSONAL] — is the ordinary course of events and will happen on most
+     * sweeps. And a line naming [UNLISTED] is neither: it is the stage saying it met a fact outside
+     * the closed vocabulary, which is the answer the instruction asks for and the one figure that
+     * says how often that happens. Folded into one figure the routine case buries the total one,
+     * which is the shape that made four unrelated answer-path failures read as one.
      *
      * None asks for a restatement, which is why all three travel on [Candidacy.Found] rather than
      * being inferred later from how many replies came back — and why refusing a reading here rather
@@ -1297,7 +1297,7 @@ class Extractor(
          * afterwards: a speaker who puts something off and says who does it next has made a
          * commitment, and a rule keyed on the deferring itself would lose it. The clause refusing
          * such a sentence however firm a time it carries is what settles it against the deadline
-         * rule two paragraphs below, which sends a date something is wanted by to a commitment —
+         * rule in the event paragraph, which sends a date something is wanted by to a commitment —
          * scoped, in its turn, to where somebody is to do the thing.
          *
          * **What is stored as a commitment is also required to be about the work, and that is
@@ -1333,7 +1333,7 @@ class Extractor(
          * **Its exclusion is there because the recall is otherwise bought with precision**, and
          * it says that excluding something reclassifies nothing. Told only what is not an event,
          * the model looks for the next closest kind and finds the commitment, which this rule has
-         * no measurement to move: the sentence is what holds the other three still. The rates for
+         * no measurement to move: the sentence is what holds the other kinds still. The rates for
          * both halves are in the issue this was filed as, which is where a rate belongs.
          *
          * **A dateless event is this stage's to produce and the comparison stage's to describe,

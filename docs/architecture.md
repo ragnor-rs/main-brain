@@ -904,10 +904,11 @@ is keyed on what the thing is about and never on who does it, how small it is or
 conversation it is in, and a case that cannot be told stays a commitment, because a
 narrowing that takes sound work with it is worse than the noise it removes. A firm time does
 not make such a sentence a commitment. The stage finds the undertaking first, by a definition
-that says nothing of the subject, and only then names it as work or as a kind of its own, so every
-undertaking is settled as one or the other, and the line is refused: nothing is stored from it
-and it asks for no restatement. The rule governs only the readings made under it: a re-derivation upserts and
-retires nothing, so a row a broader wording produced stays in the store.
+that says nothing of the subject, and only then names it as work or as a kind of its own, so
+every undertaking is settled as one or the other. A personal line is refused: nothing is
+stored from it and it asks for no restatement. The rule governs only the readings made under
+it: a re-derivation upserts and retires nothing, so a row a broader wording produced stays in
+the store.
 
 **A candidate binding two parties comes back as one reading per party, because a row holds
 one obliged party.** A sentence putting one participant on a piece of work and another on
@@ -1080,8 +1081,8 @@ says whether that rule is holding, and because the parser tests membership alone
 a synonym of an entry already held with a relation genuinely new. An empty field is a
 prompt and a parser out of step, reported with the lines that would not parse. Summed,
 none of the three could be read for what it means. The rules declining a finding over
-where it sits or whom it is about are reported separately again, for the same reason: they
-fire as a conversation grows.
+where it sits, whom it is about or its being a personal undertaking are reported separately
+again, for the same reason: they fire in the ordinary course of a conversation.
 
 **A fourth refusal reaches the same stage and is read off the value rather than the
 field.** A legal entry over a value of a sort it does not take is invisible to every figure

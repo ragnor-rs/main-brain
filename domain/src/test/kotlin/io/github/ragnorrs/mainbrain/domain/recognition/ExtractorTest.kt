@@ -1020,7 +1020,7 @@ class ExtractorTest {
      * **What the rule cannot do is give the refusal a report of its own**, which is the shape the
      * fourth kind's own wording calls the strongest an instruction can take. Nothing is stored
      * from a refused sentence and no counter sees it: the window comes back holding none of the
-     * four and is settled as one. So the instruction closes the routes instead, and that is what
+     * five and is settled as one. So the instruction closes the routes instead, and that is what
      * these pins hold.
      */
     @Test
@@ -1150,7 +1150,8 @@ class ExtractorTest {
             "any payment between the participants",
             "in place of commitment where the thing is plainly for a participant as a person",
             // The bound, and what settles a dated favour against the deadline rule.
-            "Never settle it by who is to do the thing, how small it is, how firm a time it carries",
+            "Never settle it by who is to do the thing, how small it is, how firm a time it carries " +
+                "or what the messages around it are about",
             "Where you cannot tell which it is, it is a commitment",
             "always reported under one of the two names and never left out",
             "kind is commitment, ${Extractor.PERSONAL}, event, attribute or ${Extractor.UNLISTED}.",
