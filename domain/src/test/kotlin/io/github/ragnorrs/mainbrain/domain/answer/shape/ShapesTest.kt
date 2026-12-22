@@ -939,9 +939,9 @@ class ShapesTest {
                         "the reader as a word for something else: $system",
                 )
                 assertTrue(
-                    system.contains("A currency the material gives as a symbol keeps the symbol"),
-                    "/$command is told about codes and not about symbols, so a symbol is left to " +
-                        "the model: $system",
+                    system.contains("in several ways is written in one of them throughout your answer"),
+                    "/$command is told how each form is written and not to settle on one, so one " +
+                        "currency can reach the reader written two ways in one answer: $system",
                 )
                 assertTrue(
                     system.contains("say that it is given without one rather than supplying the likeliest"),
