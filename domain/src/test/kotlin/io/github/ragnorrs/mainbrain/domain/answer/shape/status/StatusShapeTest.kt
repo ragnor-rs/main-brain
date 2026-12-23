@@ -2408,6 +2408,19 @@ class StatusShapeTest {
                 "saying it for the group and on every item under it both satisfy the ask, so the " +
                     "reader gets the absence twice: $system",
             )
+            // An opening sentence in prose states the shared absence itself, so a reply can carry
+            // it unmarked there and marked in the line below. Both halves are needed: the form of
+            // the opening, and that no second line is added beside it.
+            assertTrue(
+                system.contains("Write each of those opening lines on a claim line"),
+                "the opening's form is left to the model, so the shared absence it states can " +
+                    "reach the reader unmarked: $system",
+            )
+            assertTrue(
+                system.contains("never a line added beside one that already says it"),
+                "asking for the absence on a claim line reads as asking for one more line, so an " +
+                    "opening that states it is followed by a second copy: $system",
+            )
             assertTrue(
                 system.contains("Never open a section with a line summarising the items beneath it"),
                 "nothing forbids the preamble, so each section opens with a sentence restating " +

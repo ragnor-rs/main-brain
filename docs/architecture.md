@@ -2781,7 +2781,10 @@ absence is only as checkable as the material a reader can see it was looked for 
 from one of them carrying no claim at all is rejected whole, retried once, and then degrades the
 way a reply with nothing left standing does. That refusal makes a claim line the only form an
 honest absence can take from one of these shapes: written as prose it is the answer the refusal
-discards, so what any rule about it can govern is its wording.
+discards, so what any rule about it can govern is its wording. An absence several reported items
+share, said once for the group, is a claim line in both of these shapes too, cited on the items it
+names. An interface marks a line for being an assertion, so the mark means the same in a status
+reply and in a brief, and never stands in front of a line the gate did not read.
 
 **What an absence may say is bounded over all five shapes, because no gate reads it.** The
 grounding check asks whether a cited span resolves and was retrieved, and for an ordinary claim a
