@@ -262,3 +262,10 @@ one reply in a hundred, so a case could only pass by not meeting it. The days th
 around the present are held by `StagesTest`, and that a reply carrying a correction is asked for once
 more and never lost by `RunnerTest`; the rate over real replies is read on a running stack for the
 item.
+
+**No case for a secret withheld from an answer.** It would need a message holding one, which this
+suite cannot plant without the closed loop above, and a real one is not a thing to go looking for.
+What counts as a secret, and what only looks like one, are held in-process by `SecretsTest`; that the
+stored message stays whole while every read of it is masked by `RetrievalStoreTest`; and that no
+request to the model provider carries one by `ClaudeProviderTest`. Every case here still reads an
+answer composed from the masked text.
