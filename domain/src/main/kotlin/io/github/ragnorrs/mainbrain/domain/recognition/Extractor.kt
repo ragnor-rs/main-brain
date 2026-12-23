@@ -1173,15 +1173,13 @@ class Extractor(
          *
          * **Interpolated into the instruction and refused by the parser, because a model echoes it
          * back.** Asked for a line per obliged party, it sometimes writes the header above its
-         * answer — and that line has the field count, so nothing about its shape tells it from a
-         * finding: the claim field reads `claim`, the party field reads `party` and resolves to
-         * nobody, and what would be stored is a commitment whose claim is the word claim.
+         * answer — and that line has the field count, so nothing about its shape tells it from an
+         * answer.
          *
-         * **Harmless while a reply was one line and not afterwards, which is why the rail arrives
-         * with the split.** Read as the single answer it cost one garbage finding; read as the
-         * opening of several it costs two, because it obliges nobody and the party rule then drops
-         * the real obligation that also obliges nobody. So the echo would displace a finding rather
-         * than merely adding one.
+         * **What the refusal protects is an event or an attribute.** Each is read off the first line
+         * alone, so a header left there would be the answer and the finding under it would be lost.
+         * A commitment is covered twice: the header's claim field reads `claim`, which is no claim
+         * by [claimsNothing], so [opened] passes over the line as well.
          *
          * One declaration for the prompt and the parser, so the line the instruction asks for and
          * the line the parser refuses cannot drift apart. The field count beside it is held to this
@@ -1342,8 +1340,9 @@ class Extractor(
          * nothing. A firm time does not make it a commitment, which is what settles it against the
          * deadline rule, as the same clause does for unowned work.
          *
-         * **Narrowing it changes new readings only.** A re-derivation upserts and nothing retires a
-         * commitment it no longer finds, so a row an earlier wording produced stays in the store.
+         * **Narrowing it reaches a stored row only where its messages are read again.** The pass then
+         * retires what the new reading no longer finds, so a row outside the horizon stays answered
+         * from.
          *
          * **The event kind is stated once, and the single statement is what makes it reliable.**
          * Given twice and incompatibly — a kind list requiring a stated time against a paragraph

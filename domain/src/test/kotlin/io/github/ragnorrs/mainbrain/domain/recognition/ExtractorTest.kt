@@ -2477,14 +2477,9 @@ class ExtractorTest {
      *
      * **Measured: asked for a line per obliged party, the model writes the header above its answer
      * on a sixth of replies.** That line carries the field count, so nothing about its shape tells
-     * it from a finding — the claim field reads the word claim and the party field resolves to
-     * nobody — and what would be stored is a commitment claiming nothing.
-     *
-     * **It is the split that makes it worse than untidy, which is why the rail arrives with it.**
-     * Read as the one answer a reply used to hold it cost a single garbage row. Read as the opening
-     * of several it obliges nobody, and the party rule then drops the real obligation that also
-     * obliges nobody — so the echo displaces a finding instead of merely adding one. Both halves
-     * are asserted here: the garbage row is absent, and the two real obligations both survive.
+     * it from an answer, and it obliges nobody: read as one, it would displace the real obligation
+     * that also obliges nobody. Both halves are asserted here: the header is no finding, and the
+     * two real obligations both survive.
      */
     @Test
     fun `the answer format's own header is not read as a finding`(): Unit = runBlocking {
@@ -2513,14 +2508,37 @@ class ExtractorTest {
     }
 
     /**
+     * The header is refused above an event and an attribute, which are read off one line.
+     *
+     * Neither passes over a line that claims nothing, so the header check alone keeps the finding
+     * under it.
+     */
+    @Test
+    fun `an echoed header above a one-line answer does not lose the finding`(): Unit = runBlocking {
+        listOf(
+            "event|m1|plain|none" to "none|none|none|The teams meet to review the tasks.",
+            "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|Acme Ltd",
+        ).forEach { (line, answer) ->
+            listOf(Extractor.REWRITE_FORMAT, "date | predicate | party | claim").forEach { header ->
+                val restated = Extractor(FakeModelProvider()).restated(window(), line, replied("$header\n$answer"))
+
+                assertEquals(
+                    listOf(answer.substringAfterLast('|')),
+                    restated.proposals.map { it.claim },
+                    "`$header` above `$answer`",
+                )
+            }
+        }
+    }
+
+    /**
      * The header is refused in the spacing a model writes, not only in the spelling it was shown.
      *
      * **The near-miss is worse than the miss, which is why this is a case of its own.** The
      * spacing is the model's own and nothing repairs it, so an echo with the delimiters spaced out
      * reads identically to a person while an equality against the header misses it entirely — and
-     * it still carries the field count, so it parses, obliges nobody, and displaces the real
-     * unplaceable obligation. [Window.party] keys both sides through a normalisation for exactly
-     * this reason, four lines from here.
+     * it still carries the field count, so it parses. [Window.party] keys both sides through a
+     * normalisation for exactly this reason.
      */
     @Test
     fun `an echoed header is refused however the model spaced it`(): Unit = runBlocking {
