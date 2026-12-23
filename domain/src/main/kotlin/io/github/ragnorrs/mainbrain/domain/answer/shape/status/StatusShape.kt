@@ -449,11 +449,11 @@ class StatusShape(
          * the reply was composed — which the reply did not say, and could not have said: nothing
          * in the prompt stated the present moment, so the one date a reader needs placed was the
          * only one the model had no operand for. `Assemble` prints it where a shape asks, and this
-         * is one of the two that ask — the fallback is the other, which states it so that a date
-         * resolved out of old material can be read against one. The other half, stating what a
-         * conclusion rests on, is a rule
-         * about the sentence and is beside it rather than apart from it, because the measured
-         * failure was one sentence with both faults in it.
+         * is one of those that ask. The fallback states it so that a date resolved out of old
+         * material can be read against one, and the call brief for the calendar beside it. The
+         * other half, stating what a conclusion rests on, is a rule about the sentence and is
+         * beside it rather than apart from it, because the measured failure was one sentence with
+         * both faults in it.
          *
          * **How a hedged finding should read is not stated in here, and deliberately.** The leak
          * reproduced in the call-preparation shape in the same words, so it is a marker every
@@ -478,8 +478,9 @@ class StatusShape(
          * **A whole sentence can still revise itself, so that clause also asks for the settled
          * value.** Replies named a date, broke off and gave another, once within a sentence and
          * once in the line after the opening, which is why the opening is named. It carries two
-         * bounds: an unresolved date is said to be unresolved, so the rule does not force a guess,
-         * and a correction a party made is still reported, since that one is the material's.
+         * bounds: a day the material does not settle is said not to be settled, so the rule does
+         * not force a guess, and a correction a party made is still reported, since that one is the
+         * material's.
          */
         val INSTRUCTION = """
             You report where things stand with a subject. What this answers is whether anything
@@ -707,10 +708,11 @@ class StatusShape(
             Settle what a line says before you write it, the opening lines included: a date
             named and then replaced by another, in the same sentence or in the next line, shows
             the reader the working instead of the result, so write only the one you arrived at.
-            Take the date of a weekday from the calendar line at the head of the request rather
-            than counting to it.
-            Where the material does not settle it, say plainly that it is unresolved. A correction
-            somebody made in the material is a finding, and is reported as theirs.
+            Where you write a weekday and a date together and the calendar line at the head of the
+            request holds that date, take the pair from the calendar line. A word inside a message
+            is still worked out against the head of its own block. Where the material does not
+            settle which day something falls on, say so plainly. A correction somebody made in the
+            material is a finding, and is reported as theirs.
             If the material does not support a part of the question, say that part is unsupported
             rather than filling it in.
         """.trimIndent()

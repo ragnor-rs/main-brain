@@ -1669,7 +1669,7 @@ class RunnerTest {
         val answer = rewritten(noticed, "Due on the 26th... no: due on the 25th.", "Due on the 25th.")
 
         assertEquals("Due on the 25th.", assertIs<Answer.Composed>(answer).variants.single().prose)
-        assertEquals(listOf<Fault>(Fault.SelfCorrected), noticed.reasons.map { it.second })
+        assertEquals(listOf<Fault>(Fault.SelfCorrected()), noticed.reasons.map { it.second })
     }
 
     @Test
@@ -1690,6 +1690,38 @@ class RunnerTest {
             assertIs<Answer.Composed>(answer).variants.single().prose,
         )
     }
+
+    @Test
+    fun `a self-correcting reply with a bad citation is asked for again, and given without that claim`(): Unit =
+        runBlocking {
+            // The citation fault alone is answered as it stands, so reported first it would hide the
+            // correction. And given as written, the reply still loses the claim nothing supports.
+            val real = span("a message")
+            val retrieve = stage { Progress.Carried(it.copy(retrieved = listOf(span(real)))) }
+            val generate = stage(spendsModel = true) {
+                val claims = listOf(
+                    Claim("due on the 26th... no: on the 25th", setOf(real)),
+                    Claim("and paid", setOf(span("never retrieved"))),
+                )
+                Progress.Settled(Answer.Composed(listOf(Variant("", claims))), it)
+            }
+            val noticed = Noticed()
+            val reported = RecordingTrace()
+
+            val answer = runner(
+                shape(stages = listOf(retrieve, generate)),
+                faults = noticed,
+                trace = reported,
+            ).answer(ask())
+
+            assertEquals(2, generate.runs, "The correction was not asked about again.")
+            assertEquals(1, assertIs<Answer.Composed>(answer).variants.single().claims.size)
+            assertEquals(1, assertIs<Fault.SelfCorrected>(noticed.reasons.last().second).beside?.dropped)
+            // What the trace says came through has to be what was given, which the evaluation set
+            // compares with the answer it received.
+            assertEquals(listOf(Citation.render(real)), reported.attempts.last().survived)
+            assertEquals(1, reported.attempts.last().ungrounded.size)
+        }
 
     @Test
     fun `a self-correcting reply is given where asking again failed`(): Unit = runBlocking {

@@ -807,7 +807,8 @@ internal class BackendContainer private constructor(
 
             is Fault.SelfCorrected ->
                 "Attempt $attempt of ${shape.value} corrected itself in front of the reader. It is " +
-                    "asked for once more, and given as written where nothing better comes back."
+                    "given as written only where no attempt reads better." +
+                    reason.beside?.let { " " + fault(shape, attempt, it) }.orEmpty()
 
             is Fault.NothingGrounded ->
                 "Rejected attempt $attempt of ${shape.value}: not one of its ${reason.claims} claim(s) " +

@@ -1140,8 +1140,8 @@ class PrepareShapeTest {
             // that it neither forces a guess nor drops a correction a party made.
             listOf(
                 "Settle what a line says before you write it, the lead included",
-                "Take the date of a weekday from the calendar line",
-                "say plainly that it is unresolved",
+                "take the pair from the calendar line",
+                "Where the material does not settle which day",
                 "A correction somebody made in the material is a finding",
             ).forEach { clause ->
                 assertTrue(
