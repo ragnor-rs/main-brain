@@ -1647,6 +1647,129 @@ class ExtractorTest {
     }
 
     @Test
+    fun `a claim that is only a word of the format stores nothing, whichever kind`(): Unit = runBlocking {
+        // The three fields before it may each hold the word, so a model declining the whole line
+        // writes it in the fourth as well. Stored, it is a finding whose sentence a reader is shown
+        // as an obligation and that names nothing anybody undertook. The field's own name is the
+        // other word a model writes there in place of a sentence, copied from the format.
+        val extractor = Extractor(FakeModelProvider())
+
+        listOf(
+            "commitment|m1|plain|none" to "none|none|none|none",
+            "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME| None. ",
+            "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME|claim",
+            "commitment|m1|plain|none" to "m1|date|predicate|party|claim",
+            "commitment|m1|plain|none" to "date|predicate|party|claim|",
+            "commitment|m1|plain|none" to "none|none|none|none|",
+            "commitment|m1|plain|none" to "none|none|none|claim: none",
+            "event|m1|plain|none" to "none|none|none|none",
+            "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|none",
+        ).forEach { (line, reply) ->
+            val restated = extractor.restated(window(), line, replied(reply))
+
+            assertEquals(emptyList(), restated.proposals, "`$reply` was stored for `$line`.")
+            assertEquals(Restatement.Unused.UNEXTRACTABLE, restated.unused, "`$reply` for `$line`")
+        }
+    }
+
+    @Test
+    fun `an attribute no entry fits is still that answer where its claim is refused too`(): Unit = runBlocking {
+        // Under a header as well, which is no answer and must not give the reason in its place.
+        listOf("", "${Extractor.REWRITE_FORMAT}\n", "none|predicate|party|claim\n").forEach { above ->
+            val restated = Extractor(FakeModelProvider()).restated(
+                window(),
+                "attribute|m1|plain|$AUTHOR_NAME",
+                replied("${above}none|none|none|none"),
+            )
+
+            assertEquals(emptyList(), restated.proposals)
+            assertEquals(Restatement.Unused.UNNAMED, restated.unused, "under `$above`")
+        }
+    }
+
+    @Test
+    fun `a header with nothing under it is drift, whichever kind`(): Unit = runBlocking {
+        listOf("commitment|m1|plain|none", "attribute|m1|plain|$AUTHOR_NAME").forEach { line ->
+            listOf(Extractor.REWRITE_FORMAT, "1|predicate|party|claim").forEach { header ->
+                val restated = Extractor(FakeModelProvider()).restated(window(), line, replied(header))
+
+                assertEquals(emptyList(), restated.proposals)
+                assertEquals(Restatement.Unused.UNEXTRACTABLE, restated.unused, "`$header` for `$line`")
+            }
+        }
+    }
+
+    @Test
+    fun `an obligation after a line that is only the refusal word is still read`(): Unit = runBlocking {
+        val restated = Extractor(FakeModelProvider()).restated(
+            window(),
+            "commitment|m1|plain|none",
+            replied("none|none|none|none\nnone|none|$AUTHOR_NAME|$AUTHOR_NAME will prepare the tasks."),
+        )
+
+        assertEquals(listOf("$AUTHOR_NAME will prepare the tasks."), restated.proposals.map { it.claim })
+    }
+
+    /**
+     * What a model writes above its answer does not cost the answer.
+     *
+     * **Measured on the restatement as it is asked:** the header comes back with its first field
+     * overwritten, or with the message's identifier put in front of it, or under a remark. Each
+     * is followed by a sound line, and none of them is an answer.
+     */
+    @Test
+    fun `an answer under a header or a remark is still read, whichever kind`(): Unit = runBlocking {
+        listOf(
+            "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME|$AUTHOR_NAME will prepare the tasks.",
+            "event|m1|plain|none" to "none|none|none|The teams meet to review the tasks.",
+            "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|Acme Ltd",
+        ).forEach { (line, answer) ->
+            listOf(
+                Extractor.REWRITE_FORMAT,
+                "date | predicate | party | claim",
+                "1|predicate|party|claim",
+                "m1|date|predicate|party|claim",
+                "1|predicate|party|claim\nHere is the restatement.",
+                "none|none|none|none\nHere is the restatement.",
+                "none|none|none|claim: none",
+                "none|none|none|claim:",
+                "none|works at|none|none\n${Extractor.REWRITE_FORMAT}",
+                "The sender is the one who undertakes this.\n${Extractor.REWRITE_FORMAT}",
+            ).forEach { above ->
+                val restated = Extractor(FakeModelProvider()).restated(window(), line, replied("$above\n$answer"))
+
+                assertEquals(
+                    listOf(answer.substringAfterLast('|')),
+                    restated.proposals.map { it.claim },
+                    "`$above` above `$answer`",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `the field's name in front of a claim is not part of it`(): Unit = runBlocking {
+        val restated = Extractor(FakeModelProvider()).restated(
+            window(),
+            "commitment|m1|plain|none",
+            replied("none|none|$AUTHOR_NAME|claim: $AUTHOR_NAME will prepare the tasks."),
+        )
+
+        assertEquals(listOf("$AUTHOR_NAME will prepare the tasks."), restated.proposals.map { it.claim })
+    }
+
+    @Test
+    fun `a further line whose claim is only the refusal word adds no finding`(): Unit = runBlocking {
+        val restated = Extractor(FakeModelProvider()).restated(
+            window(),
+            "commitment|m1|plain|none",
+            replied("none|none|$AUTHOR_NAME|$AUTHOR_NAME will prepare the tasks.\nnone|none|none|none"),
+        )
+
+        assertEquals(listOf("$AUTHOR_NAME will prepare the tasks."), restated.proposals.map { it.claim })
+    }
+
+    @Test
     fun `a line that will not parse is told from the answers that are a word`(): Unit = runBlocking {
         // The other side of the four cases above. A line with the wrong field count says a prompt
         // and a parser have drifted apart, which is this build's to fix — so it cannot share a
@@ -2421,14 +2544,9 @@ class ExtractorTest {
      *
      * **Measured: asked for a line per obliged party, the model writes the header above its answer
      * on a sixth of replies.** That line carries the field count, so nothing about its shape tells
-     * it from a finding — the claim field reads the word claim and the party field resolves to
-     * nobody — and what would be stored is a commitment claiming nothing.
-     *
-     * **It is the split that makes it worse than untidy, which is why the rail arrives with it.**
-     * Read as the one answer a reply used to hold it cost a single garbage row. Read as the opening
-     * of several it obliges nobody, and the party rule then drops the real obligation that also
-     * obliges nobody — so the echo displaces a finding instead of merely adding one. Both halves
-     * are asserted here: the garbage row is absent, and the two real obligations both survive.
+     * it from an answer, and it obliges nobody: read as one, it would displace the real obligation
+     * that also obliges nobody. Both halves are asserted here: the header is no finding, and the
+     * two real obligations both survive.
      */
     @Test
     fun `the answer format's own header is not read as a finding`(): Unit = runBlocking {
@@ -2462,9 +2580,8 @@ class ExtractorTest {
      * **The near-miss is worse than the miss, which is why this is a case of its own.** The
      * spacing is the model's own and nothing repairs it, so an echo with the delimiters spaced out
      * reads identically to a person while an equality against the header misses it entirely — and
-     * it still carries the field count, so it parses, obliges nobody, and displaces the real
-     * unplaceable obligation. [Window.party] keys both sides through a normalisation for exactly
-     * this reason, four lines from here.
+     * it still carries the field count, so it parses. [Window.party] keys both sides through a
+     * normalisation for exactly this reason.
      */
     @Test
     fun `an echoed header is refused however the model spaced it`(): Unit = runBlocking {
