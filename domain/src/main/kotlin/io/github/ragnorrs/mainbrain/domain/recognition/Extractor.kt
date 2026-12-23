@@ -308,7 +308,7 @@ class Extractor(
      *
      * **The first line is still the answer.** It decides whether there is a reading at all and why
      * there is none, so a reply whose opening line will not parse is lost exactly as it was before
-     * the split. A line whose claim is only the refusal word does not open one — see [opened].
+     * the split. A line whose claim is only a word of the format does not open one — see [opened].
      * The lines after it are read whole — each carries its own claim, its own date and
      * its own refusal, because a line stands for its party's obligation rather than for a party
      * bolted onto the first line's sentence — but a line can only ever *add* a finding, never
@@ -316,8 +316,8 @@ class Extractor(
      * the ordinary failure of this format, and a remark carrying no delimiter parses into nothing.
      *
      * No proposal where the model declined, ran out of room, answered in a shape *this* cannot parse
-     * — a line with the wrong number of fields, a claim that is blank or only the refusal word,
-     * a blank predicate field on an attribute — answered a predicate no statement could be keyed
+     * — a line with the wrong number of fields, a claim that is blank or only a word of the
+     * format, a blank predicate field on an attribute — answered a predicate no statement could be keyed
      * by, whether the refusal word or a word the vocabulary does not hold, answered an entry
      * the vocabulary does hold over a value of a sort it does not take, or where the line no
      * longer passes the checks [reading] makes against [window]. The last is the case batching
@@ -518,10 +518,11 @@ class Extractor(
         // Tested only where both halves arrived, because a reading missing either is already lost
         // for a reason of its own and a figure here would report the same loss twice.
         val misshapen = predicate != null && text != null && machineShaped(text)
-        // **The refusal word is no claim**, though it is the one field no instruction offers it for:
-        // the three before it may each hold it, and a model declining the line writes it in all
-        // four. Dropped from the claim and not from [text], so that an attribute refused by its
-        // predicate as well is still counted as that answer.
+        // **A word of the format is no claim.** The refusal word is one no instruction offers here,
+        // but the three fields before may each hold it, and a model declining the line writes it in
+        // all four; the field's own name is the format copied in place of a sentence. Dropped from
+        // the claim and not from [text], so that an attribute refused by its predicate as well is
+        // still counted as that answer.
         val wanted = (candidate.kind != ProposalKind.ATTRIBUTE || predicate != null) && !misshapen &&
             !claimsNothing(text)
         // **Resolved against the window's own authors and never against the claim's prose**, which
@@ -675,7 +676,7 @@ class Extractor(
             // A blank field is drift, so it belongs with the lines that would not parse — and so
             // does `null`, which is the wrong field count, a blank claim, or one of the two kinds
             // that assert nothing about a subject. A named predicate reaches here with no proposal
-            // only where its value is the refusal word, which is no claim either.
+            // only where its value is a word of the format, which is no claim either.
             PredicateField.Blank, is PredicateField.Named, null -> Restatement.Unused.UNEXTRACTABLE
         }
     }
@@ -1190,7 +1191,10 @@ class Extractor(
          * echoing it names no kind this build reads, so it is already counted as the drift it is
          * rather than stored — and that figure is worth keeping rather than filtering away.
          */
-        val REWRITE_FORMAT = listOf("date", "predicate", "party", "claim").joinToString(FIELD)
+        val REWRITE_FORMAT = listOf("date", "predicate", "party", CLAIM_FIELD).joinToString(FIELD)
+
+        /** What the format calls the field a claim is written in. */
+        private const val CLAIM_FIELD = "claim"
 
         /**
          * Where each of those fields sits on the line.
@@ -1776,9 +1780,9 @@ class Extractor(
         fun String.saysNothing(): Boolean =
             lines().any { it.trim().equals(NOTHING, ignoreCase = true) }
 
-        /** Whether [claim] is the refusal word alone, a closing full stop allowed for. */
+        /** Whether [claim] is the refusal word or the field's own name, a closing full stop allowed for. */
         private fun claimsNothing(claim: String?): Boolean =
-            claim?.trim()?.removeSuffix(".").equals(NOTHING, ignoreCase = true)
+            claim?.trim()?.removeSuffix(".")?.lowercase() in setOf(NOTHING, CLAIM_FIELD)
 
         /**
          * Which of the four a predicate field held.
@@ -2190,8 +2194,8 @@ data class Restatement(
         /**
          * It answered, the reply was readable, and the line itself could not be parsed.
          *
-         * A line with the wrong number of fields, a claim that is blank or only the refusal word, or
-         * a blank predicate field on an attribute. The last belongs here rather than with the two
+         * A line with the wrong number of fields, a claim that is blank or only a word of the format,
+         * or a blank predicate field on an attribute. The last belongs here rather than with the two
          * answers that are a word: no instruction asks for an empty field, so a model leaving one is
          * this build's prompt and parser out of step, which is what this figure is for. **How often
          * a model leaves it blank rather than writing the refusal word it was asked for is

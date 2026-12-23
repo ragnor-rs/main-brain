@@ -1647,15 +1647,17 @@ class ExtractorTest {
     }
 
     @Test
-    fun `a claim that is only the refusal word stores nothing, whichever kind`(): Unit = runBlocking {
+    fun `a claim that is only a word of the format stores nothing, whichever kind`(): Unit = runBlocking {
         // The three fields before it may each hold the word, so a model declining the whole line
         // writes it in the fourth as well. Stored, it is a finding whose sentence a reader is shown
-        // as an obligation and that names nothing anybody undertook.
+        // as an obligation and that names nothing anybody undertook. The field's own name is the
+        // other word a model writes there in place of a sentence, copied from the format.
         val extractor = Extractor(FakeModelProvider())
 
         listOf(
             "commitment|m1|plain|none" to "none|none|none|none",
             "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME| None. ",
+            "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME|claim",
             "event|m1|plain|none" to "none|none|none|none",
             "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|none",
         ).forEach { (line, reply) ->
