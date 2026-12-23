@@ -3244,6 +3244,7 @@ main-brain/
 │       │   ├── Answer.kt                         # what a request ends as; no message key
 │       │   ├── ShapeRegistry.kt                  # each shape registers itself
 │       │   ├── Classifier.kt                     # free text → a shape; one cheap call
+│       │   ├── SelfCorrection.kt                 # a reply that breaks off and corrects itself
 │       │   ├── NameCheck.kt · NameForms.kt       # people's names in a finished answer; two cheap calls
 │       │   ├── Budget.kt                         # what one request may still spend
 │       │   ├── Sizing.kt                         # effort and room for one call; effort configurable

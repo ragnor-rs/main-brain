@@ -477,10 +477,11 @@ class PrepareShape(
             named and then replaced by another, in the same sentence or in the next line, shows
             the reader the working instead of the result, so write only the one you arrived at.
             Where you write a weekday and a date together and the calendar line at the head of the
-            request holds that date, take the pair from the calendar line. A word inside a message
-            is still worked out against the head of its own block. Where the material does not
-            settle which day something falls on, say so plainly. A correction somebody made in the
-            material is a finding, and is reported as theirs.
+            request holds that date, take the pair from the calendar line. Write a date the way the
+            reply's language says it, with the month as a word, never in the form that line prints.
+            A word inside a message is still worked out against the head of its own block. Where the
+            material does not settle which day something falls on, say so plainly. A correction
+            somebody made in the material is a finding, and is reported as theirs.
 
             This is read in the minute before a call, so hold it to at most five items in the
             account and at most three questions. That is the whole brief rather than each part of

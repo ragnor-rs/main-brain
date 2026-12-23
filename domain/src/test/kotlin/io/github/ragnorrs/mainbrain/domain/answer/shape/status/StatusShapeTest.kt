@@ -2323,6 +2323,8 @@ class StatusShapeTest {
                 "Settle what a line says before you write it, the opening lines included" to
                     "nothing asks for the conclusion rather than the route to it, so a reader is " +
                     "shown a date being corrected",
+                "with the month as a word, never in the form that line prints" to
+                    "the calendar line's own form of a date reaches the reader",
                 "take the pair from the calendar line" to
                     "the line is in the request and nothing says what it is for, so a weekday's " +
                     "date is still counted out",

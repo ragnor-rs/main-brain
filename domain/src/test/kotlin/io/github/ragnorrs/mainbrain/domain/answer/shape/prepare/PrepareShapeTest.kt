@@ -1141,6 +1141,7 @@ class PrepareShapeTest {
             listOf(
                 "Settle what a line says before you write it, the lead included",
                 "take the pair from the calendar line",
+                "with the month as a word, never in the form that line prints",
                 "Where the material does not settle which day",
                 "A correction somebody made in the material is a finding",
             ).forEach { clause ->
@@ -1158,7 +1159,7 @@ class PrepareShapeTest {
         val prompt = assembled().prompt
 
         assertTrue(prompt.contains("Now: "), prompt)
-        assertTrue(prompt.contains("Calendar, for matching a weekday to its date: "), prompt)
+        assertTrue(prompt.contains("Calendar, for matching a weekday to its date and not a form"), prompt)
     }
 
     @Test

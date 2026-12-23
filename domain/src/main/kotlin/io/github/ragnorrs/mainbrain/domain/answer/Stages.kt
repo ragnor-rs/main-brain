@@ -178,10 +178,12 @@ class Assemble(
         // the material marks as ahead due today.
         //
         // The days around it follow on a line that says what it is for, since a shape's instruction
-        // may not mention it — see [Moment.calendar].
+        // may not mention it — see [Moment.calendar]. It says what it is not for as well: replies
+        // copied its form of a date to the reader.
         clock?.instant()?.let { now ->
             appendLine("Now: ${written(now)}")
-            appendLine("Calendar, for matching a weekday to its date: ${Moment.calendar(now, zone)}")
+            val days = Moment.calendar(now, zone)
+            appendLine("Calendar, for matching a weekday to its date and not a form to write one in: $days")
         }
         exchange.subject?.let { subject ->
             appendLine("Subject: ${label(subject.focus)}")

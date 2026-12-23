@@ -578,7 +578,8 @@ class StagesTest {
             .apply(exchange())
 
         val line = prompt(progress).lines()[1]
-        assertTrue(line.startsWith("Calendar, for matching a weekday to its date: 2026-09-28 Mon, "), line)
+        assertTrue(line.startsWith("Calendar, for matching a weekday to its date and not a form"), line)
+        assertTrue(line.contains(": 2026-09-28 Mon, "), line)
         assertTrue(line.contains("2026-10-05 Mon, 2026-10-06 Tue, "), line)
         assertTrue(line.endsWith("2026-10-19 Mon"), line)
     }
