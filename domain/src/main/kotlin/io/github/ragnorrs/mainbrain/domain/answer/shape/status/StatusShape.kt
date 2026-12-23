@@ -474,6 +474,12 @@ class StatusShape(
          * has to survive is the permission rather than the wording. What is added beside it is the
          * level the all-bullets complaint is really about: a line that is a whole sentence carries
          * the because and the which-means that a fragment drops.
+         *
+         * **A whole sentence can still revise itself, so that clause also asks for the settled
+         * value.** Replies named a date, broke off and gave another, once within a sentence and
+         * once in the line after the opening, which is why the opening is named. It carries two
+         * bounds: an unresolved date is said to be unresolved, so the rule does not force a guess,
+         * and a correction a party made is still reported, since that one is the material's.
          */
         val INSTRUCTION = """
             You report where things stand with a subject. What this answers is whether anything
@@ -698,6 +704,11 @@ class StatusShape(
             Write each item as a whole sentence that says what follows from it, not as a fragment:
             the words that carry the reasoning — because, unless, which means — are the ones a
             fragment drops, and a reader left to reassemble them is doing the work again.
+            Settle what a line says before you write it, the opening lines included: a date
+            named and then replaced by another, in the same sentence or in the next line, shows
+            the reader the working instead of the result, so write only the one you arrived at.
+            Where the material does not settle it, say plainly that it is unresolved. A correction
+            somebody made in the material is a finding, and is reported as theirs.
             If the material does not support a part of the question, say that part is unsupported
             rather than filling it in.
         """.trimIndent()

@@ -2316,6 +2316,19 @@ class StatusShapeTest {
                 "Write each item as a whole sentence that says what follows from it" to
                     "the answer is a list of fragments, which drops the words that carried the " +
                     "reasoning",
+                // **Read off replies that named a date, broke off and corrected it** — once inside
+                // one sentence and once in the line after an opening. A sentence that retracts
+                // itself is whole, so the clause above admits it. This is the weak kind of pin:
+                // nothing here can see prose, only that the instruction still carries the ask.
+                "Settle what a line says before you write it, the opening lines included" to
+                    "nothing asks for the conclusion rather than the route to it, so a reader is " +
+                    "shown a date being corrected",
+                "say plainly that it is unresolved" to
+                    "the rule asks for one settled value and leaves no way to say there is none, " +
+                    "so an unresolved date is guessed at",
+                "A correction somebody made in the material is a finding" to
+                    "the rule reads as forbidding every correction, so one a party made is " +
+                    "dropped from the answer",
             ).forEach { (clause, complaint) ->
                 assertTrue(system.contains(clause), "$complaint: $system")
             }

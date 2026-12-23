@@ -1134,6 +1134,20 @@ class PrepareShapeTest {
                 "the rule names no form, so the item that trails off in a relayed label is not " +
                     "what the model reads it against: $system",
             )
+            // The same demand from the other side: a sentence that names a date, retracts it and
+            // names another is whole, so the rule above admits it. Pinned with its two bounds, so
+            // that it neither forces a guess nor drops a correction a party made.
+            listOf(
+                "Settle what a line says before you write it, the lead included",
+                "say plainly that it is unresolved",
+                "A correction somebody made in the material is a finding",
+            ).forEach { clause ->
+                assertTrue(
+                    system.contains(clause),
+                    "the brief may show its reader a value being corrected, or lose one of the " +
+                        "rule's bounds; missing \"$clause\": $system",
+                )
+            }
         }
 
     @Test
