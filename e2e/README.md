@@ -256,3 +256,9 @@ which an assertion could judge only with a library for the language and a fixed 
 material, and this suite holds neither. Which corrections may be applied is held in-process by
 `NameCheckTest`, and that a failed check never costs an answer by `RunnerTest`; the rate over real
 replies is read on a running stack for the item.
+
+**No case for whether an answer corrects itself in front of the reader.** The model does it in about
+one reply in a hundred, so a case could only pass by not meeting it. The days the request prints
+around the present are held by `StagesTest`, and that a reply carrying a correction is asked for once
+more and never lost by `RunnerTest`; the rate over real replies is read on a running stack for the
+item.

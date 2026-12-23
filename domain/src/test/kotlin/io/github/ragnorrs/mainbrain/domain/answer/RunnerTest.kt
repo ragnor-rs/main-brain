@@ -1663,6 +1663,107 @@ class RunnerTest {
         }
 
     @Test
+    fun `a reply that corrects itself is asked for once more, and the clean one is given`(): Unit = runBlocking {
+        val noticed = Noticed()
+
+        val answer = rewritten(noticed, "Due on the 26th... no: due on the 25th.", "Due on the 25th.")
+
+        assertEquals("Due on the 25th.", assertIs<Answer.Composed>(answer).variants.single().prose)
+        assertEquals(listOf<Fault>(Fault.SelfCorrected()), noticed.reasons.map { it.second })
+    }
+
+    @Test
+    fun `a reply that corrects itself both times is still the answer`(): Unit = runBlocking {
+        // How a sentence reads is not worth an answer: refusing here would tell the reader there
+        // was nothing to answer from, about a reply whose every claim holds.
+        val answer = rewritten(Noticed(), "Due on the 26th\u2026 no: the 25th.", "Due on the 24th... no: the 25th.")
+
+        assertEquals("Due on the 24th... no: the 25th.", assertIs<Answer.Composed>(answer).variants.single().prose)
+    }
+
+    @Test
+    fun `a self-correcting reply is given where asking again produced no answer`(): Unit = runBlocking {
+        val answer = rewritten(Noticed(), "Due on the 26th... no: due on the 25th.", null)
+
+        assertEquals(
+            "Due on the 26th... no: due on the 25th.",
+            assertIs<Answer.Composed>(answer).variants.single().prose,
+        )
+    }
+
+    @Test
+    fun `a self-correcting reply with a bad citation is asked for again, and given without that claim`(): Unit =
+        runBlocking {
+            // The citation fault alone is answered as it stands, so reported first it would hide the
+            // correction. And given as written, the reply still loses the claim nothing supports.
+            val real = span("a message")
+            val retrieve = stage { Progress.Carried(it.copy(retrieved = listOf(span(real)))) }
+            val generate = stage(spendsModel = true) {
+                val claims = listOf(
+                    Claim("due on the 26th... no: on the 25th", setOf(real)),
+                    Claim("and paid", setOf(span("never retrieved"))),
+                )
+                Progress.Settled(Answer.Composed(listOf(Variant("", claims))), it)
+            }
+            val noticed = Noticed()
+            val reported = RecordingTrace()
+
+            val answer = runner(
+                shape(stages = listOf(retrieve, generate)),
+                faults = noticed,
+                trace = reported,
+            ).answer(ask())
+
+            assertEquals(2, generate.runs, "The correction was not asked about again.")
+            assertEquals(1, assertIs<Answer.Composed>(answer).variants.single().claims.size)
+            assertEquals(1, assertIs<Fault.SelfCorrected>(noticed.reasons.last().second).beside?.dropped)
+            // What the trace says came through has to be what was given, which the evaluation set
+            // compares with the answer it received.
+            assertEquals(listOf(Citation.render(real)), reported.attempts.last().survived)
+            assertEquals(1, reported.attempts.last().ungrounded.size)
+        }
+
+    @Test
+    fun `a self-correcting reply is given where asking again failed`(): Unit = runBlocking {
+        // The answer is already in hand, so a dropped connection on the second call must not lose it.
+        var asked = 0
+        val generate = stage(spendsModel = true) {
+            check(asked++ == 0) { "the connection dropped" }
+            Progress.Settled(composed("Due on the 26th... no: due on the 25th."), it)
+        }
+
+        val answer = runner(shape(readsCorpus = false, stages = listOf(generate))).answer(ask())
+
+        assertEquals(
+            "Due on the 26th... no: due on the 25th.",
+            assertIs<Answer.Composed>(answer).variants.single().prose,
+        )
+        assertEquals(2, asked)
+    }
+
+    @Test
+    fun `an ellipsis inside a quotation is somebody else's and is left alone`(): Unit = runBlocking {
+        val noticed = Noticed()
+
+        rewritten(noticed, "They wrote \u00abwell... we shall see\u00bb and named no day.", "never asked for")
+
+        assertEquals(emptyList(), noticed.reasons, "A quoted pause was read as the answer correcting itself.")
+    }
+
+    @Test
+    fun `a drafted alternative may trail off, since a person picks it and sends it`(): Unit = runBlocking {
+        val noticed = Noticed()
+        val generate = stage(spendsModel = true) {
+            Progress.Settled(Answer.Composed(listOf(Variant("Well... the fifth?"), Variant("The fifth."))), it)
+        }
+
+        runner(shape(variants = 2..3, readsCorpus = false, stages = listOf(generate)), faults = noticed).answer(ask())
+
+        assertEquals(emptyList(), noticed.reasons)
+        assertEquals(1, generate.runs)
+    }
+
+    @Test
     fun `a retry that comes back grounded is the answer`(): Unit = runBlocking {
         val span = span("a message")
         val retrieve = stage { Progress.Carried(it.copy(retrieved = listOf(span(span)))) }
@@ -2562,6 +2663,16 @@ class RunnerTest {
     private fun prose(answer: Answer): String = assertIs<Answer.Composed>(answer).variants.single().prose
 
     // --- doubles and fixtures -------------------------------------------------------------
+
+    /** The answer to a request whose first attempt reads [first], and whose second reads [second] or finds nothing. */
+    private suspend fun rewritten(noticed: Noticed, first: String, second: String?): Answer {
+        var asked = 0
+        val generate = stage(spendsModel = true) {
+            val text = if (asked++ == 0) first else second
+            Progress.Settled(text?.let(::composed) ?: Answer.InsufficientEvidence(), it)
+        }
+        return runner(shape(readsCorpus = false, stages = listOf(generate)), faults = noticed).answer(ask())
+    }
 
     @Suppress("LongParameterList")
     private fun runner(

@@ -383,10 +383,10 @@ class FreeformShape(
          *
          * **Seated here rather than in the shared format, because one shape produced it.** The
          * format carries a rule where more than one instruction would otherwise say it. Among the
-         * others, only the shape reporting where things stand is handed a present at all, and its
-         * items arrive carrying a standing computed for them; the rest are handed none. So this is
-         * the shape whose reply can set a resolved old date beside a recent one with nothing placing
-         * either, which is both why it produced the defect and why the rule sits here.
+         * others, the shape reporting where things stand and the call brief are handed a present,
+         * and their items arrive carrying a standing computed for them; the rest are handed none. So
+         * this is the shape whose reply can set a resolved old date beside a recent one with nothing
+         * placing either, which is both why it produced the defect and why the rule sits here.
          *
          * **It reads a date already arrived at, and does not re-open what a relative word is
          * anchored to.** `Reply.format` sends a word inside a message to the head of its own block
