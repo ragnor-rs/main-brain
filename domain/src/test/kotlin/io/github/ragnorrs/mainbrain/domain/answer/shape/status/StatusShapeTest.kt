@@ -2401,6 +2401,24 @@ class StatusShapeTest {
                 "Write each item as a whole sentence that says what follows from it" to
                     "the answer is a list of fragments, which drops the words that carried the " +
                     "reasoning",
+                // **Read off replies that named a date, broke off and corrected it** — once inside
+                // one sentence and once in the line after an opening. A sentence that retracts
+                // itself is whole, so the clause above admits it. This is the weak kind of pin:
+                // nothing here can see prose, only that the instruction still carries the ask.
+                "Settle what a line says before you write it, the opening lines included" to
+                    "nothing asks for the conclusion rather than the route to it, so a reader is " +
+                    "shown a date being corrected",
+                "with the month as a word, never in the form that line prints" to
+                    "the calendar line's own form of a date reaches the reader",
+                "take the pair from the calendar line" to
+                    "the line is in the request and nothing says what it is for, so a weekday's " +
+                    "date is still counted out",
+                "Where the material does not settle which day" to
+                    "the rule asks for one settled value and leaves no way to say there is none, " +
+                    "so an unresolved date is guessed at",
+                "A correction somebody made in the material is a finding" to
+                    "the rule reads as forbidding every correction, so one a party made is " +
+                    "dropped from the answer",
             ).forEach { (clause, complaint) ->
                 assertTrue(system.contains(clause), "$complaint: $system")
             }
@@ -2474,6 +2492,19 @@ class StatusShapeTest {
                 system.contains("Once means once in the whole answer, and the opening is where it goes"),
                 "saying it for the group and on every item under it both satisfy the ask, so the " +
                     "reader gets the absence twice: $system",
+            )
+            // An opening sentence in prose states the shared absence itself, so a reply can carry
+            // it unmarked there and marked in the line below. Both halves are needed: the form of
+            // the opening, and that no second line is added beside it.
+            assertTrue(
+                system.contains("Write each of those opening lines on a claim line"),
+                "the opening's form is left to the model, so the shared absence it states can " +
+                    "reach the reader unmarked: $system",
+            )
+            assertTrue(
+                system.contains("never a line added beside one that already says it"),
+                "asking for the absence on a claim line reads as asking for one more line, so an " +
+                    "opening that states it is followed by a second copy: $system",
             )
             assertTrue(
                 system.contains("Never open a section with a line summarising the items beneath it"),

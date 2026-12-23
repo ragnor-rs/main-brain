@@ -127,7 +127,7 @@ class PrepareShape(
 
     override val stages: List<Stage> = listOf(
         RetrievePrepare(retrieval, clock, zone),
-        Assemble(INSTRUCTION, variants, grouping, asserts = assertsFindings, zone = zone),
+        Assemble(INSTRUCTION, variants, grouping, asserts = assertsFindings, zone = zone, clock = clock),
         Generate(model, sizing),
     )
 
@@ -199,12 +199,19 @@ class PrepareShape(
          * shape took the same change for the same reason, and this one followed it on evidence from
          * its own rendered brief rather than on the symmetry.
          *
+         * **It is also a claim line, so it is exempted by name from two rules that would undo that.**
+         * The ban on a summarising line says such a line's material belongs to the items, which read
+         * over this one argues for leaving its citations off; and a cited line would otherwise count
+         * against the five.
+         *
          * **The say-once rule and the five-item bound hold each other up.** The bound is what makes
          * a clause an item expensive rather than merely wordy: a repeated absence spends the brief's
          * budget on what the record does not hold, and the bound's own escape — folding items
          * together to fit — is the thing it forbids. The whole-sentence rule is the same pair read
          * the other way: an item cut to a fragment is the other way of fitting, and it is as
-         * unusable as the compression the bound rules out.
+         * unusable as the compression the bound rules out. The clause after it asks for a settled
+         * value rather than one corrected in flight, in the status shape's words and with its two
+         * bounds; the reasons are stated there.
          *
          * **The kind rule is an order and a source for the questions, and it says so rather than
          * leaving a section to be inferred.** What a section is headed by is the shared format's to
@@ -328,9 +335,12 @@ class PrepareShape(
 
             Say once what the record does not hold, rather than once for every item. Where several
             items state no date, or several have no recorded outcome, say it for the group and name
-            the items it covers. Each of those is worth saying and worth saying once: a brief read in the
-            minute before a call cannot spend a clause an item on it, and repeated down the page
-            what the reader learns is mostly that this system does not know.
+            the items it covers. Write it on a claim line, citing the material each of those items
+            was read from: a statement about a group of items is an assertion like any one of them,
+            and left as prose it reaches a reader as a line nothing checked. Each of those is worth
+            saying and worth saying once: a brief read in the minute before a call cannot spend a
+            clause an item on it, and repeated down the page what the reader learns is mostly that
+            this system does not know.
 
             Once means once in the whole brief, and the head of the account is where it goes — not
             the lead, which carries its two facts and no third. Never open a section with a line
@@ -338,7 +348,9 @@ class PrepareShape(
             them there are: a reader meets those facts again in the items themselves, and the
             material such a line cites belongs to them rather than to it. A heading naming what
             its section is about is not that line, and neither is a standing written on an item of
-            its own. Beneath a heading the items speak for themselves.
+            its own. Beneath a heading the items speak for themselves. The statement at the head of
+            the account is not that line either: it names the items it covers and carries their
+            citations. It is not one of the five items the length bound below allows.
 
             A commitment whose outcome is not recorded also carries how long ago it was last stated.
             Use it to decide what is worth raising on the call: an undertaking given three weeks ago
@@ -471,6 +483,15 @@ class PrepareShape(
             off — a dash and a word, a label with no sentence around it, half a quotation — leaves
             the reader guessing what it was meant to carry, which is the one thing somebody reading
             this minutes before a call has no time to do.
+            Settle what a line says before you write it, the lead included: a date
+            named and then replaced by another, in the same sentence or in the next line, shows
+            the reader the working instead of the result, so write only the one you arrived at.
+            Where you write a weekday and a date together and the calendar line at the head of the
+            request holds that date, take the pair from the calendar line. Write a date the way the
+            reply's language says it, with the month as a word, never in the form that line prints.
+            A word inside a message is still worked out against the head of its own block. Where the
+            material does not settle which day something falls on, say so plainly. A correction
+            somebody made in the material is a finding, and is reported as theirs.
 
             This is read in the minute before a call, so hold it to at most five items in the
             account and at most three questions. That is the whole brief rather than each part of

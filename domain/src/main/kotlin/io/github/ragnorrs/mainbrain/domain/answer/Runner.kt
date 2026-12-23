@@ -194,11 +194,14 @@ class Runner(
      * an empty corpus produces: in both cases there is nothing the system can stand behind, and
      * a distinct case would invite a caller to render one of them as an error.
      *
-     * **The one exception is a request given up on a complete reply nobody could read**, which says
+     * **One exception is a request given up on a complete reply nobody could read**, which says
      * that instead — see [Answer.Unreadable]. The conflation above was argued for a request that
      * could not ground what it generated, and for one whose material or budget ran out; it was never
      * argued for a model that answered in full twice over. Telling that reader the corpus held
      * nothing is the one case where the shared answer states something untrue.
+     *
+     * **And a reply rejected only for correcting itself is never given up on.** Its claims hold, so
+     * it is given as written where the second call brings nothing better — see [reworded].
      *
      * **The retry resumes on the budget the first attempt left, not the one it started with.**
      * The resume point holds the exchange as it stood before generation, and that exchange
@@ -214,7 +217,9 @@ class Runner(
                 // Whatever was drafted from the rejected attempt stands for nothing now, whether a
                 // retry follows it or not.
                 currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
-                reroll(shape, first, freshness)
+                verdict.standing?.let { standing ->
+                    reworded({ reroll(shape, first, freshness) }) { finish(shape, standing, freshness) }
+                } ?: reroll(shape, first, freshness)
             }
         }
     }
@@ -237,7 +242,7 @@ class Runner(
         } ?: return Answer.InsufficientEvidence(freshness)
         return when (val verdict = checked(shape, RETRY, second)) {
             is Verdict.Answered -> finish(shape, verdict.attempt, freshness)
-            is Verdict.Rejected -> {
+            is Verdict.Rejected -> verdict.standing?.let { finish(shape, it, freshness) } ?: run {
                 currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
                 verdict.fault.givenUp(freshness)
             }
@@ -267,6 +272,8 @@ class Runner(
         // reconstruct it would be doing the one thing this guards against.
         val kept = when {
             fault == null -> attempt
+            // Rejected, and still the answer where asking again brings nothing better.
+            fault is Fault.SelfCorrected -> attempt.copy(answer = grounded(shape, attempt))
             fault.fatal -> null
             else -> attempt.copy(answer = grounded(shape, attempt))
         }
@@ -291,13 +298,14 @@ class Runner(
         // the line [faults] writes, not this one — which is the division between the two seams
         // rather than a gap, since this one is scored over what was cited and that one is read when
         // something went wrong.
+        val citation = fault as? Fault.Ungrounded ?: (fault as? Fault.SelfCorrected)?.beside
         trace.attempted(
             Attempted(
                 shape = shape.id,
                 ordinal = which,
                 retrieved = attempt.exchange.retrievedIds().map { Citation.render(it) }.sorted(),
                 cited = attempt.answer.cited().map { Citation.render(it) }.sorted(),
-                ungrounded = (fault as? Fault.Ungrounded)?.let { (it.cited + it.unreadable).sorted() }.orEmpty(),
+                ungrounded = citation?.let { (it.cited + it.unreadable).sorted() }.orEmpty(),
                 // Read off the repaired answer rather than subtracted from what was cited, because a
                 // claim goes whole: one resting on a span that was retrieved and one that was not
                 // takes the good identifier out with it, and a subtraction would keep it.
@@ -306,7 +314,7 @@ class Runner(
         )
         if (fault == null) return Verdict.Answered(attempt)
         faults.noticed(shape.id, which, fault)
-        return kept?.let { Verdict.Answered(it) } ?: Verdict.Rejected(fault)
+        return if (fault.fatal || kept == null) Verdict.Rejected(fault, kept) else Verdict.Answered(kept)
     }
 
     /**
@@ -329,9 +337,10 @@ class Runner(
      * nothing in it to send is not among the things being offered; [unsendable] says why it is a
      * removal rather than a refusal, and holds the count that keeps this from emptying the menu.
      *
-     * Neither removal can leave nothing. This is reached for a survivable fault alone, and both of
-     * the two that remove anything are held by their own initialisers to having left something: some
-     * variant still carries a claim, and some alternative still carries its text.
+     * Neither removal can leave nothing. This is reached for a survivable fault, or for a reply that
+     * corrected itself and carries at most such a one beside it, and both of the two that remove
+     * anything are held by their own initialisers to having left something: some variant still
+     * carries a claim, and some alternative still carries its text.
      */
     private fun grounded(shape: Shape, attempt: Attempt): Answer {
         val answer = attempt.answer as? Answer.Composed ?: return attempt.answer
@@ -454,7 +463,8 @@ class Runner(
                 attempt.exchange.retrieved.isNotEmpty() &&
                 answer.variants.none { it.claims.isNotEmpty() } ->
                 Fault.NothingAsserted(of = attempt.exchange.retrievedIds().size)
-            else -> answer.unsendable(shape, attempt.exchange) ?: ungrounded(answer, attempt.exchange)
+            else -> answer.unsendable(shape, attempt.exchange)
+                ?: answer.selfCorrected(shape, ungrounded(answer, attempt.exchange))
         }
     }
 
@@ -646,8 +656,13 @@ class Runner(
         /** The attempt as it is to be answered, repaired where a survivable fault called for it. */
         data class Answered(val attempt: Attempt) : Verdict
 
-        /** The attempt was discarded, and this is what was fatally wrong with it. */
-        data class Rejected(val fault: Fault) : Verdict
+        /**
+         * The attempt was rejected, and this is what was fatally wrong with it.
+         *
+         * [standing] is the answer to give where asking again brings nothing better, and absent for
+         * every fault that leaves nothing to stand behind.
+         */
+        data class Rejected(val fault: Fault, val standing: Attempt?) : Verdict
     }
 }
 
@@ -669,6 +684,19 @@ class Runner(
  * Collapsed to a single verdict they are indistinguishable, and none of them is then actionable.
  */
 sealed interface Fault {
+
+    /**
+     * The answer broke off and corrected itself, so its reader is shown the working.
+     *
+     * Asked for once more, and unlike every other fatal fault it cannot end the request: the claims
+     * hold, so where asking again brings nothing better the answer is given as it was written.
+     *
+     * @param beside the claims it also lost to the citation check, which this fault is reported
+     *   ahead of: that one is answered as it stands, so reported first it would hide this.
+     */
+    data class SelfCorrected(val beside: ClaimsDropped? = null) : Fault {
+        override val fatal: Boolean get() = true
+    }
 
     /**
      * Whether an answer carrying this fault can still be given.
@@ -1071,6 +1099,8 @@ private fun Fault.givenUp(freshness: CorpusFreshness): Answer = when (this) {
     is Fault.AlternativesDropped,
     is Fault.NothingGrounded,
     is Fault.ClaimsDropped,
+    // Never given up on: the runner answers with the attempt that carried it.
+    is Fault.SelfCorrected,
     -> Answer.InsufficientEvidence(freshness)
 }
 
@@ -1220,7 +1250,7 @@ private suspend fun <T> watched(shape: Shape, run: suspend () -> T): T {
  * Its own function because the alternative is an `is` check inside the catch, which the style rules
  * refuse — and because the two readers of this pattern in the other modules spell it the same way.
  */
-private suspend fun rethrowIfCancelled(failure: Throwable) {
+internal suspend fun rethrowIfCancelled(failure: Throwable) {
     if (failure is CancellationException && !currentCoroutineContext().isActive) throw failure
 }
 

@@ -66,7 +66,7 @@ import java.time.ZoneId
  * @param clock what the present moment is read from, and **unlike [zone] it is taken by some shapes
  *   and not all**. There are two separate needs behind it, worth telling apart because a shape may
  *   have either: where things stand and the call brief read it in retrieval, to sort and label an
- *   item by whether its date has passed, and only the first of those also hands it to assembly, so
+ *   item by whether its date has passed, and both also hand it to assembly, so
  *   that the present is stated to the model. The fallback takes it for that second reason alone — it
  *   has no standing to compute, and states the present so that a date it reports can be read against
  *   one. A shape that composes text needs no present: a drafted reply is read when it is sent, and

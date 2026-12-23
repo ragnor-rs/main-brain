@@ -2591,6 +2591,13 @@ read is that answer, so the reply says so and asks for the question again rather
 absence. Every other way of giving up keeps the shared answer, because for those the honest
 statement is the same one.
 
+**A reply that corrects itself in front of the reader is re-rolled too, and never costs the answer.**
+The model can name a wrong date, notice, and go on with the right one, and by then the first is
+already written. The request prints the days around the present with their weekdays, so the date is
+looked up rather than counted; what still slips is read off an ellipsis outside a quotation, which
+an answer has no other use for. Its claims hold, so where the second call brings nothing better the
+reply is given as written. A drafted message is outside this: a person reads it before it is sent.
+
 ### An answer spanning several bodies of work is sectioned by them
 
 Body of work first, then topic, then findings — never topic first. A reply that groups by
@@ -2740,7 +2747,10 @@ absence is only as checkable as the material a reader can see it was looked for 
 from one of them carrying no claim at all is rejected whole, retried once, and then degrades the
 way a reply with nothing left standing does. That refusal makes a claim line the only form an
 honest absence can take from one of these shapes: written as prose it is the answer the refusal
-discards, so what any rule about it can govern is its wording.
+discards, so what any rule about it can govern is its wording. An absence several reported items
+share, said once for the group, is a claim line in both of these shapes too, cited on the items it
+names. An interface marks a line for being an assertion, so the mark means the same in a status
+reply and in a brief, and never stands in front of a line the gate did not read.
 
 **What an absence may say is bounded over all five shapes, because no gate reads it.** The
 grounding check asks whether a cited span resolves and was retrieved, and for an ordinary claim a
@@ -3237,6 +3247,7 @@ main-brain/
 │       │   ├── Answer.kt                         # what a request ends as; no message key
 │       │   ├── ShapeRegistry.kt                  # each shape registers itself
 │       │   ├── Classifier.kt                     # free text → a shape; one cheap call
+│       │   ├── SelfCorrection.kt                 # a reply that breaks off and corrects itself
 │       │   ├── NameCheck.kt · NameForms.kt       # people's names in a finished answer; two cheap calls
 │       │   ├── Budget.kt                         # what one request may still spend
 │       │   ├── Sizing.kt                         # effort and room for one call; effort configurable
