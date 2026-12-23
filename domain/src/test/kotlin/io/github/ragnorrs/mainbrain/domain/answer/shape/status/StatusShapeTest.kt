@@ -2312,7 +2312,12 @@ class StatusShapeTest {
             "in a finding's own words" to
                 "a claim naming the reader in its prose is relayed with the name in it",
             "never joined to it" to "a reply writes the name and the second person together",
-            "only mentions the reader" to
+            "polite form" to "one reply addresses the reader formally and the next familiarly",
+            "A namesake apart, the reader's own name appears nowhere in the answer" to
+                "the ban on the reader's name is lost, or it reaches a namesake's",
+            "somebody else of that name is meant" to
+                "a namesake met only in somebody's words is written as the reader",
+            "only mentions the reader is no exception" to
                 "a line about what one colleague asked of another names the reader in passing",
             "does not reach the reader" to
                 "the shared naming rule asks for the stored name of everybody, the reader included",
