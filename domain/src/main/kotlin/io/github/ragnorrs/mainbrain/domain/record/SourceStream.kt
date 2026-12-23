@@ -1,8 +1,8 @@
 package io.github.ragnorrs.mainbrain.domain.record
 
 /**
- * The only way source material enters the system: one adapter per source, drained by the
- * scheduler.
+ * The only way source material enters the system: one adapter per source, one instance of it per
+ * account the source is read through, drained by the scheduler.
  *
  * What arrives through an interface is not a source, so nothing behind a chat, a mail client or
  * a web form implements this. An adapter yields batches and owns everything else about how it
@@ -23,8 +23,8 @@ package io.github.ragnorrs.mainbrain.domain.record
  */
 interface SourceStream {
 
-    /** Which source this adapter reads. One adapter per source, so this identifies it. */
-    val source: Source
+    /** Which account this instance reads, and so which source. What it reports is kept under it. */
+    val account: SourceAccount
 
     /**
      * The next batch, or `null` when nothing is available right now.

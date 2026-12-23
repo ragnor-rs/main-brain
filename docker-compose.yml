@@ -449,6 +449,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Further accounts to read, each with the values of its own, so adding one edits no tracked
+    # file. Absent on an installation that reads one. TELEGRAM_ACCOUNTS is set there and is
+    # deliberately not named below: `environment` wins over this file, so an unset value passed
+    # through empty would hide the list.
+    env_file:
+      - path: .env.accounts
+        required: false
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mainbrain}
       DATABASE_USER: ${POSTGRES_USER:-mainbrain}
@@ -490,9 +497,13 @@ services:
       # The Telegram client library keeps its own store, and it is not in Postgres — so it is
       # not in the nightly dump either. A named volume at least survives a rebuild.
       #
-      # The session inside it is minted once, by hand, on the machine:
+      # The session inside it is minted once per account, by hand, on the machine:
       #
       #   docker compose run --rm ingest login
+      #   docker compose run --rm ingest login <account>    # where several are configured
+      #
+      # The first account's session is this directory, and each other one's is below it, in
+      # `accounts/<account>`, so one mount serves them all.
       #
       # That mode reads the same configuration, asks for the code on the console and exits. The
       # service never asks and never submits a number — doing so is what makes the platform send

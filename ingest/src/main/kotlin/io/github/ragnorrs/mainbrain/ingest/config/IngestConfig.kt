@@ -1,5 +1,7 @@
 package io.github.ragnorrs.mainbrain.ingest.config
 
+import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramLimits
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramSession
 import java.nio.file.Path
@@ -27,11 +29,25 @@ import kotlin.time.Duration.Companion.seconds
 internal data class IngestConfig(
     val store: StoreConfig,
     val ingesting: Boolean,
-    val session: TelegramSession,
-    val excludedChats: Set<Long>,
-    val onlyChats: Set<Long>,
+    val accounts: List<TelegramAccount>,
     val limits: TelegramLimits,
 ) {
+
+    /**
+     * The account called [name], or the only one there is when no name is given.
+     *
+     * Refused rather than guessed where there are several: this is what a sign-in asks, and a
+     * code requested for the wrong account spends one of its few attempts.
+     */
+    fun account(name: String?): TelegramAccount {
+        val labels = accounts.joinToString { it.account.name }
+        return if (name == null) {
+            accounts.singleOrNull() ?: error("Several accounts are configured, so name one of them: $labels.")
+        } else {
+            accounts.firstOrNull { it.account.name == name }
+                ?: error("No account is called '$name' in TELEGRAM_ACCOUNTS. Configured: $labels.")
+        }
+    }
 
     companion object {
 
@@ -58,28 +74,7 @@ internal data class IngestConfig(
             // which is a budget rather than a lock. Either way the second stack is the one that
             // does not need to read.
             ingesting = env.flag("INGEST_ENABLED") ?: DEFAULT_INGESTING,
-            session = TelegramSession(
-                apiId = env.required("TELEGRAM_API_ID").toIntOrNull()
-                    ?: error("TELEGRAM_API_ID must be the number from the application registration."),
-                apiHash = env.required("TELEGRAM_API_HASH"),
-                // The account, read by the sign-in mode and by nothing else. The service is
-                // deliberately given no number: handing one to the client library is what makes
-                // it submit one, and submitting one is what makes the platform send a code — so
-                // a service that did it would spend a sign-in attempt every time it started, on
-                // a code nobody can type. Required all the same, because it names which account
-                // the session must be, and the mode that needs it is the one that matters.
-                phoneNumber = env.required("TELEGRAM_PHONE"),
-                directory = Path.of(env.optional("TELEGRAM_SESSION_DIRECTORY") ?: DEFAULT_SESSION_DIRECTORY),
-            ),
-            // Two by requirement: the assistant's own chat and the project coordination group,
-            // both of which hold this system's output rather than anyone's business. They are
-            // identifiers rather than titles because a title is renameable by anyone in the
-            // group, and the exclusion that matters most is the one that must not lapse quietly.
-            excludedChats = env.chats("TELEGRAM_EXCLUDED_CHATS"),
-            // The inverse, and empty almost always: naming conversations here reads those and
-            // nothing else, which is how a first run is kept to a handful of them rather than an
-            // archive. An exclusion still wins, so the two need not know about each other.
-            onlyChats = env.chats("TELEGRAM_ONLY_CHATS"),
+            accounts = env.accounts(),
             limits = TelegramLimits(
                 betweenPages = env.seconds("TELEGRAM_SECONDS_BETWEEN_PAGES") ?: DEFAULT_BETWEEN_PAGES,
                 // A source time, in the form a source time is written everywhere else. Absent
@@ -89,6 +84,68 @@ internal data class IngestConfig(
                 reachBackTo = env.sourceTime("TELEGRAM_REACH_BACK_TO"),
             ),
         )
+
+        /**
+         * The accounts this deployment reads, which is a list of labels and a set of values each.
+         *
+         * An installation that names none reads one, from the unlabelled variables. Any other
+         * account reads the same variables with its label behind them, so adding one is a line in
+         * the list and its own values, and taking one out is removing it from the list.
+         *
+         * **One application per account.** The registration belongs to the account that made it,
+         * and accounts sharing one share its standing with the platform — so a repeated
+         * identifier is refused here rather than found out about there.
+         */
+        private fun ((String) -> String?).accounts(): List<TelegramAccount> {
+            val labels = optional(ACCOUNTS)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?: listOf(SourceAccount.MAIN)
+            if (labels.isEmpty()) error("$ACCOUNTS names no account.")
+            if (labels.distinct().size != labels.size) error("$ACCOUNTS names an account twice: $labels.")
+            val accounts = labels.map { account(it) }
+            accounts.groupBy { it.session.apiId }.values.firstOrNull { it.size > 1 }?.let { sharing ->
+                error(
+                    "Accounts ${sharing.map { it.account.name }} are given one TELEGRAM_API_ID. " +
+                        "Each account needs an application it registered itself.",
+                )
+            }
+            return accounts
+        }
+
+        private fun ((String) -> String?).account(label: String): TelegramAccount {
+            val account = runCatching { SourceAccount(Source.TELEGRAM, label) }
+                .getOrElse { error("$ACCOUNTS: '$label' cannot be an account's name. ${it.message}") }
+            val isMain = label == SourceAccount.MAIN
+            fun named(variable: String) = if (isMain) variable else "${variable}_${label.uppercase()}"
+            val directory = Path.of(optional("TELEGRAM_SESSION_DIRECTORY") ?: DEFAULT_SESSION_DIRECTORY)
+            return TelegramAccount(
+                account = account,
+                session = TelegramSession(
+                    apiId = required(named("TELEGRAM_API_ID")).toIntOrNull()
+                        ?: error("${named("TELEGRAM_API_ID")} must be the number from the application registration."),
+                    apiHash = required(named("TELEGRAM_API_HASH")),
+                    // The account, read by the sign-in mode and by nothing else. The service is
+                    // deliberately given no number: handing one to the client library is what makes
+                    // it submit one, and submitting one is what makes the platform send a code — so
+                    // a service that did it would spend a sign-in attempt every time it started, on
+                    // a code nobody can type. Required all the same, because it names which account
+                    // the session must be, and the mode that needs it is the one that matters.
+                    phoneNumber = required(named("TELEGRAM_PHONE")),
+                    // Below the directory the deployment mounts, so another account needs no
+                    // volume of its own. The library locks one directory per session, so the two
+                    // are as separate as two volumes would make them.
+                    directory = if (isMain) directory else directory.resolve("accounts").resolve(label),
+                ),
+                // Two by requirement: the assistant's own chat and the project coordination group,
+                // both of which hold this system's output rather than anyone's business. They are
+                // identifiers rather than titles because a title is renameable by anyone in the
+                // group, and the exclusion that matters most is the one that must not lapse quietly.
+                excludedChats = chats(named("TELEGRAM_EXCLUDED_CHATS")),
+                // The inverse, and empty almost always: naming conversations here reads those and
+                // nothing else, which is how a first run is kept to a handful of them rather than an
+                // archive. An exclusion still wins, so the two need not know about each other.
+                onlyChats = chats(named("TELEGRAM_ONLY_CHATS")),
+            )
+        }
 
         private fun ((String) -> String?).required(name: String): String =
             this(name)?.takeIf { it.isNotBlank() }
@@ -155,6 +212,9 @@ internal data class IngestConfig(
                 ?: error("$name must be an instant such as 2024-01-01T00:00:00Z; '$value' is not one.")
         }
 
+        /** The labels of the accounts to read, separated by commas. Unset reads the one account. */
+        private const val ACCOUNTS = "TELEGRAM_ACCOUNTS"
+
         /**
          * Where the client library keeps its own store.
          *
@@ -177,6 +237,19 @@ internal data class IngestConfig(
         private val DEFAULT_BETWEEN_PAGES: Duration = 2.seconds
     }
 }
+
+/**
+ * One account to read: its name in this deployment, its session, and which conversations it reads.
+ *
+ * The scope is the account's own. Two accounts see different conversations, and one a person
+ * keeps out of their own account says nothing about the other's.
+ */
+internal data class TelegramAccount(
+    val account: SourceAccount,
+    val session: TelegramSession,
+    val excludedChats: Set<Long>,
+    val onlyChats: Set<Long>,
+)
 
 /** How to reach the store. The same three values every process in this stack is given. */
 internal data class StoreConfig(

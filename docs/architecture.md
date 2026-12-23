@@ -222,7 +222,7 @@ recorded in [`decisions.md`](decisions.md). Nothing in the topology differs betw
 
 | Container | Responsibility |
 |---|---|
-| **ingest** | One adapter per source, each yielding records and nothing else. Telegram's adapter speaks MTProto as a *user*, not a bot. Every adapter owns its own backfill plan, its incremental position and its rate-limit posture. Holds every source credential and no model credential. |
+| **ingest** | One adapter per source, with an instance for each account it is read through, each yielding records and nothing else. Telegram's adapter speaks MTProto as a *user*, not a bot. Every instance owns its own backfill plan, its incremental position and its rate-limit posture. Holds every source credential and no model credential. |
 | **backend** | Everything heavy: retrieval, the answer pipelines, the model client, persistence, and the derived-layer passes — indexing, recognition and admission — as advisory-locked scheduled jobs. No Telegram types cross into it, and no source credential either. |
 | **bot** | The chat frontend. Normalises Telegram updates into commands and messages, calls the backend, renders returned outcomes. Enforces the allowlist at the edge, and answers there what reaches no backend: the command list, and a command it does not offer. Renders **multi-variant answers as selectable alternatives** — two or three drafts or packages are a first-class outcome shape, not one long message — and **never sends anything onward**: what the drafting command produces is a reply the person sends themselves, and every other command answers to the reader alone. Outbound messaging to counterparties is version 3.0. |
 | **embeddings** | A sidecar wrapping the embedding model, called from the derived layer to embed corpus spans and from the answer path to embed a query. Anthropic has no embeddings endpoint, which is why this is a separate process rather than another call to the model provider. |
@@ -343,19 +343,29 @@ freshness has stopped advancing: the source time believed complete stays true an
 stops being the whole truth, because nothing a source reports can say *and no more is
 coming*.
 
+**A source is read through several accounts at once.** Each has a session, a client, a
+scheduler and a coroutine of its own, so one that waits for a sign-in, sits out a stated
+wait or cannot open its session holds up no other. They share the store, and write to it
+one batch at a time, since two accounts in one conversation carry the same rows. An
+account is a label in configuration with the values it needs: its application, its
+number, its conversation scope. The label is not a number or a handle, it outlives a
+sign-in, and it belongs to one account for good, because state and some identifiers are
+kept under it. The first is `main`. An account taken out of the list is no longer read,
+and what it captured stays.
+
 ### The port
 
-One adapter per source, satisfying two ports, because two different callers need two
-different conversations:
+One adapter per source and one instance per account, satisfying two ports, because two
+different callers need two different conversations:
 
 ```kotlin
 interface SourceStream {                   // drained by the scheduler
-    val source: Source
+    val account: SourceAccount             // the source, and which account of it
     suspend fun next(): Batch?             // null — nothing available right now
 }
 
 interface SourceReread {                   // triggered by the host
-    suspend fun reread(unit: WorkUnitId?)  // null — the whole source
+    suspend fun reread(unit: WorkUnitId?)  // null — everything this account reads
 }
 ```
 
@@ -439,9 +449,10 @@ store.
 Every record of every kind carries:
 
 - **An external identifier, source-qualified** — `(source, native id)`. Not
-  account-qualified: one message fetched by five sessions has one native identifier,
-  and putting the account into the key multiplies the corpus and over-counts every
-  history. Which session observed a record is provenance, and there may be several.
+  account-qualified: where the platform gives a message one identifier for everybody,
+  five sessions fetching it hold one record, and putting the account into the key
+  multiplies the corpus and over-counts every history. Which session observed a record
+  is provenance, and there may be several.
 - **Supplemental identifiers, typed and normalised** — handles, phone numbers in
   E.164, lowercased addresses, profile locations, content hashes. Untyped strings
   make matching both over- and under-shoot.
@@ -453,6 +464,21 @@ identity**: a profile advertising an address is evidence for reconciliation, not
 reconciliation. Only `Reconciler` promotes a claim. An adapter that mints identity
 fuses two people the first time a shared address appears, and duplicate or fused
 contacts are an error surface the client named.
+
+**Where the platform numbers per account, the native identifier says whose number it
+is.** Telegram numbers a supergroup's and a channel's messages once for every member, so
+those are one record whichever account reads them. It numbers private chats and basic
+groups separately for each account: the same number there is a different message to each,
+and taken bare one account's message would overwrite another's. So an account other than
+`main` puts its label into the identifier of such a message, and into that of a private
+chat, which is a thread of its own. A basic group stays one conversation. The kind is read
+from the chat identifier, because a removal carries nothing else.
+
+What that costs is stated rather than hidden. A message in a basic group two accounts are
+in is held once per account and counted twice, as is one between two of the accounts:
+nothing the platform reports identifies the copies as one. A person's displayed name can
+differ by account, because a saved contact's name is the account's own, and the last
+account to read it wins.
 
 The store keeps a surrogate key with a uniqueness constraint on the external
 identifier, because sources reissue and migrate their own — a group promoted to a
@@ -478,7 +504,8 @@ It comes from the source and is never configured by hand: an adapter asks the se
 holds which account it authenticated as, and compares that identifier against the profiles
 it emits. **A source whose adapter cannot report its own account leaves the mark unset
 rather than guessing**, which is a third state and not the answer *no*; nothing infers it
-from how much anybody said.
+from how much anybody said. Read through several accounts, a profile is one of ours when
+any of them says so: each says *no* of all the others.
 
 **It is not a supplemental identifier**, and that is the whole of why it sits on the record
 rather than among its claims. A claim shared by two records is evidence that they are one
@@ -581,6 +608,8 @@ adapter can make that trade, because only it knows what its own limits cost.
 - **Plan state lives in Postgres through a repository**, so it shares one restore
   point with the corpus it describes. State held inside a client library is the
   exception, and it is why a partial restore can leave a gap nothing detects.
+- **Each account has a plan of its own**, for a conversation several of them read as well:
+  their access and the history visible to each are not the same.
 
 ### What an adapter reports
 
@@ -597,9 +626,12 @@ Progress as a fraction exists only for backfill. Neither a difference feed nor a
 change feed reports how many events remain, so incremental sync has no denominator
 and "how far behind" is not a number.
 
-This is per-source operational state — neither corpus nor entity — written by the
+This is operational state — neither corpus nor entity — kept per account, written by the
 adapter and read by the backend when it answers, which is how ingestion state reaches
-the chat through the store rather than by a direct call.
+the chat through the store rather than by a direct call. An answer states one freshness
+for the source: the oldest time among its accounts. An account that has completed no read
+is left out of it, so one waiting for a sign-in reads as that account waiting and not as
+the source being blocked, and one no longer configured stops counting.
 
 ### Re-reading a source
 
@@ -611,7 +643,8 @@ wanted today.
 
 - **Scoped to a unit the adapter reported** — one backfill work item, or the whole
   source. One missed conversation must not cost a full sweep, and no caller has to know
-  what units a given source even has.
+  what units a given source even has. Every account that lists the conversation reads it
+  again.
 - **Not destructive.** Re-read records upsert onto what is there, and content time
   stays put where nothing changed. The only cost is request budget, which is the
   expensive one.
@@ -3233,6 +3266,7 @@ main-brain/
 │       │   ├── Batch.kt · ExternalId.kt          # identifiers, carried as claims
 │       │   ├── Identifier.kt          # typed, normalised, and observed
 │       │   ├── RecordTimes.kt         # the three axes, read back
+│       │   ├── SourceAccount.kt       # a source and which account of it; keys state, not records
 │       │   ├── SourceStream.kt · SourceReread.kt # port interfaces (SEAMs)
 │       │   └── ConversationRepository.kt · MessageRepository.kt
 │       │       · PersonRepository.kt · DocumentRepository.kt
@@ -3282,7 +3316,7 @@ main-brain/
 │       │       ├── research/ · prepare/          # prompt, checks and fixtures
 │       │       └── freeform/                     # the fallback; ranked read, then a bounded loop of reads
 │       ├── ModelProvider.kt · EmbeddingProvider.kt          # port interfaces (SEAMs)
-│       ├── BackfillPlanRepository.kt   # a work item per conversation, per source
+│       ├── BackfillPlanRepository.kt   # a work item per conversation, per account
 │       ├── Exclusion.kt             # at most one process runs a given derived pass
 │       └── IngestStateRepository.kt · DerivationStateRepository.kt
 │
@@ -3329,7 +3363,8 @@ main-brain/
 │       │   ├── drive/               # version 2.0 — change feed; documents only
 │       │   └── linkedin/            # version 1.0 — reads a requested archive
 │       ├── BatchWriter.kt           # one batch onto the record ports; headers first
-│       └── Scheduler.kt             # drains each stream at the pace it sets
+│       ├── AccountReadings.kt       # every account at once, each failing on its own
+│       └── Scheduler.kt             # drains one account's stream at the pace it sets
 │
 ├── archtest/                        # the rules the module graph cannot express.
 │   └── <test-src>/archtest/         #   depends on no module: it reads source

@@ -3,11 +3,16 @@ package io.github.ragnorrs.mainbrain.ingest
 import io.github.ragnorrs.mainbrain.domain.record.Batch
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
+import io.github.ragnorrs.mainbrain.domain.record.ConversationRepository
 import io.github.ragnorrs.mainbrain.domain.record.ConversationUpdate
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -81,5 +86,39 @@ class BatchWriterTest {
         }
         assertEquals(listOf(conversation.externalId to listOf(arrived)), log.messages)
         assertEquals(listOf(arrived.externalId), log.withdrawn)
+    }
+
+    /**
+     * Two accounts finishing a pass together do not write into each other's batch.
+     *
+     * The first is held inside its own write until the second has been handed over, which is the
+     * moment an unguarded writer would let it in.
+     */
+    @Test
+    fun `two batches handed over at once are written one after the other`(): Unit = runBlocking {
+        val entered = mutableListOf<String>()
+        val release = CompletableDeferred<Unit>()
+        val slow = BatchWriter(
+            conversations = object : ConversationRepository by LoggingConversationRepository(log) {
+                override suspend fun upsert(conversation: Conversation) {
+                    entered += conversation.externalId.nativeId
+                    if (entered.size == 1) release.await()
+                }
+            },
+            messages = LoggingMessageRepository(log),
+            persons = LoggingPersonRepository(log),
+            documents = LoggingDocumentRepository(log),
+        )
+        fun batch(id: String) = Batch(
+            conversations = listOf(ConversationUpdate(conversation.copy(externalId = ExternalId(Source.TELEGRAM, id)))),
+        )
+
+        val writes = listOf("1", "2").map { launch { slow.write(batch(it)) } }
+        yield()
+
+        assertEquals(listOf("1"), entered) { "The second batch was written into the middle of the first." }
+        release.complete(Unit)
+        writes.joinAll()
+        assertEquals(listOf("1", "2"), entered)
     }
 }

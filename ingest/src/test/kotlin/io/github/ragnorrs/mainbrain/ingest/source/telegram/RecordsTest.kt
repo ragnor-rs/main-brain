@@ -6,6 +6,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
 import io.github.ragnorrs.mainbrain.domain.record.IdentifierType
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -41,11 +42,11 @@ class RecordsTest {
 
     @Test
     fun `what a message carried reaches the record, and a caption stays its text`() {
-        val photo = message(chatId = 100, messageId = 1).copy(kind = ContentKind.PHOTO).toRecord()
+        val photo = message(chatId = 100, messageId = 1).copy(kind = ContentKind.PHOTO).toRecord(MAIN)
         val captioned = message(chatId = 100, messageId = 2)
             .copy(text = "A caption", kind = ContentKind.VIDEO)
-            .toRecord()
-        val nothing = message(chatId = 100, messageId = 3).toRecord()
+            .toRecord(MAIN)
+        val nothing = message(chatId = 100, messageId = 3).toRecord(MAIN)
 
         assertEquals(ContentKind.PHOTO to null, photo.kind to photo.text)
         assertEquals(ContentKind.VIDEO to "A caption", captioned.kind to captioned.text)
@@ -61,8 +62,8 @@ class RecordsTest {
      */
     @Test
     fun `the same message number in two chats yields two identifiers`() {
-        val first = message(chatId = 100, messageId = 7).externalId()
-        val second = message(chatId = 200, messageId = 7).externalId()
+        val first = message(chatId = 100, messageId = 7).externalId(MAIN)
+        val second = message(chatId = 200, messageId = 7).externalId(MAIN)
 
         assertEquals(ExternalId(Source.TELEGRAM, "100/7"), first)
         assertEquals(ExternalId(Source.TELEGRAM, "200/7"), second)
@@ -77,8 +78,8 @@ class RecordsTest {
      */
     @Test
     fun `a message keeps one identifier across the topics of its group`() {
-        val inOneTopic = message(chatId = 500, messageId = 42).copy(topicId = 11).externalId()
-        val inAnother = message(chatId = 500, messageId = 42).copy(topicId = 22).externalId()
+        val inOneTopic = message(chatId = 500, messageId = 42).copy(topicId = 11).externalId(MAIN)
+        val inAnother = message(chatId = 500, messageId = 42).copy(topicId = 22).externalId(MAIN)
 
         assertEquals(inOneTopic, inAnother)
     }
@@ -87,7 +88,7 @@ class RecordsTest {
     fun `a topic is a conversation of its own, inside the chat containing it`() {
         val topic = topic(chatId = 500, topicId = 11, title = "a client track")
 
-        val record = topic.toRecord()
+        val record = topic.toRecord(MAIN)
 
         assertEquals(ExternalId(Source.TELEGRAM, "500/11"), record.externalId)
         assertEquals(ConversationKind.TOPIC, record.kind)
@@ -105,12 +106,12 @@ class RecordsTest {
         val first = topic(chatId = 7, topicId = 1)
         val second = topic(chatId = 7, topicId = 2)
 
-        assertFalse(first.externalId() == second.externalId())
+        assertFalse(first.externalId(MAIN) == second.externalId(MAIN))
     }
 
     @Test
     fun `a flat conversation has no parent and is named by its chat alone`() {
-        val record = chat(31, TelegramConversationKind.GROUP).toRecord()
+        val record = chat(31, TelegramConversationKind.GROUP).toRecord(MAIN)
 
         assertEquals(ExternalId(Source.TELEGRAM, "31"), record.externalId)
         assertNull(record.parent)
@@ -120,12 +121,12 @@ class RecordsTest {
     fun `a work unit is spelled the same as the conversation it names`() {
         val topic = topic(chatId = 9, topicId = 4)
 
-        assertEquals(topic.externalId().nativeId, topic.workUnit().value)
+        assertEquals(topic.externalId(MAIN).nativeId, topic.workUnit(MAIN).value)
     }
 
     @Test
     fun `every platform kind maps to a record kind`() {
-        val mapped = TelegramConversationKind.entries.map { chat(1, it).toRecord().kind }
+        val mapped = TelegramConversationKind.entries.map { chat(1, it).toRecord(MAIN).kind }
 
         assertEquals(
             listOf(
@@ -140,7 +141,7 @@ class RecordsTest {
 
     @Test
     fun `a message points at its author's person record rather than resolving it`() {
-        val record = message(1, 2).copy(authorId = 77).toRecord()
+        val record = message(1, 2).copy(authorId = 77).toRecord(MAIN)
 
         assertEquals(ExternalId(Source.TELEGRAM, "77"), record.author)
         assertEquals(sentAt, record.sourceTime)
@@ -148,7 +149,7 @@ class RecordsTest {
 
     @Test
     fun `a message with no author is ordinary`() {
-        assertNull(message(1, 2).toRecord().author)
+        assertNull(message(1, 2).toRecord(MAIN).author)
     }
 
     /**
@@ -162,7 +163,7 @@ class RecordsTest {
     fun `an edited message carries its original time and nothing about the edit`() {
         val edited = message(1, 2).copy(editedAt = Instant.parse("2026-03-01T00:00:00Z"), text = "changed")
 
-        val record = edited.toRecord()
+        val record = edited.toRecord(MAIN)
 
         assertEquals(sentAt, record.sourceTime)
         assertEquals("changed", record.text)
@@ -267,14 +268,14 @@ class RecordsTest {
         val topic = topic(chatId = 900, topicId = 3)
 
         assertTrue(topic in excluded)
-        assertTrue(excluded.excludes(topic.workUnit()))
+        assertTrue(excluded.excludes(topic.workUnit(MAIN)))
     }
 
     @Test
     fun `a work unit from an unexcluded chat is not excluded`() {
         val excluded = ExcludedConversations(setOf(900))
 
-        assertFalse(excluded.excludes(chat(901).workUnit()))
+        assertFalse(excluded.excludes(chat(901).workUnit(MAIN)))
     }
 
     /**
@@ -325,5 +326,65 @@ class RecordsTest {
     @Test
     fun `with no allowlist nothing is reported as missing`() {
         assertEquals(emptySet<Long>(), ExcludedConversations(setOf(900)).namedButNotListed(emptySet()))
+    }
+
+    /**
+     * What each kind of chat looks like to the first account and to another one.
+     *
+     * The rule is the platform's: a supergroup and a channel number a message once for everybody,
+     * while a private chat and a basic group number it per account. So the first two are one record
+     * whoever reads them, and the other two would be a different message under the same number.
+     */
+    @Test
+    fun `only what the platform numbers per account carries the account`() {
+        assertEquals("$SUPERGROUP/7", messageId(SUPERGROUP, 7, MAIN).nativeId)
+        assertEquals("$SUPERGROUP/7", messageId(SUPERGROUP, 7, SECOND).nativeId)
+
+        assertEquals("$BASIC_GROUP/7", messageId(BASIC_GROUP, 7, MAIN).nativeId)
+        assertEquals("$BASIC_GROUP/second/7", messageId(BASIC_GROUP, 7, SECOND).nativeId)
+
+        assertEquals("$PERSON/7", messageId(PERSON, 7, MAIN).nativeId)
+        assertEquals("$PERSON/second/7", messageId(PERSON, 7, SECOND).nativeId)
+    }
+
+    @Test
+    fun `a group is one conversation for every account, and a private chat is each account's own`() {
+        listOf(SUPERGROUP, BASIC_GROUP).forEach { id ->
+            val group = chat(id, TelegramConversationKind.GROUP)
+            assertEquals(id.toString(), group.externalId(MAIN).nativeId)
+            assertEquals(group.externalId(MAIN), group.externalId(SECOND))
+        }
+        val direct = chat(PERSON, TelegramConversationKind.DIRECT)
+        assertEquals("$PERSON", direct.externalId(MAIN).nativeId)
+        assertEquals("$PERSON/second", direct.externalId(SECOND).nativeId)
+        // The plan's unit still names the chat, which is how the scope and the walk find it.
+        assertEquals(PERSON, direct.workUnit(SECOND).chatId())
+    }
+
+    @Test
+    fun `a topic points at the conversation its own account holds`() {
+        val inPrivate = chat(PERSON, TelegramConversationKind.TOPIC).copy(topicId = 3, topicOf = PERSON)
+        val inForum = chat(SUPERGROUP, TelegramConversationKind.TOPIC).copy(topicId = 3, topicOf = SUPERGROUP)
+
+        assertEquals("$PERSON/second/3", inPrivate.externalId(SECOND).nativeId)
+        assertEquals("$PERSON/second", inPrivate.toRecord(SECOND).parent?.nativeId)
+        assertEquals(inForum.toRecord(MAIN), inForum.toRecord(SECOND))
+    }
+
+    /** A removal is matched by identifier alone, so it has to name the copy its account stored. */
+    @Test
+    fun `a removal names the message the same account stored`() {
+        listOf(SUPERGROUP, BASIC_GROUP, PERSON).forEach { id ->
+            assertEquals(message(id, 7).toRecord(SECOND).externalId, messageId(id, 7, SECOND))
+        }
+    }
+
+    private companion object {
+        val MAIN = SourceAccount(Source.TELEGRAM, SourceAccount.MAIN)
+        val SECOND = SourceAccount(Source.TELEGRAM, "second")
+
+        const val PERSON = 77L
+        const val BASIC_GROUP = -999_999_999_999L
+        const val SUPERGROUP = -1_000_000_000_001L
     }
 }

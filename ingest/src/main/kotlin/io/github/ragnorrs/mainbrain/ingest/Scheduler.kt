@@ -4,7 +4,7 @@ import io.github.ragnorrs.mainbrain.domain.FailureKind
 import io.github.ragnorrs.mainbrain.domain.IngestStateRepository
 import io.github.ragnorrs.mainbrain.domain.Pass
 import io.github.ragnorrs.mainbrain.domain.record.Batch
-import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.SourceStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,7 +31,8 @@ import kotlin.time.Duration.Companion.minutes
  *
  * **One scheduler, one thread of control.** Streams are asked one at a time rather than
  * concurrently: the budget this exists to protect is the source's request limit, not the local
- * machine's.
+ * machine's. Streams that must not wait for each other are given a scheduler each, which is what
+ * [AccountReadings] does with the accounts of a source.
  *
  * **A stream that has nothing right now keeps its place in the sweep; one that failed does
  * not.** The two are different answers and were worth separating. An adapter backfilling years
@@ -75,10 +76,8 @@ class Scheduler(
      * was held, the lookup would miss it, the stream would be asked again, and the position
      * would advance over material that was never written.
      *
-     * What this does not fix is the reporting: [IngestStateRepository] keeps one row per source
-     * by design, so two streams of one source still overwrite each other's health. The held
-     * batch is per-stream; the report is per-source, and the port's one-adapter-per-source rule
-     * is what keeps that from mattering.
+     * The report is kept per account, so two accounts of one source each have their own health.
+     * Two streams naming one account would still overwrite each other's; nothing builds that.
      *
      * At most one batch per stream, because a stream is not asked again until its last batch is
      * stored. Held in memory on purpose: an interruption loses it and the adapter, whose
@@ -149,7 +148,7 @@ class Scheduler(
             stream.next()
         } catch (failure: Exception) {
             rethrowIfCancelled(failure)
-            report(stream.source, Pass.Failed(FailureKind.UNEXPECTED, failure.message))
+            report(stream.account, Pass.Failed(FailureKind.UNEXPECTED, failure.message))
             return Turn.FAILED
         }
         return if (batch == null) Turn.EMPTY else store(stream, batch, heldAlready = false)
@@ -183,13 +182,13 @@ class Scheduler(
             held[stream] = batch
             rethrowIfCancelled(failure)
             val kind = if (heldAlready) FailureKind.NEEDS_A_PERSON else FailureKind.UNEXPECTED
-            report(stream.source, Pass.Failed(kind, failure.message))
+            report(stream.account, Pass.Failed(kind, failure.message))
             return Turn.FAILED
         }
         // Past the write, and only the write is in the guard above: a cancellation while
         // reporting a success must not put a stored batch back into `held`.
         held -= stream
-        report(stream.source, Pass.Succeeded)
+        report(stream.account, Pass.Succeeded)
         return Turn.STORED
     }
 
@@ -210,12 +209,12 @@ class Scheduler(
      * adapter's own warning covers the reports it makes, not this one.
      */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun report(source: Source, pass: Pass) {
+    private suspend fun report(account: SourceAccount, pass: Pass) {
         try {
-            state.recordPass(source, pass)
+            state.recordPass(account, pass)
         } catch (failure: Exception) {
             rethrowIfCancelled(failure)
-            log.warn("Could not record a {} pass over {}; the reading continues.", pass, source, failure)
+            log.warn("Could not record a {} pass over {}; the reading continues.", pass, account, failure)
         }
     }
 

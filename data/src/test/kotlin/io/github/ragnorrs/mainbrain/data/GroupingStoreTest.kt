@@ -99,6 +99,18 @@ class GroupingStoreTest {
     }
 
     @Test
+    fun `a one-to-one held by another account finds the person on the other side too`(): Unit = runBlocking {
+        val counterpart = aPerson("A Buyer")
+        val chat = aDirectChat(with = counterpart, account = "second")
+        val room = aRoom("Kestrel Logistics")
+        aClient(room, "Kestrel Logistics")
+        write(room, author = counterpart)
+        val said = write(chat)
+
+        assertEquals(GroupingKey.OfBodyOfWork("Kestrel Logistics"), key(said))
+    }
+
+    @Test
     fun `a counterpart who works across two bodies of work is headed by that person`(): Unit = runBlocking {
         // `HAVING count(DISTINCT ...) = 1` doing its work. Choosing one of the two would assert a
         // hierarchy the corpus does not state, and it would be invisible in the answer.
@@ -375,11 +387,13 @@ class GroupingStoreTest {
      * Keyed by that person's own record identifier, which is what a source does for a direct chat
      * and the whole of what lets the counterpart be found at all.
      */
-    private suspend fun aDirectChat(with: ExternalId): ExternalId {
+    /** A one-to-one as an account other than the first holds it where [account] names one. */
+    private suspend fun aDirectChat(with: ExternalId, account: String? = null): ExternalId {
+        val chat = if (account == null) with else with.copy(nativeId = "${with.nativeId}/$account")
         conversations.upsert(
-            Conversation(externalId = with, kind = ConversationKind.DIRECT, name = "Displayed Name"),
+            Conversation(externalId = chat, kind = ConversationKind.DIRECT, name = "Displayed Name"),
         )
-        return with
+        return chat
     }
 
     private suspend fun aPerson(displayName: String): ExternalId {

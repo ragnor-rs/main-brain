@@ -16,6 +16,7 @@ import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.Person
 import io.github.ragnorrs.mainbrain.domain.record.PersonRepository
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.UnknownConversation
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import java.time.Instant
@@ -143,7 +144,15 @@ internal class LoggingDocumentRepository(private val log: CorpusLog) : DocumentR
  */
 internal class IngestStateLog : IngestStateRepository {
 
+    /** Every pass recorded, whichever account it was recorded for. */
     val passes = mutableListOf<Pass>()
+
+    /** The same passes under the account each was recorded for. */
+    val passesOf = mutableMapOf<SourceAccount, MutableList<Pass>>()
+
+    /** The accounts last said to be read. */
+    var accounts: Set<SourceAccount>? = null
+        private set
 
     val freshness = mutableListOf<FreshnessReport>()
 
@@ -161,31 +170,38 @@ internal class IngestStateLog : IngestStateRepository {
      * The realistic failure rather than a contrived one: the state row and the corpus are the
      * same Postgres, so a store that refuses a write refuses the note about it too.
      *
-     * **All three writes honour it, not just the pass.** The adapter reports freshness and
+     * **Every write honours it, not just the pass.** The adapter reports freshness and
      * backfill completion on a path the scheduler never takes, so a fault that reached only
      * `recordPass` would leave the question *what does a refused report cost* unaskable — which
      * is the shape of blind spot this suite has already been caught by once.
      */
     var fault: Exception? = null
 
-    override suspend fun reportFreshness(source: Source, completeThrough: Instant?, lagging: List<WorkUnitId>) {
+    override suspend fun reportFreshness(account: SourceAccount, completeThrough: Instant?, lagging: List<WorkUnitId>) {
         fault?.let { throw it }
         freshness += FreshnessReport(completeThrough, lagging)
     }
 
-    override suspend fun reportBackfill(source: Source, complete: Boolean, reached: Instant?) {
+    override suspend fun reportBackfill(account: SourceAccount, complete: Boolean, reached: Instant?) {
         fault?.let { throw it }
         backfill += BackfillReport(complete, reached)
     }
 
-    override suspend fun recordPass(source: Source, pass: Pass) {
+    override suspend fun recordPass(account: SourceAccount, pass: Pass) {
         fault?.let { throw it }
         passes += pass
+        passesOf.getOrPut(account) { mutableListOf() } += pass
     }
 
+    override suspend fun reportAccounts(source: Source, accounts: Set<SourceAccount>) {
+        fault?.let { throw it }
+        this.accounts = accounts
+    }
+
+    override suspend fun freshnessOf(account: SourceAccount): Freshness = unread()
     override suspend fun freshnessOf(source: Source): Freshness = unread()
-    override suspend fun healthOf(source: Source): Health = unread()
-    override suspend fun backfillOf(source: Source): BackfillProgress = unread()
+    override suspend fun healthOf(account: SourceAccount): Health = unread()
+    override suspend fun backfillOf(account: SourceAccount): BackfillProgress = unread()
 }
 
 /**

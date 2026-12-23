@@ -8,7 +8,7 @@ import io.github.ragnorrs.mainbrain.domain.record.Batch
 import io.github.ragnorrs.mainbrain.domain.record.ConversationUpdate
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Person
-import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.SourceReread
 import io.github.ragnorrs.mainbrain.domain.record.SourceStream
 import io.github.ragnorrs.mainbrain.domain.record.UnknownWorkUnit
@@ -59,8 +59,9 @@ import kotlin.time.toKotlinDuration
  * as such and then also answers nothing, because retrying never signs anyone in. Both are states
  * the scheduler already knows how to sit through, and neither is a failure it should see.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 internal class TelegramSource(
+    override val account: SourceAccount,
     /**
      * The session, opened on first use rather than on construction.
      *
@@ -87,8 +88,6 @@ internal class TelegramSource(
      */
     private val client: TelegramClient by client
 
-    override val source: Source = Source.TELEGRAM
-
     /** Author profiles already asked for in this process, so a quiet author is asked for once. */
     private val fetched = mutableSetOf<Long>()
 
@@ -101,7 +100,7 @@ internal class TelegramSource(
      * what a profile record says about itself, so there is no half-advanced state for a failed
      * batch to leave behind.
      */
-    private var account: Long? = null
+    private var signedInAs: Long? = null
 
     /** Work units this process has already registered with the plan, for the same reason. */
     private val planned = mutableSetOf<WorkUnitId>()
@@ -213,7 +212,7 @@ internal class TelegramSource(
      * the first place in the build where such a decision can be said out loud instead of being
      * described in a comment nobody reads at the time.
      */
-    private val log = LoggerFactory.getLogger(TelegramSource::class.java)
+    private val log = LoggerFactory.getLogger("${TelegramSource::class.java.name}.${account.name}")
 
     override suspend fun next(): Batch? = try {
         acknowledge()
@@ -228,10 +227,10 @@ internal class TelegramSource(
         // also cost us the wait. If the report does throw, the scheduler records the pass as
         // unclassified — a worse label on a pass that is already being sat out.
         waitingUntil = timing.clock.instant() + wait.retryAfter.toJavaDuration()
-        state.recordPass(source, Pass.Failed(FailureKind.TEMPORARY, wait.message))
+        state.recordPass(account, Pass.Failed(FailureKind.TEMPORARY, wait.message))
         null
     } catch (signIn: TelegramSignInNeeded) {
-        state.recordPass(source, Pass.Failed(FailureKind.NEEDS_A_PERSON, signIn.message))
+        state.recordPass(account, Pass.Failed(FailureKind.NEEDS_A_PERSON, signIn.message))
         null
     }
 
@@ -262,7 +261,7 @@ internal class TelegramSource(
     override suspend fun reread(unit: WorkUnitId?) {
         // Refused before anything is forgotten: a request this adapter cannot honour must leave
         // it exactly as it was.
-        if (unit != null && plan.planFor(source, unit) == null) throw UnknownWorkUnit(unit)
+        if (unit != null && plan.planFor(account, unit) == null) throw UnknownWorkUnit(unit)
         fetched.clear()
         // And the headers, for the same reason the profiles go: a re-read asked for because a
         // header field was never captured would otherwise skip every conversation whose history is
@@ -273,13 +272,13 @@ internal class TelegramSource(
         // one ask later — the same hole one field along.
         unacknowledged = unacknowledged?.copy(people = emptySet(), offered = emptyMap())
         if (unit == null) {
-            plan.reopen(source)
+            plan.reopen(account)
             cursors.clear()
             gaps.clear()
             unacknowledged = unacknowledged?.copy(progress = null, front = null)
             return
         }
-        plan.reopen(source, unit)
+        plan.reopen(account, unit)
         unit.chatId()?.let {
             cursors -= it
             gaps -= it
@@ -344,8 +343,8 @@ internal class TelegramSource(
             .filter { it.key() in carried || it.headerIsNews() }
             .map { conversation ->
                 ConversationUpdate(
-                    conversation = conversation.toRecord(),
-                    messages = carried[conversation.key()].orEmpty().map { it.toRecord() },
+                    conversation = conversation.toRecord(account),
+                    messages = carried[conversation.key()].orEmpty().map { it.toRecord(account) },
                 )
             }
         val ground = walked.groundReached(carried)
@@ -359,7 +358,7 @@ internal class TelegramSource(
         // coming round again by design — counting that would retire a conversation for five
         // transient refusals, which is the opposite of what holding the message is for.
         if (walked.progress != null && ground == null && placed.dropped) {
-            plan.reportFailure(source, walked.progress.units.first(), "a page of history could not be placed")
+            plan.reportFailure(account, walked.progress.units.first(), "a page of history could not be placed")
         }
         // The same hazard on the other walk, and it needs its own answer because the plan's
         // failure ceiling cannot reach a gap: a gap has priority over the backfill while it is
@@ -387,7 +386,7 @@ internal class TelegramSource(
         // statement: the message is not in the batch, so the store matches no row, and when the
         // message finally lands it lands as though the source had never withdrawn it — a deleted
         // message indistinguishable from a live one, which is what a draft would then quote.
-        val waiting = placed.keptForLater.map { it.externalId() }.toSet()
+        val waiting = placed.keptForLater.map { it.externalId(account) }.toSet()
         val (keptWithdrawals, sentWithdrawals) = heldWithdrawals.distinct().partition { it in waiting }
         val batch = Batch(
             conversations = updates,
@@ -591,8 +590,8 @@ internal class TelegramSource(
      * reason: the page is the chat's and nothing of that chat exists above it.
      */
     private suspend fun applyProgress(progress: Progress) {
-        progress.units.forEach { plan.reportReached(source, it, progress.reached, progress.finished) }
-        progress.front?.let { front -> progress.units.forEach { plan.reportFront(source, it, front) } }
+        progress.units.forEach { plan.reportReached(account, it, progress.reached, progress.finished) }
+        progress.front?.let { front -> progress.units.forEach { plan.reportFront(account, it, front) } }
         progress.cursor?.let { cursors[progress.chatId] = it }
     }
 
@@ -608,7 +607,7 @@ internal class TelegramSource(
      */
     private suspend fun applyGapProgress(front: FrontProgress) {
         if (front.closed) {
-            front.units.forEach { plan.reportFront(source, it, front.offered) }
+            front.units.forEach { plan.reportFront(account, it, front.offered) }
             gaps -= front.chatId
         } else {
             val gap = gaps[front.chatId]
@@ -648,9 +647,9 @@ internal class TelegramSource(
         val offered = client.conversations()
         reportAnythingNamedButNotOffered(offered)
         val listed = offered.filterNot { it in excluded }
-        val fresh = listed.map { it.workUnit() }.filterNot { it in planned }
+        val fresh = listed.map { it.workUnit(account) }.filterNot { it in planned }
         if (fresh.isNotEmpty()) {
-            plan.enumerated(source, fresh)
+            plan.enumerated(account, fresh)
             planned += fresh
         }
         return listed.associateBy { it.key() }
@@ -689,8 +688,8 @@ internal class TelegramSource(
      */
     private suspend fun findFrontGaps(listed: Map<ConversationKey, TelegramConversation>) {
         if (frontChecked) return
-        val byUnit = listed.values.associateBy { it.workUnit() }
-        val plans = plan.plansFor(source, byUnit.keys.toList())
+        val byUnit = listed.values.associateBy { it.workUnit(account) }
+        val plans = plan.plansFor(account, byUnit.keys.toList())
         // Only a comparison that was actually made spends the one chance to make it. Marking it
         // before the read above would turn one refused query at startup into a process that never
         // looks for a gap again — and the material behind one is not looked for anywhere else.
@@ -811,7 +810,7 @@ internal class TelegramSource(
         val missing = excluded.namedButNotListed(offered.map { it.chatId }.toSet())
         if (missing.isNotEmpty()) {
             log.warn(
-                "TELEGRAM_ONLY_CHATS names {} conversations the session does not list: {}. " +
+                "This account's allowlist names {} conversations the session does not list: {}. " +
                     "Nothing will be read for them — check the identifiers, remembering that a " +
                     "group's is negative and a supergroup's begins -100.",
                 missing.size,
@@ -836,7 +835,7 @@ internal class TelegramSource(
      */
     @Suppress("TooGenericExceptionCaught", "ReturnCount")
     private suspend fun readHistory(listed: Map<ConversationKey, TelegramConversation>): Walked {
-        val (item, chatId) = plan.outstanding(source, limits.failureCeiling, limits.outstandingPage)
+        val (item, chatId) = plan.outstanding(account, limits.failureCeiling, limits.outstandingPage)
             .filterNot { excluded.excludes(it.unit) }
             .firstNotNullOfOrNull { item -> item.unit.chatId()?.let { item to it } }
             ?: return Walked()
@@ -859,7 +858,7 @@ internal class TelegramSource(
             // Only this one is counted against the conversation. A stated wait and a session
             // needing a person are the whole source's state, not this chat's fault, and a
             // conversation retired for the platform having been busy is one nothing re-reads.
-            plan.reportFailure(source, item.unit, failure.message)
+            plan.reportFailure(account, item.unit, failure.message)
             return Walked()
         }
         // Every unit of this chat, because one walk covers the whole of its history: the platform
@@ -868,7 +867,8 @@ internal class TelegramSource(
         // for the same pages. The unit asked for is in the list whether or not the session still
         // lists its chat, so a conversation that has left the chat list records its own progress
         // rather than being walked over the same page forever.
-        val units = (listOf(item.unit) + listed.values.filter { it.chatId == chatId }.map { it.workUnit() }).distinct()
+        val units = (listOf(item.unit) + listed.values.filter { it.chatId == chatId }.map { it.workUnit(account) })
+            .distinct()
         val oldest = page.minByOrNull { it.sentAt }?.sentAt
         return Walked(
             messages = page,
@@ -967,8 +967,8 @@ internal class TelegramSource(
      * class: both say the source itself is unavailable, and the pass is not worth continuing.
      */
     private suspend fun selfAccount(): Long? {
-        account?.let { return it }
-        account = try {
+        signedInAs?.let { return it }
+        signedInAs = try {
             client.account()
         } catch (refused: TelegramRequestFailed) {
             log.warn("The session did not say which account it reads through; profiles are left unmarked.", refused)
@@ -980,8 +980,8 @@ internal class TelegramSource(
         // would wait for a restart nothing is going to ask for. Forgetting the one identifier costs
         // a single lookup, and it is why the caller asks this before it works out which authors are
         // new: the record is then re-sent by the very pass that learnt who it belongs to.
-        account?.let { fetched -= it }
-        return account
+        signedInAs?.let { fetched -= it }
+        return signedInAs
     }
 
     /**
@@ -1006,11 +1006,11 @@ internal class TelegramSource(
         val now = timing.clock.instant()
         if (lastReportAt?.plus(limits.reportEvery.toJavaDuration())?.isAfter(now) == true) return
         try {
-            val outstanding = plan.outstanding(source, failureCeiling = Int.MAX_VALUE, limit = Int.MAX_VALUE)
+            val outstanding = plan.outstanding(account, failureCeiling = Int.MAX_VALUE, limit = Int.MAX_VALUE)
                 .filterNot { excluded.excludes(it.unit) }
             val frontiers = outstanding.map { it.reached }
             state.reportBackfill(
-                source = source,
+                account = account,
                 complete = outstanding.isEmpty(),
                 // The most recent frontier among the unfinished units, because history is complete
                 // everywhere only as far back as the least-walked conversation. One unit with
@@ -1029,7 +1029,7 @@ internal class TelegramSource(
                 val lagging = (outstanding.map { it.unit } + gaps.values.flatMap { it.units })
                     .distinct()
                     .filterNot { excluded.excludes(it) }
-                state.reportFreshness(source, completeThrough = drained, lagging = lagging)
+                state.reportFreshness(account, completeThrough = drained, lagging = lagging)
             }
             // Only a report that landed spends the window. Marking it before the writes would turn
             // one failure into a reporting silence for however long the interval is — and marking
@@ -1043,7 +1043,7 @@ internal class TelegramSource(
             // and the corpus are the same Postgres, so a store that cannot take a note about the
             // reading is usually one that cannot take the material either — and letting the note
             // fail the pass would stop the reading to protect a report about it.
-            log.warn("Could not report how current {} is; the reading continues.", source, failure)
+            log.warn("Could not report how current {} is; the reading continues.", account, failure)
         }
     }
 
@@ -1074,7 +1074,7 @@ internal class TelegramSource(
     private fun List<TelegramChange>.withdrawals(): List<ExternalId> =
         filterIsInstance<TelegramChange.Removed>()
             .filterNot { excluded.excludesChat(it.chatId) }
-            .flatMap { removal -> removal.messageIds.map { messageId(removal.chatId, it) } }
+            .flatMap { removal -> removal.messageIds.map { messageId(removal.chatId, it, account) } }
 
     /**
      * What one pass handed over and may record once it is acknowledged.

@@ -17,6 +17,7 @@ import io.github.ragnorrs.mainbrain.domain.index.SpanId
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -2780,19 +2781,23 @@ class RunnerTest {
 
         override suspend fun freshnessOf(source: Source): Freshness? = freshness
 
+        override suspend fun freshnessOf(account: SourceAccount): Freshness? = freshness
+
+        override suspend fun reportAccounts(source: Source, accounts: Set<SourceAccount>) = Unit
+
         override suspend fun reportFreshness(
-            source: Source,
+            account: SourceAccount,
             completeThrough: Instant?,
             lagging: List<WorkUnitId>,
         ) = Unit
 
-        override suspend fun reportBackfill(source: Source, complete: Boolean, reached: Instant?) = Unit
+        override suspend fun reportBackfill(account: SourceAccount, complete: Boolean, reached: Instant?) = Unit
 
-        override suspend fun recordPass(source: Source, pass: Pass) = Unit
+        override suspend fun recordPass(account: SourceAccount, pass: Pass) = Unit
 
-        override suspend fun healthOf(source: Source): Health? = null
+        override suspend fun healthOf(account: SourceAccount): Health? = null
 
-        override suspend fun backfillOf(source: Source): BackfillProgress? = null
+        override suspend fun backfillOf(account: SourceAccount): BackfillProgress? = null
     }
 
     private companion object {

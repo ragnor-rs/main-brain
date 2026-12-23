@@ -9,19 +9,14 @@ import io.github.ragnorrs.mainbrain.data.JdbcMessageRepository
 import io.github.ragnorrs.mainbrain.data.JdbcPersonRepository
 import io.github.ragnorrs.mainbrain.domain.FailureKind
 import io.github.ragnorrs.mainbrain.domain.Pass
-import io.github.ragnorrs.mainbrain.domain.record.Source
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import io.github.ragnorrs.mainbrain.ingest.config.IngestConfig
-import io.github.ragnorrs.mainbrain.ingest.source.telegram.ExcludedConversations
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TdlibClient
-import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * What this process is made of, wired in one place by hand.
@@ -30,12 +25,11 @@ import kotlin.time.Duration.Companion.seconds
  * process, because a second would be a second answer to what this process is, and the two would
  * disagree — which is a rule the build asserts rather than a convention.
  *
- * **One adapter, named once.** The scheduler is handed a list of streams and knows no source, so
- * adding a second source is a line in this file and nothing else. It is handed the stream port
- * alone: the same adapter satisfies the re-read port, and the scheduler is deliberately given no
- * route to it.
+ * **One adapter, and one instance of it per account.** [AccountReadings] builds them, and hands each
+ * to a scheduler as the stream port alone: the same adapter satisfies the re-read port, and the
+ * scheduler is deliberately given no route to it.
  *
- * **The session credential reaches the adapter and nothing else**, and there is no model
+ * **A session credential reaches its own account's adapter and nothing else**, and there is no model
  * credential in this process to reach anything.
  *
  * **Nothing Telegram is opened until a session exists.** A session is minted by a person at a
@@ -55,7 +49,7 @@ import kotlin.time.Duration.Companion.seconds
  * about deployment: opening it after the switch has been read is what lets both paths be asserted
  * without a database.
  *
- * Closing order is the one decision in here worth stating: the session first, the store second.
+ * Closing order is the one decision in here worth stating: the sessions first, the store second.
  * The client library writes its own store on the way out — the incremental position among it — so
  * a process that dropped the database pool first would still have to wait for the session, and a
  * process that never closed the session at all would re-read whatever it had not committed.
@@ -71,14 +65,12 @@ internal class IngestContainer internal constructor(
 ) : AutoCloseable {
 
     /**
-     * Opened once a session exists, which is why this is not a constructor parameter.
+     * The sessions opened so far, one per account being read.
      *
-     * Deferred like the store above and shaped differently all the same: the store is opened by
-     * whichever path runs and then belongs to the process, while this is opened on one path only
-     * and has to be reachable from [close] on a thread that is not the one that opened it.
+     * Added to from the threads that open them and read from [close] on the shutdown hook's, so it
+     * is the concurrent kind. An account still waiting for its sign-in has none here.
      */
-    @Volatile
-    private var client: TdlibClient? = null
+    private val clients = ConcurrentLinkedQueue<TdlibClient>()
 
     /**
      * The one thing both of [run]'s paths need, so it opens the store between them.
@@ -90,37 +82,38 @@ internal class IngestContainer internal constructor(
 
     private val log = LoggerFactory.getLogger(IngestContainer::class.java)
 
-    /** Wait for a session if there is none, then sweep until the process is stopped. */
+    /** Read every account until the process is stopped, each from the moment it has a session. */
     suspend fun run() {
         if (!config.ingesting) return idleWithoutReading()
         // Forced here, and not where this was assembled, so that the switch above is answered
         // before a connection is made. Still ahead of the wait, though, and deliberately: the
         // store brings the schema up to date as it opens, and a schema problem is worth finding
         // immediately rather than after somebody has been asked for a telephone code.
-        //
-        // On the I/O dispatcher because the pool and the migrations both block, and this is a
-        // `suspend` function whose caller is the event loop `runBlocking` holds — which the
-        // shutdown hook joins. Blocking it directly is the one thing a suspend function here
-        // must not do.
-        val database = withContext(Dispatchers.IO) { store.value }
-        awaitSignIn()
-        val opened = TdlibClient.opened(config.session)
-        client = opened
-        val telegram = TelegramSource(
-            client = lazyOf(opened),
-            plan = JdbcBackfillPlanRepository(database),
-            state = state,
-            excluded = ExcludedConversations(config.excludedChats, config.onlyChats),
-            limits = config.limits,
-        )
-        val corpus = BatchWriter(
+        readings(opened()).run()
+    }
+
+    /**
+     * The store, opened off the event loop.
+     *
+     * On the I/O dispatcher because the pool and the migrations both block, and the callers here
+     * are `suspend` functions run by the event loop `runBlocking` holds — which the shutdown hook
+     * joins. Blocking it directly is the one thing a suspend function here must not do.
+     */
+    private suspend fun opened(): Database = withContext(Dispatchers.IO) { store.value }
+
+    private fun readings(database: Database) = AccountReadings(
+        accounts = config.accounts,
+        open = { session -> TdlibClient.opened(session).also { clients += it } },
+        plan = JdbcBackfillPlanRepository(database),
+        state = state,
+        corpus = BatchWriter(
             conversations = JdbcConversationRepository(database),
             messages = JdbcMessageRepository(database),
             persons = JdbcPersonRepository(database),
             documents = JdbcDocumentRepository(database),
-        )
-        Scheduler(streams = listOf(telegram), corpus = corpus, state = state).run()
-    }
+        ),
+        limits = config.limits,
+    )
 
     /**
      * Record a re-read request and exit, which is the host's one route to one.
@@ -148,22 +141,15 @@ internal class IngestContainer internal constructor(
      * it.
      */
     suspend fun reread(unit: WorkUnitId?) {
-        val database = withContext(Dispatchers.IO) { store.value }
-        val telegram = TelegramSource(
-            client = lazy { TdlibClient.opened(config.session).also { client = it } },
-            plan = JdbcBackfillPlanRepository(database),
-            state = state,
-            excluded = ExcludedConversations(config.excludedChats, config.onlyChats),
-            limits = config.limits,
-        )
-        telegram.reread(unit)
-        val what = unit?.let { "Conversation ${it.value}" } ?: "Every conversation of ${Source.TELEGRAM}"
+        val accounts = readings(opened()).reread(unit)
+        val what = unit?.let { "Conversation ${it.value}" } ?: "Every conversation"
         log.info(
-            "{} will be read again, from its newest message back. Nothing has been removed and " +
+            "{} of {} will be read again, from its newest message back. Nothing has been removed and " +
                 "nothing has been read yet: the records that arrive upsert onto what is stored, " +
                 "and the reading happens on the next sweep of the service. Start it again to " +
                 "spend it.",
             what,
+            accounts,
         )
         // Said after the request lands, because the request is good either way — the plan is the
         // same store whichever deployment reads it. What would be false is the line above: a
@@ -180,7 +166,7 @@ internal class IngestContainer internal constructor(
     }
 
     override fun close() {
-        client?.close()
+        clients.forEach { it.close() }
         // Only if something opened it. A report the store refused leaves it unopened, and forcing
         // it here would make a pool, migrate a schema and close it again on the way out.
         if (store.isInitialized()) store.value.close()
@@ -220,48 +206,18 @@ internal class IngestContainer internal constructor(
     }
 
     /**
-     * Wait until somebody has signed in, saying so once in both places that can be read.
+     * Record that no account is being read, and carry on if that cannot be written.
      *
-     * Reported to the store as well as to the log, because the two are read by different people:
-     * health is what a reader of the system asks, and the log is what whoever is at the machine
-     * sees. Reported once rather than on every check — a row that says a person is needed does
-     * not become truer for being written every five seconds.
-     */
-    private suspend fun awaitSignIn() {
-        if (config.session.isSignedIn()) return
-        log.warn(
-            "No Telegram session yet, so nothing is being read. Mint one with " +
-                "`docker compose run --rm ingest login`; this process will start by itself when " +
-                "it lands. Nothing here signs in, and nothing here holds the session directory " +
-                "while it waits. A session already signed in but unrecorded here needs the same " +
-                "command, which recognises it and spends no sign-in attempt.",
-        )
-        reportThatAPersonIsNeeded("no session has been signed in on this machine")
-        while (!config.session.isSignedIn()) delay(SIGN_IN_POLL)
-        log.info("A session has been signed in. Starting to read the source.")
-    }
-
-    /**
-     * Record that the reading is blocked on a person, and carry on if that cannot be written.
-     *
-     * The same best-effort rule the rest of the reporting follows: a store that cannot take the
-     * note is not a reason to stop waiting, because the wait is what makes the sign-in possible in
-     * the first place — and on the switched-off path there is nothing left to abandon anyway.
-     *
-     * Two states share it, with [note] the only difference between them: a session nobody has
-     * minted, and a deployment told not to read. Both are a reader of this process being owed an
-     * answer that only a person can give, which is what the kind means, and the note is what
-     * separates the two for whoever goes looking.
-     *
-     * Opening the store is part of the report rather than a precondition of it, which is why this
-     * reaches [state] inside the `try`: on the switched-off path this is the first thing that
-     * wants a connection, so a store that cannot be opened must leave the process up and quiet
-     * rather than crash it.
+     * Best effort, because there is nothing left to abandon: a store that cannot take the note is
+     * not a reason for a parked process to end. Opening the store is part of the report rather than
+     * a precondition of it, which is why this reaches [state] inside the `try` — this is the first
+     * thing on this path that wants a connection, so a store that cannot be opened must leave the
+     * process up and quiet rather than crash it.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun reportThatAPersonIsNeeded(note: String) {
         try {
-            state.recordPass(Source.TELEGRAM, Pass.Failed(FailureKind.NEEDS_A_PERSON, note))
+            config.accounts.forEach { state.recordPass(it.account, Pass.Failed(FailureKind.NEEDS_A_PERSON, note)) }
         } catch (failure: Exception) {
             log.warn("Could not record that a person is needed; carrying on without the row.", failure)
         }
@@ -292,10 +248,14 @@ internal class IngestContainer internal constructor(
             // reading is switched off, though: the sentence is about what this deployment is
             // configured to keep out, which is as true of a stack somebody is about to switch on
             // as of one that is reading now.
-            if (config.excludedChats.isEmpty() && config.onlyChats.isEmpty()) {
+            //
+            // Said per account, because each keeps its own scope: one account's list keeps nothing
+            // out of another's.
+            config.accounts.filter { it.excludedChats.isEmpty() && it.onlyChats.isEmpty() }.forEach {
                 LoggerFactory.getLogger(IngestContainer::class.java).warn(
-                    "No conversations are excluded. Set TELEGRAM_EXCLUDED_CHATS to keep the " +
+                    "No conversations of {} are excluded. Set its TELEGRAM_EXCLUDED_CHATS to keep the " +
                         "assistant's own chat and the project coordination group out of the corpus.",
+                    it.account,
                 )
             }
             return IngestContainer(
@@ -309,13 +269,5 @@ internal class IngestContainer internal constructor(
                 },
             )
         }
-
-        /**
-         * How often to look for a session.
-         *
-         * A file check costs nothing, so this is about how long somebody waits after the sign-in
-         * before the log says anything — not about load.
-         */
-        private val SIGN_IN_POLL: Duration = 5.seconds
     }
 }

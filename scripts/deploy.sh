@@ -170,8 +170,13 @@ esac
 # would bring the whole stack up and leave one container restarting — and the stack check
 # asserts all five are running, so it reads as a broken deploy rather than an unset variable.
 # Read out of `.env` rather than the environment, because that is the file Compose will read.
-# Only on a full deploy: a selective one may legitimately not touch ingest at all.
-if [[ ${#SERVICES[@]} -eq 0 ]]; then
+# Only on a full deploy: a selective one may legitimately not touch ingest at all. And only while
+# the account they describe is read: `.env.accounts` may list others and leave it out. What those
+# need is left to the process, which names the variable it wanted.
+accounts=
+[[ -f .env.accounts ]] && accounts=$(sed -n "s/^TELEGRAM_ACCOUNTS=//p" .env.accounts | tail -1)
+accounts=${accounts//[[:space:]]/}
+if [[ ${#SERVICES[@]} -eq 0 && ( -z $accounts || ,$accounts, == *,main,* ) ]]; then
   for variable in TELEGRAM_API_ID TELEGRAM_API_HASH TELEGRAM_PHONE; do
     value=$(sed -n "s/^${variable}=//p" .env | tail -1)
     [[ -n ${value//[[:space:]]/} ]] || die "$variable is empty in .env, and the ingest process

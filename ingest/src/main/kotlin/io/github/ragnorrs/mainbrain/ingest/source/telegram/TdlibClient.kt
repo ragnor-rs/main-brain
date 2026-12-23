@@ -90,6 +90,10 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
      */
     private val chatListsLoaded = mutableSetOf<String>()
 
+    /**
+     * One per client, over a receive loop they all share: the library counts its factories and stops
+     * the loop when the last is closed, so closing one account's client leaves the others reading.
+     */
     private val factory = SimpleTelegramClientFactory()
 
     private val client: SimpleTelegramClient = factory.builder(settingsFor(session)).run {
@@ -420,8 +424,7 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
          * reached without it would fail with a linkage error rather than a sentence.
          */
         fun opened(session: TelegramSession): TdlibClient {
-            Init.init()
-            quietenTheLibrary()
+            loadTheLibrary()
             return TdlibClient(session)
         }
     }
@@ -447,8 +450,10 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
  * directory it cannot open, which costs a crash and a restart to recover from.
  */
 internal fun signInOnConsole(session: TelegramSession) {
-    Init.init()
-    quietenTheLibrary()
+    loadTheLibrary()
+    // The library is given a directory that exists: an account added later has one below the
+    // directory the container mounts, and nothing else creates it.
+    Files.createDirectories(session.directory)
     SimpleTelegramClientFactory().use { factory ->
         factory.builder(settingsFor(session))
             .build(AuthenticationSupplier.consoleLogin())
@@ -514,6 +519,18 @@ internal data class TelegramSession(
  * load loop asks repeatedly and this is how much each round may add.
  */
 private const val DEFAULT_CHAT_LIST_LIMIT = 5_000
+
+/**
+ * Load the compiled library, one caller at a time.
+ *
+ * Several accounts open their sessions at once, and the library marks itself loaded before it has
+ * finished loading — so a second caller arriving in between would use a library that is not there.
+ */
+@Synchronized
+private fun loadTheLibrary() {
+    Init.init()
+    quietenTheLibrary()
+}
 
 /**
  * Turn the compiled library's own logging down to what is worth reading.

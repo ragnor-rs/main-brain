@@ -5,10 +5,11 @@
 #   scripts/tree-setup.sh [<tree>]     the tree defaults to the one the call is made in
 #
 # The main checkout's git-ignored settings are linked into the tree: `.env`, which the deploy reads
-# before it builds, and `e2e/.env.local`, which holds the end-to-end suite's Telegram account and
-# which `e2e/config.py` reads from beside itself. A tree is cut without either, so the deploy
-# refuses on its first precondition and the suite skips every case that drives Telegram. They are
-# linked rather than copied so the machine holds one copy of each and an edit reaches every tree;
+# before it builds, `.env.accounts`, which names further accounts to read where there are any, and
+# `e2e/.env.local`, which holds the end-to-end suite's Telegram account and which `e2e/config.py`
+# reads from beside itself. A tree is cut without any of them, so the deploy refuses on its first
+# precondition and the suite skips every case that drives Telegram. They are linked rather than
+# copied so the machine holds one copy of each and an edit reaches every tree;
 # a copy would drift, and would put a second copy of every secret on the disk.
 #
 # A tree that already holds one of them, as a file or a link, keeps it, and the main checkout itself
@@ -47,4 +48,5 @@ link() {
 }
 
 link .env yes
+link .env.accounts no
 link e2e/.env.local no

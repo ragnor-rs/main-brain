@@ -337,12 +337,21 @@ stack it leaves.
   Two states read as up, quiet and reading nothing, and the log tells them apart: a deployment
   switched off by `INGEST_ENABLED`, which says so once at startup, and one waiting for a session
   to be minted.
-- **Minting a session is a person's step, taken once per machine.** `docker compose run --rm ingest
-  login` reads a code from the console (remotely, `ssh -t`, because a plain `ssh` gives it no
-  terminal), and sessions are refused it. The stack can stay up meanwhile; two `ingest`
-  containers against one session directory cannot. Repeated sign-ins can soft-lock the account for
-  about a day, so the service never initiates one, a session file is never copied between
-  machines, and where the session lives is settled in `.env` before signing in.
+- **Minting a session is a person's step, taken once per account on a machine.** `docker compose run
+  --rm ingest login` reads a code from the console (remotely, `ssh -t`, because a plain `ssh` gives
+  it no terminal), and sessions are refused it. Where several accounts are configured, the label of
+  the one to sign in follows `login`. The stack can stay up meanwhile, and the accounts already
+  signed in go on being read: a sign-in opens only its own account's session. Two `ingest`
+  containers reading one session directory cannot run together. Repeated sign-ins can soft-lock the
+  account for about a day, so the service never initiates one, a session file is never copied
+  between machines, and where the session lives is settled in `.env` before signing in.
+- **A further account is a label and its values in `.env.accounts`**, copied from
+  `.env.accounts.example`, then a deploy of `ingest` and a sign-in. Taking one out is removing its
+  label from the list, and what it captured stays. How each account stands is read from the store:
+
+  ```bash
+  docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT source, account, complete_through, last_success_at, last_failure_at, last_failure_kind, last_failure_note, backfill_complete, backfill_reached FROM ingest_state"'
+  ```
 - **A hole behind the front edge is a re-read, with the service stopped.** A corpus that has only
   fallen behind closes the gap itself on the next start. A page an interrupted pass skipped is
   `docker compose run --rm ingest reread`, or `… reread <conversation>` for one; it records the

@@ -7,13 +7,14 @@ import io.github.ragnorrs.mainbrain.domain.Health
 import io.github.ragnorrs.mainbrain.domain.IngestStateRepository
 import io.github.ragnorrs.mainbrain.domain.Pass
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import java.sql.Connection
 import java.sql.ResultSet
 import java.time.Instant
 
 /**
- * The one state row per source, in Postgres.
+ * The one state row per account of a source, in Postgres.
  *
  * Each write is a single statement, so each goes through `query` rather than `transaction`:
  * there is nothing here whose halves could land separately. Three statements rather than one
@@ -23,11 +24,11 @@ import java.time.Instant
  */
 class JdbcIngestStateRepository(private val database: Database) : IngestStateRepository {
 
-    override suspend fun reportFreshness(source: Source, completeThrough: Instant?, lagging: List<WorkUnitId>) {
+    override suspend fun reportFreshness(account: SourceAccount, completeThrough: Instant?, lagging: List<WorkUnitId>) {
         database.query { connection ->
             connection.prepareStatement(FRESHNESS).use { statement ->
                 statement.bind {
-                    string(source.name)
+                    sourceAccount(account)
                     instant(completeThrough)
                     strings(lagging.map { it.value })
                 }
@@ -36,11 +37,11 @@ class JdbcIngestStateRepository(private val database: Database) : IngestStateRep
         }
     }
 
-    override suspend fun reportBackfill(source: Source, complete: Boolean, reached: Instant?) {
+    override suspend fun reportBackfill(account: SourceAccount, complete: Boolean, reached: Instant?) {
         database.query { connection ->
             connection.prepareStatement(BACKFILL).use { statement ->
                 statement.bind {
-                    string(source.name)
+                    sourceAccount(account)
                     boolean(complete)
                     instant(reached)
                 }
@@ -55,17 +56,17 @@ class JdbcIngestStateRepository(private val database: Database) : IngestStateRep
      * A caller-supplied one would be a clock this process does not own, and the useful ordering
      * -- which of success and failure came last -- is only sound if both came from the same one.
      */
-    override suspend fun recordPass(source: Source, pass: Pass) {
+    override suspend fun recordPass(account: SourceAccount, pass: Pass) {
         database.query { connection ->
             when (pass) {
                 Pass.Succeeded -> connection.prepareStatement(SUCCESS).use { statement ->
-                    statement.bind { string(source.name) }
+                    statement.bind { sourceAccount(account) }
                     statement.executeUpdate()
                 }
 
                 is Pass.Failed -> connection.prepareStatement(FAILURE).use { statement ->
                     statement.bind {
-                        string(source.name)
+                        sourceAccount(account)
                         string(pass.kind.name)
                         string(pass.note)
                     }
@@ -75,11 +76,44 @@ class JdbcIngestStateRepository(private val database: Database) : IngestStateRep
         }
     }
 
-    override suspend fun freshnessOf(source: Source): Freshness? = database.query { connection ->
-        connection.readRow(READ_FRESHNESS, source) { rows ->
-            Freshness(completeThrough = rows.instant("complete_through"), lagging = rows.workUnits("lagging_units"))
+    /**
+     * The mark is taken back rather than the row being flagged, because the mark is the one thing
+     * in it that goes on being read once nobody reports it. An account put back reports its own
+     * again on its first pass.
+     */
+    override suspend fun reportAccounts(source: Source, accounts: Set<SourceAccount>) {
+        database.query { connection ->
+            connection.prepareStatement(ACCOUNTS).use { statement ->
+                statement.bind {
+                    string(source.name)
+                    strings(accounts.filter { it.source == source }.map { it.name })
+                }
+                statement.executeUpdate()
+            }
         }
     }
+
+    override suspend fun freshnessOf(account: SourceAccount): Freshness? = database.query { connection ->
+        connection.readRow(READ_FRESHNESS, account) { rows -> rows.freshness() }
+    }
+
+    override suspend fun freshnessOf(source: Source): Freshness? = database.query { connection ->
+        connection.prepareStatement(READ_SOURCE_FRESHNESS).use { statement ->
+            statement.bind { string(source.name) }
+            val accounts = statement.executeQuery().use { rows -> rows.collect { it.freshness() } }
+            if (accounts.isEmpty()) {
+                null
+            } else {
+                Freshness(
+                    completeThrough = accounts.mapNotNull { it.completeThrough }.minOrNull(),
+                    lagging = accounts.flatMap { it.lagging }.distinct(),
+                )
+            }
+        }
+    }
+
+    private fun ResultSet.freshness() =
+        Freshness(completeThrough = instant("complete_through"), lagging = workUnits("lagging_units"))
 
     /**
      * `null` until a pass has been recorded, which both times being absent is what establishes.
@@ -90,8 +124,8 @@ class JdbcIngestStateRepository(private val database: Database) : IngestStateRep
      * whose `blockedOnAPerson` is `false`, which is *nothing is wrong* standing in for *nothing
      * is known*. Every `recordPass` stamps one of the two times, so the predicate is exact.
      */
-    override suspend fun healthOf(source: Source): Health? = database.query { connection ->
-        connection.readRow(READ_HEALTH, source) { rows ->
+    override suspend fun healthOf(account: SourceAccount): Health? = database.query { connection ->
+        connection.readRow(READ_HEALTH, account) { rows ->
             val lastSuccessAt = rows.instant("last_success_at")
             val lastFailureAt = rows.instant("last_failure_at")
             if (lastSuccessAt == null && lastFailureAt == null) {
@@ -114,8 +148,8 @@ class JdbcIngestStateRepository(private val database: Database) : IngestStateRep
      * that enumerated and found work outstanding both read as not complete, and only the second
      * is a measurement.
      */
-    override suspend fun backfillOf(source: Source): BackfillProgress? = database.query { connection ->
-        connection.readRow(READ_BACKFILL, source) { rows ->
+    override suspend fun backfillOf(account: SourceAccount): BackfillProgress? = database.query { connection ->
+        connection.readRow(READ_BACKFILL, account) { rows ->
             rows.instant("backfill_enumerated_at")?.let { enumeratedAt ->
                 BackfillProgress(
                     complete = rows.getBoolean("backfill_complete"),
@@ -126,58 +160,71 @@ class JdbcIngestStateRepository(private val database: Database) : IngestStateRep
         }
     }
 
-    /** The state row for one source, mapped by [row], or `null` when the source has none. */
-    private fun <T> Connection.readRow(sql: String, source: Source, row: (ResultSet) -> T?): T? =
+    /** The state row for one account, mapped by [row], or `null` when the account has none. */
+    private fun <T> Connection.readRow(sql: String, account: SourceAccount, row: (ResultSet) -> T?): T? =
         prepareStatement(sql).use { statement ->
-            statement.bind { string(source.name) }
+            statement.bind { sourceAccount(account) }
             statement.executeQuery().use { rows -> if (rows.next()) row(rows) else null }
         }
 
     private companion object {
         val FRESHNESS = """
-            INSERT INTO ingest_state (source, complete_through, lagging_units)
-            VALUES (?, ?, ?)
-            ON CONFLICT (source) DO UPDATE SET
+            INSERT INTO ingest_state (source, account, complete_through, lagging_units)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT (source, account) DO UPDATE SET
                 complete_through = EXCLUDED.complete_through,
                 lagging_units = EXCLUDED.lagging_units
         """.trimIndent()
 
         val BACKFILL = """
-            INSERT INTO ingest_state (source, backfill_complete, backfill_reached, backfill_enumerated_at)
-            VALUES (?, ?, ?, now())
-            ON CONFLICT (source) DO UPDATE SET
+            INSERT INTO ingest_state (source, account, backfill_complete, backfill_reached, backfill_enumerated_at)
+            VALUES (?, ?, ?, ?, now())
+            ON CONFLICT (source, account) DO UPDATE SET
                 backfill_complete = EXCLUDED.backfill_complete,
                 backfill_reached = EXCLUDED.backfill_reached,
                 backfill_enumerated_at = now()
         """.trimIndent()
 
         val SUCCESS = """
-            INSERT INTO ingest_state (source, last_success_at)
-            VALUES (?, now())
-            ON CONFLICT (source) DO UPDATE SET last_success_at = now()
+            INSERT INTO ingest_state (source, account, last_success_at)
+            VALUES (?, ?, now())
+            ON CONFLICT (source, account) DO UPDATE SET last_success_at = now()
         """.trimIndent()
 
         val FAILURE = """
-            INSERT INTO ingest_state (source, last_failure_at, last_failure_kind, last_failure_note)
-            VALUES (?, now(), ?, ?)
-            ON CONFLICT (source) DO UPDATE SET
+            INSERT INTO ingest_state (source, account, last_failure_at, last_failure_kind, last_failure_note)
+            VALUES (?, ?, now(), ?, ?)
+            ON CONFLICT (source, account) DO UPDATE SET
                 last_failure_at = now(),
                 last_failure_kind = EXCLUDED.last_failure_kind,
                 last_failure_note = EXCLUDED.last_failure_note
         """.trimIndent()
 
-        const val READ_FRESHNESS = "SELECT complete_through, lagging_units FROM ingest_state WHERE source = ?"
+        val ACCOUNTS = """
+            UPDATE ingest_state
+            SET complete_through = NULL, lagging_units = '{}'
+            WHERE source = ? AND NOT (account = ANY(?::text[]))
+        """.trimIndent()
+
+        val READ_FRESHNESS = """
+            SELECT complete_through, lagging_units
+            FROM ingest_state
+            WHERE source = ? AND account = ?
+        """.trimIndent()
+
+        const val READ_SOURCE_FRESHNESS =
+            "SELECT complete_through, lagging_units FROM ingest_state WHERE source = ? ORDER BY account"
 
         val READ_HEALTH = """
             SELECT last_success_at, last_failure_at, last_failure_kind, last_failure_note
             FROM ingest_state
-            WHERE source = ?
+            WHERE source = ? AND account = ?
         """.trimIndent()
 
         val READ_BACKFILL = """
             SELECT backfill_complete, backfill_reached, backfill_enumerated_at
             FROM ingest_state
-            WHERE source = ?
+            WHERE source = ? AND account = ?
         """.trimIndent()
     }
 }

@@ -2,6 +2,7 @@ package io.github.ragnorrs.mainbrain.ingest
 
 import io.github.ragnorrs.mainbrain.domain.record.Batch
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.SourceReread
 import io.github.ragnorrs.mainbrain.domain.record.SourceStream
 import io.github.ragnorrs.mainbrain.domain.record.UnknownWorkUnit
@@ -25,7 +26,7 @@ import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
  * reported is refused rather than accepted and ignored.
  */
 internal class ScriptedSource(
-    override val source: Source = Source.TELEGRAM,
+    override val account: SourceAccount = SourceAccount(Source.TELEGRAM, SourceAccount.MAIN),
     script: Map<WorkUnitId, List<Batch>> = emptyMap(),
     /**
      * How far through each unit this adapter has got. Its own, and not exposed through a port.

@@ -271,6 +271,12 @@ read leaves such a row out, and that one found again comes back as itself, is he
 store by `RetirementStoreTest`; that each way of settling a message asks for it, by
 `InferrerTest`; and the count in the sweep's line, by `InferenceLineTest`.
 
+**No case for a source read through several accounts.** The stack it drives reads the accounts its
+machine is configured with, and a second one takes a person's registration and sign-in. That two are
+read into one corpus and that one failing or waiting holds up no other are held by
+`AccountReadingsTest`; which identifiers carry the account, by `RecordsTest`; and that state and
+progress are kept per account, by `IngestStateStoreTest` and `BackfillPlanStoreTest`.
+
 **No case for whether a status reply addresses its reader throughout.** The model named the reader in
 about one reply in ten before the material marked them, and does so more rarely since, so a case
 over the configured subject would pass on most runs whether or not the property held. That the
