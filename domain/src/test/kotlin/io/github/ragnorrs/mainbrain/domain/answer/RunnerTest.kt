@@ -1685,6 +1685,24 @@ class RunnerTest {
     }
 
     @Test
+    fun `a self-correcting reply is given where asking again failed`(): Unit = runBlocking {
+        // The answer is already in hand, so a dropped connection on the second call must not lose it.
+        var asked = 0
+        val generate = stage(spendsModel = true) {
+            check(asked++ == 0) { "the connection dropped" }
+            Progress.Settled(composed("Due on the 26th... no: due on the 25th."), it)
+        }
+
+        val answer = runner(shape(readsCorpus = false, stages = listOf(generate))).answer(ask())
+
+        assertEquals(
+            "Due on the 26th... no: due on the 25th.",
+            assertIs<Answer.Composed>(answer).variants.single().prose,
+        )
+        assertEquals(2, asked)
+    }
+
+    @Test
     fun `an ellipsis inside a quotation is somebody else's and is left alone`(): Unit = runBlocking {
         val noticed = Noticed()
 

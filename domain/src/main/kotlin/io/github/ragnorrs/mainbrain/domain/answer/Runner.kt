@@ -209,13 +209,10 @@ class Runner(
                 // Whatever was drafted from the rejected attempt stands for nothing now, whether a
                 // retry follows it or not.
                 currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
-                val again = reroll(shape, first, freshness)
-                // An answer that only reads badly is still an answer, so it stands where asking
-                // again produced none.
-                if (verdict.fault is Fault.SelfCorrected && again !is Answer.Composed) {
-                    finish(first, freshness)
+                if (verdict.fault is Fault.SelfCorrected) {
+                    reworded({ reroll(shape, first, freshness) }) { finish(first, freshness) }
                 } else {
-                    again
+                    reroll(shape, first, freshness)
                 }
             }
         }
@@ -1092,23 +1089,6 @@ private fun Fault.givenUp(freshness: CorpusFreshness): Answer = when (this) {
 }
 
 /**
- * Whether this answer breaks off and corrects itself in front of the reader.
- *
- * **Read off an ellipsis, because that is what every such reply carried and no other reply did.** A
- * model that names a wrong date and notices has already written it, so it breaks off and goes on
- * with the right one. An answer has no other use for the mark outside words it is quoting, and a
- * reply wrongly caught costs one more call and nothing the reader sees.
- */
-private fun Answer.Composed.correctsItself(): Boolean = variants
-    .flatMap { variant -> variant.prose.lines() + variant.claims.map { it.text } }
-    .any { ELLIPSIS.containsMatchIn(it.replace(QUOTED, "")) }
-
-private val ELLIPSIS = Regex("\\.{3}|\u2026")
-
-/** Words the answer gives as somebody's own, in either of the marks it may put them in. */
-private val QUOTED = Regex("\u00ab[^\u00bb]*\u00bb|\u201c[^\u201d]*\u201d|\u201e[^\u201c]*\u201c|\"[^\"]*\"")
-
-/**
  * The identifiers of everything retrieved, which is what a citation is checked against.
  *
  * A set because the check is membership and nothing else, and because one span retrieved twice
@@ -1254,7 +1234,7 @@ private suspend fun <T> watched(shape: Shape, run: suspend () -> T): T {
  * Its own function because the alternative is an `is` check inside the catch, which the style rules
  * refuse — and because the two readers of this pattern in the other modules spell it the same way.
  */
-private suspend fun rethrowIfCancelled(failure: Throwable) {
+internal suspend fun rethrowIfCancelled(failure: Throwable) {
     if (failure is CancellationException && !currentCoroutineContext().isActive) throw failure
 }
 
