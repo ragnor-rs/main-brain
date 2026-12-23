@@ -2312,6 +2312,10 @@ class StatusShapeTest {
             "in a finding's own words" to
                 "a claim naming the reader in its prose is relayed with the name in it",
             "never joined to it" to "a reply writes the name and the second person together",
+            "does not reach the reader" to
+                "the shared naming rule asks for the stored name of everybody, the reader included",
+            "with no mark" to
+                "a namesake's unmarked name is written as the reader, and what is theirs with it",
             "stays theirs" to
                 "nothing keeps another party's obligation from being addressed to the reader",
         ).forEach { (clause, complaint) -> assertTrue(system.contains(clause), "$complaint: $system") }

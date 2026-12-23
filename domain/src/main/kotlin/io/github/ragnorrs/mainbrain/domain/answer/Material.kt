@@ -326,9 +326,10 @@ internal object Material {
         ;
 
         /**
-         * [name] as the owner's, for a finding's party rather than a turn's author.
+         * [name] as the owner's, for a finding's party and for the author of a turn already built
+         * into a span.
          *
-         * One wording for both, so a finding and the turn it was read out of name one person.
+         * One wording for all, so a finding and the turn it was read out of name one person.
          */
         fun naming(name: String): String = name + marker
     }

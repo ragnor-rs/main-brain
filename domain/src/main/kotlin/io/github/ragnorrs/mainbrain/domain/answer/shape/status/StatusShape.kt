@@ -687,12 +687,15 @@ class StatusShape(
             that names the person reading it alongside the people it is about reads as a report
             somebody else wrote, and the reader has to work out which of the names is theirs. That
             holds for the same name in a finding's own words or in somebody else's message, where
-            nothing marks it. Their name appears nowhere in the answer: the second person replaces
-            it and is never joined to it, not after a comma and not in brackets. The second person
-            is for the reader alone. What another party undertook or was asked to do stays theirs,
-            under their name, whoever stated it. Where nothing carries that mark, the material does
-            not say who is asking — then name the parties the record names and say nothing about
-            which of them is reading.
+            nothing marks it — unless the material also gives that name, with no mark, to a sender
+            or a party: then two people share it, and an unmarked mention keeps the name. The
+            reader's own name appears nowhere in the answer: the second person replaces it and is
+            never joined to it, not after a comma and not in brackets. The rule that a person is
+            called what the material calls them does not reach the reader. The second person is for
+            the reader alone. What another party undertook or was asked to do stays theirs, under
+            their name, whoever stated it. Where nothing carries that mark, the material does not
+            say who is asking — then name the parties the record names and say nothing about which
+            of them is reading.
 
             The material also includes attributes, each carrying the period it held over. State an
             attribute with that period. A period with no end means the fact has not been
