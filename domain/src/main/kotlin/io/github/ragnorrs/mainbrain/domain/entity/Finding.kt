@@ -152,6 +152,11 @@ interface CollapseRepository {
      * Only survivors, on both sides. A superseded reading must not be compared against anything —
      * it is already part of another finding — and offering one would merge a row onto a row that
      * had itself been merged away.
+     *
+     * **A retired reading is still offered, against a live one.** A moved version usually rewords a
+     * fact it still finds, so the old wording is retired and the new one arrives as a row of its
+     * own; this comparison is what recognises the two and lets the fact keep its identifier and its
+     * closure — see [merge]. Two retired readings are no pair, having nothing to bring back.
      */
     suspend fun candidates(
         limit: Int,
@@ -218,6 +223,9 @@ interface CollapseRepository {
      * It is a copy, so one of those outcomes replaces a row: a survivor's verdict that found
      * nothing. That is the one thing a merge does not leave behind it, and the pass reaches that
      * answer again by examining.
+     *
+     * **The survivor is live if either reading was**, and takes the version of whichever was
+     * produced last. A retired survivor merged with a live rewording is that fact found again.
      *
      * Idempotent, because the collection that applies it cannot be sure it has not already run: a
      * failure between this and the settle that follows re-collects the same replies, and a merge

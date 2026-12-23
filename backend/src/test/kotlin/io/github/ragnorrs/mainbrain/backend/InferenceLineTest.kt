@@ -343,6 +343,7 @@ class InferenceLineTest {
             overwritten = 16,
             collapsed = 17,
             superseded = 18,
+            retired = 37,
             unanswered = 19,
             unextractable = 21,
             backdated = 33,

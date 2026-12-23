@@ -147,6 +147,7 @@ FROM (
     SELECT * FROM commitment
     WHERE stated_by IN (SELECT id FROM cluster)
       AND superseded_by IS NULL
+      AND retired_under IS NULL
     ORDER BY source_time DESC
     LIMIT {COMMITMENTS}
 ) c

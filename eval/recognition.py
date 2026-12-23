@@ -62,6 +62,7 @@ def found(conversations: list[str]) -> list[tuple[str, str]]:
               FROM commitment c
               JOIN commitment_evidence e ON e.commitment = c.id
              WHERE c.conversation_native_id = ANY(%s)
+               AND c.retired_under IS NULL
              ORDER BY e.record_native_id, c.claim
             """,
             (conversations,),

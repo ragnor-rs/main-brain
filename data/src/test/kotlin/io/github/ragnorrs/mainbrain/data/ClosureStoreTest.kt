@@ -91,6 +91,19 @@ class ClosureStoreTest {
     }
 
     @Test
+    fun `a retired commitment is owed no examination`(): Unit = runBlocking {
+        val where = aConversation("retired")
+        val stating = aMessage(where, "I will send the quote", STATED)
+        aMessage(where, "thanks", STATED.plusSeconds(AN_HOUR))
+        commitments.upsert(listOf(commitmentOf("The quote is sent.", where, stating)))
+        assertNotNull(owedIn(where).singleOrNull(), "owed while it is live")
+
+        commitments.retire(listOf(stating.externalId), "inference:narrowed")
+
+        assertEquals(emptyList(), owedIn(where), "a call would be paid for a row no read returns")
+    }
+
+    @Test
     fun `a verdict that closed nothing settles it, as far as it read`(): Unit = runBlocking {
         val where = aConversation("unclosed")
         val stating = aMessage(where, "I will send the quote", STATED)

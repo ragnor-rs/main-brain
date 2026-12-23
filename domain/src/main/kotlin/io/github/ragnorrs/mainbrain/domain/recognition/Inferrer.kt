@@ -300,16 +300,33 @@ class Inferrer(
         // Only when there is something to settle. A batch that submitted and marked nothing would
         // otherwise write an empty mark, which costs a transaction and — to anything watching the
         // order of writes — looks like the pass settling records before the work was done.
-        if (settled.isNotEmpty()) {
-            derivations.mark(derivation, RecordKind.MESSAGE, settled.toList(), pending.asOf)
-        }
+        val retired = if (settled.isEmpty()) 0 else settle(derivation, settled.toList(), pending.asOf)
         // Every window held nothing worth asking about, so there is nothing to submit and the
         // trivially-read ones are already settled.
         return if (asking.isEmpty()) {
-            Inference(records = settled.size, written = 0, lost = 0, unread = 0)
+            Inference(records = settled.size, written = 0, lost = 0, unread = 0, retired = retired)
         } else {
             submit(asking, conversations, pending.records, settled.size, pending.asOf, derivation.version)
+                .copy(retired = retired)
         }
+    }
+
+    /**
+     * Mark [records] as read under [derivation], retiring first what that reading no longer finds.
+     *
+     * **The one way this pass marks a message**, so no path settles a record and leaves behind a
+     * finding only that record evidenced. It runs after the output is written, for the reason
+     * [CommitmentRepository.retire] gives, and answers with how many findings it retired.
+     *
+     * **Bounded by what is marked, so a finding outside the horizon is left as it is.** Its records
+     * are never offered under the new version, so it goes on being answered from; reading them again
+     * to find out would be the spend the horizon exists to bound.
+     */
+    private suspend fun settle(derivation: Derivation, records: List<ExternalId>, asOf: Instant): Int {
+        val retired = derived.commitments.retire(records, derivation.version) +
+            derived.events.retire(records, derivation.version)
+        derivations.mark(derivation, RecordKind.MESSAGE, records, asOf)
+        return retired
     }
 
     /**
@@ -1008,13 +1025,16 @@ class Inferrer(
         reading: Classified,
         markable: Set<ExternalId>,
     ): Inference {
-        if (markable.isNotEmpty()) {
-            derivations.mark(derivationOf(outstanding), RecordKind.MESSAGE, markable.toList(), outstanding.selectedAt)
+        val retired = if (markable.isEmpty()) {
+            0
+        } else {
+            settle(derivationOf(outstanding), markable.toList(), outstanding.selectedAt)
         }
         submissions.settle(outstanding.id, reading.spent)
         return Inference(
             records = markable.size,
             written = 0,
+            retired = retired,
             lost = reading.shortfall.lost + reading.asks.size,
             refused = reading.shortfall.refused,
             unread = reading.shortfall.unread,
@@ -1149,14 +1169,16 @@ class Inferrer(
         replies: Map<String, BatchOutcome>,
     ): Inference {
         val reading = readRestatements(outstanding, replies)
-        val written = write(reading.proposals)
+        val written = write(reading.proposals, derivationOf(outstanding).version)
 
         // The output first and the marks afterwards, as every pass here does it. A failure between
         // the two re-reads a window, which costs tokens and writes what is already stored; the
         // reverse order records windows as read that were never read, and no re-run revisits them.
         val marked = outstanding.records - reading.withheld
-        if (marked.isNotEmpty()) {
-            derivations.mark(derivationOf(outstanding), RecordKind.MESSAGE, marked, outstanding.selectedAt)
+        val retired = if (marked.isEmpty()) {
+            0
+        } else {
+            settle(derivationOf(outstanding), marked, outstanding.selectedAt)
         }
         submissions.settle(outstanding.id, reading.spent)
         return Inference(
@@ -1169,6 +1191,7 @@ class Inferrer(
             overwritten = written.stored.overwritten,
             collapsed = written.collapsed,
             superseded = written.stored.superseded,
+            retired = retired,
             lost = reading.shortfall.lost,
             refused = reading.shortfall.refused,
             unnamed = reading.shortfall.unnamed,
@@ -1558,8 +1581,11 @@ class Inferrer(
      * whichever one the record has — not the head it may be merged into — because a merge is a
      * reversible link and following it at write time would bake it in. Facts about two accounts of
      * one human are brought together when they are read.
+     *
+     * [version] is what the messages were read under, which is what each finding is recorded as
+     * derived under — the submission's and not this sweep's, for the reason [derivationOf] gives.
      */
-    private suspend fun write(proposals: List<Proposal>): Written {
+    private suspend fun write(proposals: List<Proposal>, version: String): Written {
         if (proposals.isEmpty()) return Written.NOTHING
         // Both record references a proposal can carry, looked up in one read: who stated the thing
         // and, for a commitment, which party it obliges. Two reads would be two round trips for one
@@ -1596,7 +1622,8 @@ class Inferrer(
 
         // Each write says what it did to the rows, which is the whole of why this is counted here
         // rather than from the sizes above. See `Stored`.
-        val findings = derived.commitments.upsert(commitments) + derived.events.upsert(events)
+        val findings = derived.commitments.upsert(commitments, version) +
+            derived.events.upsert(events, version)
         val facts = writeFacts(fresh)
 
         return Written(
@@ -2458,7 +2485,8 @@ data class Bounds(
  * unit both stages share, and the unit a submission is billed by. The other figures keep the unit
  * their own text gives: [records] messages, [lost] findings and pairs, [declined] windows and
  * comparisons, [held] windows and pairs. [written] and [overwritten] are rows of the derived layer
- * and also readings, being counted one per reading that caused one; [superseded] is rows alone.
+ * and also readings, being counted one per reading that caused one; [superseded] and [retired]
+ * are rows alone.
  * [attempted], [collapsed], [refused], [unnamed], [outsideVocabulary], [misshapen], [unanswered],
  * [unextractable], [unplaced] and [repeated] are readings. [backdated] and [sameInstant] are
  * dates, which is a unit of its own because the readings they were taken off were kept, and
@@ -2523,6 +2551,16 @@ data class Inference(
      * write in this build that takes a row away.
      */
     val superseded: Int = 0,
+    /**
+     * How many stored commitments and events this batch hid, because reading their messages again
+     * under a moved version no longer found them.
+     *
+     * Zero while the version stands still, and expected after it moves: a narrowed instruction
+     * retires what it now refuses, and a reworded one retires each old wording until the collapse
+     * recognises the new one as the same fact. Apart from [superseded] because nothing replaced
+     * these.
+     */
+    val retired: Int = 0,
     /**
      * How many restatements the model would not give — refused, truncated, or paused.
      *
