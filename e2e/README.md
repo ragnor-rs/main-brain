@@ -270,3 +270,12 @@ questions and wait out a re-derivation it pays for, which this suite does neithe
 read leaves such a row out, and that one found again comes back as itself, is held against the
 store by `RetirementStoreTest`; that each way of settling a message asks for it, by
 `InferrerTest`; and the count in the sweep's line, by `InferenceLineTest`.
+
+**No case for whether a status reply addresses its reader throughout.** The model named the reader in
+about one reply in ten before the material marked them, and does so more rarely since, so a case
+over the configured subject would pass on most runs whether or not the property held. That the
+material marks the reader as a sender and as a party to a finding, and that the instruction asks for
+the second person in every line, are held in-process by `StatusShapeTest`, and which parties are the
+reader by `RetrievalStoreTest`. Nothing marks their name inside a message or a finding's own words;
+whether the model follows the instruction there is a rate, read over real replies on a running stack
+for the item.

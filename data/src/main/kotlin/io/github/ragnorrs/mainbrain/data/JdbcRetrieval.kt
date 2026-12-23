@@ -200,6 +200,10 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
         }
     }
 
+    /** The same cluster read a turn's author is placed by, so the two cannot name two readers. */
+    override suspend fun ownAmong(parties: List<EntityId>): Set<EntityId> =
+        authorship(parties.distinct(), subject = emptyList()).ours
+
     /**
      * Where each of [messages] was said, what the corpus calls whoever wrote it, whether that was
      * the account the corpus was read through, and whether it was neither that account nor the
