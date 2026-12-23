@@ -214,7 +214,12 @@ internal class TelegramSource(
      */
     private val log = LoggerFactory.getLogger("${TelegramSource::class.java.name}.${account.name}")
 
+    /** Whether the last ask was refused for want of a sign-in, which no later ask clears by itself. */
+    var needsSignIn = false
+        private set
+
     override suspend fun next(): Batch? = try {
+        needsSignIn = false
         acknowledge()
         // Before anything is consumed, because the change feed cannot be un-drained and a report
         // thrown after the drain would take the arrivals with it. The report swallows what it can,
@@ -230,6 +235,7 @@ internal class TelegramSource(
         state.recordPass(account, Pass.Failed(FailureKind.TEMPORARY, wait.message))
         null
     } catch (signIn: TelegramSignInNeeded) {
+        needsSignIn = true
         state.recordPass(account, Pass.Failed(FailureKind.NEEDS_A_PERSON, signIn.message))
         null
     }

@@ -7,8 +7,6 @@ import io.github.ragnorrs.mainbrain.data.JdbcDocumentRepository
 import io.github.ragnorrs.mainbrain.data.JdbcIngestStateRepository
 import io.github.ragnorrs.mainbrain.data.JdbcMessageRepository
 import io.github.ragnorrs.mainbrain.data.JdbcPersonRepository
-import io.github.ragnorrs.mainbrain.domain.FailureKind
-import io.github.ragnorrs.mainbrain.domain.Pass
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import io.github.ragnorrs.mainbrain.ingest.config.IngestConfig
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TdlibClient
@@ -72,14 +70,6 @@ internal class IngestContainer internal constructor(
      */
     private val clients = ConcurrentLinkedQueue<TdlibClient>()
 
-    /**
-     * The one thing both of [run]'s paths need, so it opens the store between them.
-     *
-     * Lazy rather than eager because the switch is read first: a process that is about to say it
-     * is reading nothing still says it here, but it says it after the decision rather than before.
-     */
-    private val state by lazy { JdbcIngestStateRepository(store.value) }
-
     private val log = LoggerFactory.getLogger(IngestContainer::class.java)
 
     /** Read every account until the process is stopped, each from the moment it has a session. */
@@ -105,7 +95,7 @@ internal class IngestContainer internal constructor(
         accounts = config.accounts,
         open = { session -> TdlibClient.opened(session).also { clients += it } },
         plan = JdbcBackfillPlanRepository(database),
-        state = state,
+        state = JdbcIngestStateRepository(database),
         corpus = BatchWriter(
             conversations = JdbcConversationRepository(database),
             messages = JdbcMessageRepository(database),
@@ -166,7 +156,7 @@ internal class IngestContainer internal constructor(
     }
 
     override fun close() {
-        clients.forEach { it.close() }
+        closeEach(clients) { log.warn("Could not close a session; closing the rest.", it) }
         // Only if something opened it. A report the store refused leaves it unopened, and forcing
         // it here would make a pool, migrate a schema and close it again on the way out.
         if (store.isInitialized()) store.value.close()
@@ -210,14 +200,14 @@ internal class IngestContainer internal constructor(
      *
      * Best effort, because there is nothing left to abandon: a store that cannot take the note is
      * not a reason for a parked process to end. Opening the store is part of the report rather than
-     * a precondition of it, which is why this reaches [state] inside the `try` — this is the first
+     * a precondition of it, which is why this reaches the store inside the `try` — this is the first
      * thing on this path that wants a connection, so a store that cannot be opened must leave the
      * process up and quiet rather than crash it.
      */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun reportThatAPersonIsNeeded(note: String) {
         try {
-            config.accounts.forEach { state.recordPass(it.account, Pass.Failed(FailureKind.NEEDS_A_PERSON, note)) }
+            readings(opened()).reportUnread(note)
         } catch (failure: Exception) {
             log.warn("Could not record that a person is needed; carrying on without the row.", failure)
         }
@@ -269,5 +259,20 @@ internal class IngestContainer internal constructor(
                 },
             )
         }
+    }
+}
+
+/**
+ * Close every one of [sessions], whatever the others do, handing each failure to [failed].
+ *
+ * A session that is never closed reads again what it had not committed, so one that fails to close
+ * must not cost the others theirs.
+ */
+@Suppress("TooGenericExceptionCaught")
+internal fun closeEach(sessions: Iterable<AutoCloseable>, failed: (Exception) -> Unit) = sessions.forEach {
+    try {
+        it.close()
+    } catch (failure: Exception) {
+        failed(failure)
     }
 }

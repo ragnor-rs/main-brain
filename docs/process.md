@@ -306,7 +306,7 @@ stack it leaves.
   the archive: neither is a session's to take down by hand. The one exception is the deploy's
   own pause of the main checkout's stack, which a full deploy starts again when it ends and a try
   start leaves to the tree's teardown.
-- **One ingestion session per machine.** `TELEGRAM_SESSION_HOST_PATH` is one path while `.env` is
+- **One `ingest` container per session directory.** It holds every account's session. `TELEGRAM_SESSION_HOST_PATH` is one path while `.env` is
   one shared file, so whichever `ingest` starts second fails on the session's lock indefinitely
   while the deploy looks green. The stack cap and the deploy together keep a second stack from
   starting, whether or not it would ingest: a worktree's deploy waits while another working
@@ -341,7 +341,9 @@ stack it leaves.
   --rm ingest login` reads a code from the console (remotely, `ssh -t`, because a plain `ssh` gives
   it no terminal), and sessions are refused it. Where several accounts are configured, the label of
   the one to sign in follows `login`. The stack can stay up meanwhile, and the accounts already
-  signed in go on being read: a sign-in opens only its own account's session. Two `ingest`
+  signed in go on being read: a sign-in opens only its own account's session. An account whose
+  session the platform stops accepting is closed and waited for in the same way, so its new sign-in
+  needs no restart either, once the log asks for it. Two `ingest`
   containers reading one session directory cannot run together. Repeated sign-ins can soft-lock the
   account for about a day, so the service never initiates one, a session file is never copied
   between machines, and where the session lives is settled in `.env` before signing in.

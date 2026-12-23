@@ -91,10 +91,11 @@ class Scheduler(
      */
     private val held: MutableMap<SourceStream, Batch> = IdentityHashMap()
 
-    /** Sweep, wait, sweep again, until cancelled. */
-    suspend fun run() {
+    /** Sweep, wait, sweep again, until cancelled or until [finished] says so after a sweep. */
+    suspend fun run(finished: () -> Boolean = { false }) {
         while (true) {
             sweep()
+            if (finished()) return
             delay(idle)
         }
     }

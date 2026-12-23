@@ -345,7 +345,9 @@ coming*.
 
 **A source is read through several accounts at once.** Each has a session, a client, a
 scheduler and a coroutine of its own, so one that waits for a sign-in, sits out a stated
-wait or cannot open its session holds up no other. They share the store, and write to it
+wait or cannot open its session holds up no other. A session the platform stops
+accepting is closed, which frees its directory for the new sign-in, and its account is
+read again once that lands. They share the store, and write to it
 one batch at a time, since two accounts in one conversation carry the same rows. An
 account is a label in configuration with the values it needs: its application, its
 number, its conversation scope. The label is not a number or a handle, it outlives a

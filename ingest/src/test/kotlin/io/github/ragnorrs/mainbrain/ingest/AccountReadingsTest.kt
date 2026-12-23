@@ -14,6 +14,7 @@ import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramConversationK
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramLimits
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramMessage
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramSession
+import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramSignInNeeded
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -161,6 +162,61 @@ class AccountReadingsTest {
     }
 
     @Test
+    fun `an account signed out is closed, and read again once signed in, beside one that reads`() {
+        val main = account("main")
+        val signedOut = RefusedClient(times = Int.MAX_VALUE, session(OTHER_SUPERGROUP))
+        val again = session(OTHER_SUPERGROUP)
+        val sessions = ArrayDeque(listOf(signedOut, again))
+        val openedOn = mutableListOf<String?>()
+        opening["main"] = {
+            openedOn += main.session.signIn()
+            sessions.removeFirst()
+        }
+        opening["second"] = { session(SUPERGROUP) }
+
+        readings(main, account("second")).runUntil {
+            // Only once the first is closed, which is when a sign-in can have the directory.
+            if (signedOut.closed && sessions.size == 1) main.session.recordSignedIn()
+            succeeded("main") && succeeded("second")
+        }
+
+        assertTrue(passes("main").filterIsInstance<Pass.Failed>().all { it.kind == FailureKind.NEEDS_A_PERSON })
+        assertEquals(2, openedOn.toSet().size, "The session was opened again on the sign-in that had stopped working.")
+        assertFalse(again.closed)
+        assertFalse(passes("second").any { it is Pass.Failed })
+    }
+
+    @Test
+    fun `one refusal while a session connects closes nothing`() {
+        val connecting = RefusedClient(times = 1, session(SUPERGROUP))
+        opening["main"] = { connecting }
+
+        readings(account("main")).runUntil { succeeded("main") }
+
+        assertFalse(connecting.closed)
+    }
+
+    @Test
+    fun `a deployment told not to read says so of every account`(): Unit = runBlocking {
+        readings(account("main"), account("second")).reportUnread("switched off")
+
+        listOf("main", "second").forEach {
+            assertEquals(listOf<Pass>(Pass.Failed(FailureKind.NEEDS_A_PERSON, "switched off")), passes(it))
+        }
+    }
+
+    @Test
+    fun `a session that will not close leaves the others closed`() {
+        val last = session(SUPERGROUP)
+        val failures = mutableListOf<Exception>()
+
+        closeEach(listOf(AutoCloseable { error("held") }, last), failures::add)
+
+        assertTrue(last.closed)
+        assertEquals(1, failures.size)
+    }
+
+    @Test
     fun `a store that takes no reports stops no account`() {
         state.fault = IllegalStateException("the store is away")
         opening["main"] = { error("the directory is held") }
@@ -190,6 +246,19 @@ class AccountReadingsTest {
 
         assertFailsWith<UnknownWorkUnit> { readings.reread(WorkUnitId("404")) }
         assertEquals(listOf(main, second), readings.reread(null))
+    }
+
+    /** A session the platform refuses for the first [times] it is asked for its conversations. */
+    private class RefusedClient(
+        private var times: Int,
+        private val session: ScriptedTelegramClient,
+    ) : TelegramClient by session {
+        val closed get() = session.closed
+
+        override suspend fun conversations(): List<TelegramConversation> {
+            if (times-- > 0) throw TelegramSignInNeeded("refused")
+            return session.conversations()
+        }
     }
 
     private companion object {

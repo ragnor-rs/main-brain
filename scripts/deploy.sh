@@ -175,7 +175,8 @@ esac
 # need is left to the process, which names the variable it wanted.
 accounts=
 [[ -f .env.accounts ]] && accounts=$(sed -n "s/^TELEGRAM_ACCOUNTS=//p" .env.accounts | tail -1)
-accounts=${accounts//[[:space:]]/}
+# Compose takes quotes off a value, so they are no part of the list.
+accounts=${accounts//[[:space:]\"\']/}
 if [[ ${#SERVICES[@]} -eq 0 && ( -z $accounts || ,$accounts, == *,main,* ) ]]; then
   for variable in TELEGRAM_API_ID TELEGRAM_API_HASH TELEGRAM_PHONE; do
     value=$(sed -n "s/^${variable}=//p" .env | tail -1)

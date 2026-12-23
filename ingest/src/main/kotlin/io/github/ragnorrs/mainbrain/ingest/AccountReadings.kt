@@ -88,10 +88,42 @@ internal class AccountReadings(
         return asked.map { it.account }
     }
 
+    /** Say of every account that a person is needed, for a deployment told to read none of them. */
+    suspend fun reportUnread(note: String) = accounts.forEach { report(it, FailureKind.NEEDS_A_PERSON, note) }
+
+    /**
+     * Read one account for as long as the process lives, over as many sign-ins as that takes.
+     *
+     * A session the platform stops accepting is closed and its next sign-in waited for, as the first
+     * one was. Holding it open would hold the directory the sign-in needs, and the only way through
+     * would be to stop the process — and with it every other account.
+     */
     private suspend fun read(account: TelegramAccount) {
-        awaitSignIn(account)
-        val client = opened(account)
-        Scheduler(streams = listOf(source(account, lazyOf(client))), corpus = corpus, state = state, idle = idle).run()
+        var openedOn: String? = null
+        while (true) {
+            openedOn = awaitSignIn(account, openedOn)
+            val client = opened(account)
+            readUntilSignedOut(account, client)
+            withContext(Dispatchers.IO) {
+                closeEach(listOf(client)) { log.warn("Could not close the session of {}.", account.account, it) }
+            }
+        }
+    }
+
+    /**
+     * Read until the platform has asked for a sign-in in two sweeps running.
+     *
+     * Two and not one, because a session that is still connecting can be refused once and be fine by
+     * the next sweep, and closing it would ask a person for nothing. No batch is lost by leaving: the
+     * source is asked only once its last one is stored.
+     */
+    private suspend fun readUntilSignedOut(account: TelegramAccount, client: TelegramClient) {
+        val source = source(account, lazyOf(client))
+        var refusals = 0
+        Scheduler(streams = listOf(source), corpus = corpus, state = state, idle = idle).run {
+            refusals = if (source.needsSignIn) refusals + 1 else 0
+            refusals == REFUSALS_BEFORE_CLOSING
+        }
     }
 
     private fun source(account: TelegramAccount, client: Lazy<TelegramClient>) = TelegramSource(
@@ -105,18 +137,21 @@ internal class AccountReadings(
 
     /**
      * Wait until somebody has signed this account in, saying so once in both places that can be
-     * read.
+     * read. A sign-in the account was already opened on, [previous], is one that has stopped working.
      *
      * Reported to the store as well as to the log, because the two are read by different people:
      * health is what a reader of the system asks, and the log is what whoever is at the machine
      * sees. Reported once rather than on every check — a row that says a person is needed does
      * not become truer for being written every five seconds.
+     *
+     * @return the sign-in to open the session on.
      */
-    private suspend fun awaitSignIn(account: TelegramAccount) {
-        if (account.session.isSignedIn()) return
+    private suspend fun awaitSignIn(account: TelegramAccount, previous: String?): String {
+        fun signIn() = account.session.signIn()?.takeIf { it != previous }
+        signIn()?.let { return it }
         val name = account.account.name
         log.warn(
-            "No Telegram session for the account {} yet, so it is not being read. Mint one with " +
+            "No working Telegram session for the account {}, so it is not being read. Mint one with " +
                 "`docker compose run --rm ingest login {}`; its reading will start by itself when " +
                 "it lands. Nothing here signs in, and nothing here holds its session directory " +
                 "while it waits. A session already signed in but unrecorded here needs the same " +
@@ -124,9 +159,15 @@ internal class AccountReadings(
             name,
             name,
         )
-        report(account, FailureKind.NEEDS_A_PERSON, "no session has been signed in on this machine")
-        while (!account.session.isSignedIn()) delay(SIGN_IN_POLL)
-        log.info("The account {} has been signed in. Starting to read it.", name)
+        val note = if (previous == null) "no session has been signed in on this machine" else SIGNED_OUT
+        report(account, FailureKind.NEEDS_A_PERSON, note)
+        while (true) {
+            signIn()?.let {
+                log.info("The account {} has been signed in. Starting to read it.", name)
+                return it
+            }
+            delay(minOf(SIGN_IN_POLL, idle))
+        }
     }
 
     /**
@@ -177,5 +218,10 @@ internal class AccountReadings(
          * before the log says anything — not about load.
          */
         val SIGN_IN_POLL: Duration = 5.seconds
+
+        /** See [readUntilSignedOut]. */
+        const val REFUSALS_BEFORE_CLOSING = 2
+
+        const val SIGNED_OUT = "the platform no longer accepts this session, and it has to be signed in again"
     }
 }
