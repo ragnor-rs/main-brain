@@ -2621,9 +2621,10 @@ data class Inference(
      * How many restatements were answered, were readable, and yielded nothing.
      *
      * **The one failure here worth a deployment's attention**: the model answered in a form the
-     * pass could read and the line would not parse — the wrong field count, or a blank claim. Each
-     * is a call at the higher of the two efforts that bought nothing, so a figure here that is any
-     * share of the batch is a prompt and a parser to be put back in step.
+     * pass could read and the line would not parse — the wrong field count, or a claim that is
+     * blank or only the refusal word. Each is a call at the higher of the two efforts
+     * that bought nothing, so a figure here that is any share of the batch is a prompt and a
+     * parser to be put back in step.
      *
      * A predicate outside the vocabulary is [outsideVocabulary] and not this, for the reason that
      * figure states: on a corpus that is not English it is expected on every sweep, and counted
