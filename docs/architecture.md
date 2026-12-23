@@ -2591,6 +2591,13 @@ read is that answer, so the reply says so and asks for the question again rather
 absence. Every other way of giving up keeps the shared answer, because for those the honest
 statement is the same one.
 
+**A reply that corrects itself in front of the reader is re-rolled too, and never costs the answer.**
+The model can name a wrong date, notice, and go on with the right one, and by then the first is
+already written. The request prints the days around the present with their weekdays, so the date is
+looked up rather than counted; what still slips is read off an ellipsis outside a quotation, which
+an answer has no other use for. Its claims hold, so where the second call brings nothing better the
+reply is given as written. A drafted message is outside this: a person reads it before it is sent.
+
 ### An answer spanning several bodies of work is sectioned by them
 
 Body of work first, then topic, then findings — never topic first. A reply that groups by
@@ -3240,6 +3247,7 @@ main-brain/
 │       │   ├── Answer.kt                         # what a request ends as; no message key
 │       │   ├── ShapeRegistry.kt                  # each shape registers itself
 │       │   ├── Classifier.kt                     # free text → a shape; one cheap call
+│       │   ├── SelfCorrection.kt                 # a reply that breaks off and corrects itself
 │       │   ├── NameCheck.kt · NameForms.kt       # people's names in a finished answer; two cheap calls
 │       │   ├── Budget.kt                         # what one request may still spend
 │       │   ├── Sizing.kt                         # effort and room for one call; effort configurable

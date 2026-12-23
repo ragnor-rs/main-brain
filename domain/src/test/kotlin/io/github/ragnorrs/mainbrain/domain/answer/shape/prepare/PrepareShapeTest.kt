@@ -1,6 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.answer.shape.prepare
 
 import io.github.ragnorrs.mainbrain.domain.FakeModelProvider
+import io.github.ragnorrs.mainbrain.domain.answer.Assembled
 import io.github.ragnorrs.mainbrain.domain.answer.Exchange
 import io.github.ragnorrs.mainbrain.domain.answer.FakeGrouping
 import io.github.ragnorrs.mainbrain.domain.answer.FakeRetrieval
@@ -1148,7 +1149,32 @@ class PrepareShapeTest {
                 "the rule names no form, so the item that trails off in a relayed label is not " +
                     "what the model reads it against: $system",
             )
+            // The same demand from the other side: a sentence that names a date, retracts it and
+            // names another is whole, so the rule above admits it. Pinned with its two bounds, so
+            // that it neither forces a guess nor drops a correction a party made.
+            listOf(
+                "Settle what a line says before you write it, the lead included",
+                "take the pair from the calendar line",
+                "with the month as a word, never in the form that line prints",
+                "Where the material does not settle which day",
+                "A correction somebody made in the material is a finding",
+            ).forEach { clause ->
+                assertTrue(
+                    system.contains(clause),
+                    "the brief may show its reader a value being corrected, or lose one of the " +
+                        "rule's bounds; missing \"$clause\": $system",
+                )
+            }
         }
+
+    @Test
+    fun `the present and the days around it reach the model`(): Unit = runBlocking {
+        // What the rule about a weekday's date reads: without the line it names nothing.
+        val prompt = assembled().prompt
+
+        assertTrue(prompt.contains("Now: "), prompt)
+        assertTrue(prompt.contains("Calendar, for matching a weekday to its date and not a form"), prompt)
+    }
 
     @Test
     fun `the instruction never asks for the state its own caution forbids`(): Unit = runBlocking {
@@ -1689,7 +1715,9 @@ class PrepareShapeTest {
          * pin has to assert is what the model is actually sent, and the assembling stage is between
          * the two.
          */
-        suspend fun assembledSystem(): String {
+        suspend fun assembledSystem(): String = assembled().system.replace(WHITESPACE, " ")
+
+        suspend fun assembled(): Assembled {
             val stages = shape(FakeRetrieval()).stages
             val retrieved = assertIs<Progress.Carried>(
                 stages[0].apply(
@@ -1698,7 +1726,7 @@ class PrepareShapeTest {
             ).exchange
             return requireNotNull(
                 assertIs<Progress.Carried>(stages[1].apply(retrieved)).exchange.assembled,
-            ).system.replace(WHITESPACE, " ")
+            )
         }
 
         /**

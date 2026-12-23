@@ -242,6 +242,20 @@ class FaultLineTest {
     }
 
     @Test
+    fun `a reply that corrected itself is not reported as costing the answer`() {
+        // It is given as written where nothing better comes back, so a line opening as a rejection
+        // would put it with the faults that end a request. Nor may it promise another call: the
+        // same line is written about the second attempt, which has none after it.
+        val dropped = Fault.ClaimsDropped(cited = listOf("MESSAGE/TELEGRAM/42#0"), of = 3, claims = 2, dropped = 1)
+        val line = BackendContainer.fault(SHAPE, 2, Fault.SelfCorrected(dropped))
+
+        assertTrue(line.contains("corrected itself"), line)
+        assertFalse(line.startsWith("Rejected"), line)
+        assertFalse(line.contains("once more"), line)
+        assertTrue(line.contains("MESSAGE/TELEGRAM/42#0"), "The claim it also lost is reported nowhere: $line")
+    }
+
+    @Test
     fun `a dropped alternative says how many were dropped, of how many it chose from`() {
         // Both counts, and both over the set the drop was taken from. The arithmetic is the point
         // rather than the wording: a reply whose alternatives were mostly assertions loses them to

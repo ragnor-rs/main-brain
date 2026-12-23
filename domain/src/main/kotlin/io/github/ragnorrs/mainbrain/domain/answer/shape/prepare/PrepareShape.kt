@@ -127,7 +127,7 @@ class PrepareShape(
 
     override val stages: List<Stage> = listOf(
         RetrievePrepare(retrieval, clock, zone),
-        Assemble(INSTRUCTION, variants, grouping, asserts = assertsFindings, zone = zone),
+        Assemble(INSTRUCTION, variants, grouping, asserts = assertsFindings, zone = zone, clock = clock),
         Generate(model, sizing),
     )
 
@@ -209,7 +209,9 @@ class PrepareShape(
          * budget on what the record does not hold, and the bound's own escape — folding items
          * together to fit — is the thing it forbids. The whole-sentence rule is the same pair read
          * the other way: an item cut to a fragment is the other way of fitting, and it is as
-         * unusable as the compression the bound rules out.
+         * unusable as the compression the bound rules out. The clause after it asks for a settled
+         * value rather than one corrected in flight, in the status shape's words and with its two
+         * bounds; the reasons are stated there.
          *
          * **The kind rule is an order and a source for the questions, and it says so rather than
          * leaving a section to be inferred.** What a section is headed by is the shared format's to
@@ -481,6 +483,15 @@ class PrepareShape(
             off — a dash and a word, a label with no sentence around it, half a quotation — leaves
             the reader guessing what it was meant to carry, which is the one thing somebody reading
             this minutes before a call has no time to do.
+            Settle what a line says before you write it, the lead included: a date
+            named and then replaced by another, in the same sentence or in the next line, shows
+            the reader the working instead of the result, so write only the one you arrived at.
+            Where you write a weekday and a date together and the calendar line at the head of the
+            request holds that date, take the pair from the calendar line. Write a date the way the
+            reply's language says it, with the month as a word, never in the form that line prints.
+            A word inside a message is still worked out against the head of its own block. Where the
+            material does not settle which day something falls on, say so plainly. A correction
+            somebody made in the material is a finding, and is reported as theirs.
 
             This is read in the minute before a call, so hold it to at most five items in the
             account and at most three questions. That is the whole brief rather than each part of
