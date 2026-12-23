@@ -2622,7 +2622,7 @@ data class Inference(
      *
      * **The one failure here worth a deployment's attention**: the model answered in a form the
      * pass could read and the line would not parse — the wrong field count, or a claim that is
-     * blank or only a word of the format. Each is a call at the higher of the two efforts
+     * blank or only the refusal word. Each is a call at the higher of the two efforts
      * that bought nothing, so a figure here that is any share of the batch is a prompt and a
      * parser to be put back in step.
      *

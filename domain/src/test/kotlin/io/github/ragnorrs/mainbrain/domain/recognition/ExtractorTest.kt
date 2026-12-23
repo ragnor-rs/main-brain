@@ -1671,14 +1671,29 @@ class ExtractorTest {
 
     @Test
     fun `an attribute no entry fits is still that answer where its claim is refused too`(): Unit = runBlocking {
-        val restated = Extractor(FakeModelProvider()).restated(
-            window(),
-            "attribute|m1|plain|$AUTHOR_NAME",
-            replied("none|none|none|none"),
-        )
+        // Under a header as well, which is no answer and must not give the reason in its place.
+        listOf("", "${Extractor.REWRITE_FORMAT}\n", "none|predicate|party|claim\n").forEach { above ->
+            val restated = Extractor(FakeModelProvider()).restated(
+                window(),
+                "attribute|m1|plain|$AUTHOR_NAME",
+                replied("${above}none|none|none|none"),
+            )
 
-        assertEquals(emptyList(), restated.proposals)
-        assertEquals(Restatement.Unused.UNNAMED, restated.unused)
+            assertEquals(emptyList(), restated.proposals)
+            assertEquals(Restatement.Unused.UNNAMED, restated.unused, "under `$above`")
+        }
+    }
+
+    @Test
+    fun `a header with nothing under it is drift, whichever kind`(): Unit = runBlocking {
+        listOf("commitment|m1|plain|none", "attribute|m1|plain|$AUTHOR_NAME").forEach { line ->
+            listOf(Extractor.REWRITE_FORMAT, "1|predicate|party|claim").forEach { header ->
+                val restated = Extractor(FakeModelProvider()).restated(window(), line, replied(header))
+
+                assertEquals(emptyList(), restated.proposals)
+                assertEquals(Restatement.Unused.UNEXTRACTABLE, restated.unused, "`$header` for `$line`")
+            }
+        }
     }
 
     @Test
@@ -1700,15 +1715,19 @@ class ExtractorTest {
      * is followed by a sound line, and none of them is an answer.
      */
     @Test
-    fun `an answer under a spoilt header or a remark is still read, whichever kind`(): Unit = runBlocking {
+    fun `an answer under a header or a remark is still read, whichever kind`(): Unit = runBlocking {
         listOf(
             "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME|$AUTHOR_NAME will prepare the tasks.",
             "event|m1|plain|none" to "none|none|none|The teams meet to review the tasks.",
             "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|Acme Ltd",
         ).forEach { (line, answer) ->
             listOf(
+                Extractor.REWRITE_FORMAT,
+                "date | predicate | party | claim",
                 "1|predicate|party|claim",
                 "m1|date|predicate|party|claim",
+                "1|predicate|party|claim\nHere is the restatement.",
+                "none|none|none|none\nHere is the restatement.",
                 "none|works at|none|none\n${Extractor.REWRITE_FORMAT}",
                 "The sender is the one who undertakes this.\n${Extractor.REWRITE_FORMAT}",
             ).forEach { above ->
@@ -2548,29 +2567,6 @@ class ExtractorTest {
                 "obligation that obliges nobody was dropped as its repeat",
         )
         assertEquals(listOf(author("m1"), null), read.proposals.map { it.obliged })
-    }
-
-    /**
-     * The header is refused above an event and an attribute, which are read off one line.
-     *
-     * Read as the answer, it would be the only line read and the finding under it would be lost.
-     */
-    @Test
-    fun `an echoed header above a one-line answer does not lose the finding`(): Unit = runBlocking {
-        listOf(
-            "event|m1|plain|none" to "none|none|none|The teams meet to review the tasks.",
-            "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|Acme Ltd",
-        ).forEach { (line, answer) ->
-            listOf(Extractor.REWRITE_FORMAT, "date | predicate | party | claim").forEach { header ->
-                val restated = Extractor(FakeModelProvider()).restated(window(), line, replied("$header\n$answer"))
-
-                assertEquals(
-                    listOf(answer.substringAfterLast('|')),
-                    restated.proposals.map { it.claim },
-                    "`$header` above `$answer`",
-                )
-            }
-        }
     }
 
     /**
