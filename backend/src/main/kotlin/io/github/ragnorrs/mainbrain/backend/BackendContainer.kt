@@ -43,6 +43,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.CitationCheck
 import io.github.ragnorrs.mainbrain.domain.answer.Fault
 import io.github.ragnorrs.mainbrain.domain.answer.Lookup
 import io.github.ragnorrs.mainbrain.domain.answer.ModelClassifier
+import io.github.ragnorrs.mainbrain.domain.answer.NameCheck
 import io.github.ragnorrs.mainbrain.domain.answer.Runner
 import io.github.ragnorrs.mainbrain.domain.answer.ScopeResolver
 import io.github.ragnorrs.mainbrain.domain.answer.ShapeId
@@ -158,8 +159,8 @@ internal class BackendContainer private constructor(
     }
 
     /**
-     * And the model for the work nobody is waiting on: recognition's inference, and the
-     * classification that routes free text.
+     * And the model for the mechanical work: recognition's inference, the classification that
+     * routes free text, and the check of people's names in a finished answer.
      *
      * Derived from [answering] rather than built, so the two share the one client. Null exactly
      * when that one is, because both come from the same credential.
@@ -308,6 +309,8 @@ internal class BackendContainer private constructor(
             // inside the runner and carried on no answer — so a default here would leave the one
             // gate that can detect a retrieval regression with nothing to read.
             trace = LoggedAnswerTrace(),
+            // Named rather than left to its default, which leaves a name as the answering model wrote it.
+            names = NameCheck(bulk),
         )
     }
 
