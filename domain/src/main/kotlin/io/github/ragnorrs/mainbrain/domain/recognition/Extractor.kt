@@ -380,8 +380,7 @@ class Extractor(
         // for a line per party writes it above its answer from time to time and it carries the
         // field count — see [REWRITE_FORMAT], which is the one declaration the prompt asks for it
         // by and this refuses it by.
-        val answered = answer?.lines()?.map(String::trim)?.filter { it.isNotEmpty() && !echoesFormat(it) }
-            .orEmpty().let { opened(candidate, it) }
+        val answered = opened(answer?.lines()?.map(String::trim)?.filter(String::isNotEmpty).orEmpty())
         // The opening line, which decides whether there is a reading at all and why there is none.
         val opening = answered.firstOrNull()?.let { read(candidate, window, it) }
         // The lines after the opening are read only where the opening produced a commitment: a
@@ -477,19 +476,24 @@ class Extractor(
         line.split(FIELD).map { it.trim().lowercase() } == REWRITE_FORMAT.split(FIELD)
 
     /**
-     * [lines] from the first that claims something, or as they are where none does.
+     * [lines] without the format's header, from the line the answer opens on.
      *
-     * A commitment is answered with a line per party, so a line saying nothing for one party ahead
-     * of an obligation stated for another is not the reply's answer, and taken for it would lose
-     * the obligation. The other two kinds are one line always, so there the first stands.
+     * **What a model writes above its answer is not the answer**, and taken for it would lose the
+     * finding under it. That is a remark with the header under it, which says where the answer
+     * starts, and a line in the format that claims nothing: a header with a field overwritten,
+     * or a party the reply has nothing to say for.
+     *
+     * Passed over only for a line that does claim something. Where none does, the reply is as it
+     * was written and its first line says why there is no reading.
      */
-    private fun opened(candidate: Candidate, lines: List<String>): List<String> =
-        if (candidate.kind != ProposalKind.COMMITMENT) {
-            lines
-        } else {
-            lines.dropWhile { claimsNothing(it.split(FIELD, limit = REWRITE_FIELDS).getOrNull(CLAIM)) }
-                .ifEmpty { lines }
-        }
+    private fun opened(lines: List<String>): List<String> {
+        val header = lines.indexOfFirst(::echoesFormat).coerceAtLeast(0)
+        val remarked = lines.take(header).none { FIELD in it }
+        val answered = (if (remarked) lines.drop(header) else lines).filterNot(::echoesFormat)
+        val claims = answered.map { it.split(FIELD, limit = REWRITE_FIELDS).getOrNull(CLAIM) }
+        val first = claims.indexOfFirst { !claimsNothing(it) }
+        return if (claims.getOrNull(first).isNullOrBlank()) answered else answered.drop(first)
+    }
 
     /**
      * One line of a restatement's reply read against the candidate it answers.
@@ -500,7 +504,9 @@ class Extractor(
      */
     private fun read(candidate: Candidate, window: Window, line: String): Line {
         val fields = line.split(FIELD, limit = REWRITE_FIELDS).takeIf { it.size == REWRITE_FIELDS }.orEmpty()
-        val text = fields.getOrNull(CLAIM)?.trim()?.takeIf { it.isNotEmpty() }
+        // The field's own name in front of the sentence is a label a model writes and no part of it.
+        val text = fields.getOrNull(CLAIM)?.trim()?.removePrefix("$CLAIM_FIELD:")?.trim()
+            ?.takeIf { it.isNotEmpty() }
         // A predicate is what a statement is keyed by, so an attribute without one cannot be
         // stored and is lost here rather than written under an empty name. The other two kinds
         // assert nothing about a subject, so a predicate offered for them is ignored: the field
@@ -1176,10 +1182,8 @@ class Extractor(
          * answer — and that line has the field count, so nothing about its shape tells it from an
          * answer.
          *
-         * **What the refusal protects is an event or an attribute.** Each is read off the first line
-         * alone, so a header left there would be the answer and the finding under it would be lost.
-         * A commitment is covered twice: the header's claim field reads `claim`, which is no claim
-         * by [claimsNothing], so [opened] passes over the line as well.
+         * **It also says where the answer starts**, so a remark above it is not read as one — see
+         * [opened], which passes over a header too spoilt to be told by this as well.
          *
          * One declaration for the prompt and the parser, so the line the instruction asks for and
          * the line the parser refuses cannot drift apart. The field count beside it is held to this
@@ -1779,9 +1783,17 @@ class Extractor(
         fun String.saysNothing(): Boolean =
             lines().any { it.trim().equals(NOTHING, ignoreCase = true) }
 
-        /** Whether [claim] is the refusal word or the field's own name, a closing full stop allowed for. */
-        private fun claimsNothing(claim: String?): Boolean =
-            claim?.trim()?.removeSuffix(".")?.lowercase() in setOf(NOTHING, CLAIM_FIELD)
+        /**
+         * Whether [claim] is only the refusal word or the end of the format's header.
+         *
+         * The header's end and not the field's name alone, because a header written with a field too
+         * many leaves more than one of its names in the claim. A closing full stop is allowed for.
+         */
+        private fun claimsNothing(claim: String?): Boolean {
+            val said = claim?.trim()?.removeSuffix(".")?.lowercase()?.split(FIELD)?.map(String::trim).orEmpty()
+            return said == listOf(NOTHING) ||
+                (said.isNotEmpty() && said == REWRITE_FORMAT.split(FIELD).takeLast(said.size))
+        }
 
         /**
          * Which of the four a predicate field held.

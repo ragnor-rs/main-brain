@@ -1658,6 +1658,7 @@ class ExtractorTest {
             "commitment|m1|plain|none" to "none|none|none|none",
             "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME| None. ",
             "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME|claim",
+            "commitment|m1|plain|none" to "m1|date|predicate|party|claim",
             "event|m1|plain|none" to "none|none|none|none",
             "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|none",
         ).forEach { (line, reply) ->
@@ -1686,6 +1687,48 @@ class ExtractorTest {
             window(),
             "commitment|m1|plain|none",
             replied("none|none|none|none\nnone|none|$AUTHOR_NAME|$AUTHOR_NAME will prepare the tasks."),
+        )
+
+        assertEquals(listOf("$AUTHOR_NAME will prepare the tasks."), restated.proposals.map { it.claim })
+    }
+
+    /**
+     * What a model writes above its answer does not cost the answer.
+     *
+     * **Measured on the restatement as it is asked:** the header comes back with its first field
+     * overwritten, or with the message's identifier put in front of it, or under a remark. Each
+     * is followed by a sound line, and none of them is an answer.
+     */
+    @Test
+    fun `an answer under a spoilt header or a remark is still read, whichever kind`(): Unit = runBlocking {
+        listOf(
+            "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME|$AUTHOR_NAME will prepare the tasks.",
+            "event|m1|plain|none" to "none|none|none|The teams meet to review the tasks.",
+            "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|Acme Ltd",
+        ).forEach { (line, answer) ->
+            listOf(
+                "1|predicate|party|claim",
+                "m1|date|predicate|party|claim",
+                "none|works at|none|none\n${Extractor.REWRITE_FORMAT}",
+                "The sender is the one who undertakes this.\n${Extractor.REWRITE_FORMAT}",
+            ).forEach { above ->
+                val restated = Extractor(FakeModelProvider()).restated(window(), line, replied("$above\n$answer"))
+
+                assertEquals(
+                    listOf(answer.substringAfterLast('|')),
+                    restated.proposals.map { it.claim },
+                    "`$above` above `$answer`",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `the field's name in front of a claim is not part of it`(): Unit = runBlocking {
+        val restated = Extractor(FakeModelProvider()).restated(
+            window(),
+            "commitment|m1|plain|none",
+            replied("none|none|$AUTHOR_NAME|claim: $AUTHOR_NAME will prepare the tasks."),
         )
 
         assertEquals(listOf("$AUTHOR_NAME will prepare the tasks."), restated.proposals.map { it.claim })
@@ -2510,8 +2553,7 @@ class ExtractorTest {
     /**
      * The header is refused above an event and an attribute, which are read off one line.
      *
-     * Neither passes over a line that claims nothing, so the header check alone keeps the finding
-     * under it.
+     * Read as the answer, it would be the only line read and the finding under it would be lost.
      */
     @Test
     fun `an echoed header above a one-line answer does not lose the finding`(): Unit = runBlocking {
