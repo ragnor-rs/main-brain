@@ -367,6 +367,24 @@ def test_a_lead_of_one_assertion_does_not_eat_the_first_item():
     assert "Звонок упирается" not in opening
 
 
+def test_a_brief_with_no_heading_does_not_start_its_account_at_the_questions():
+    """A proposed question opens on a dash and not on the marker, and it is no heading.
+
+    Every line of such a brief before its questions is an assertion, the shared absence included, so
+    the first line without the marker is a question and every item stands in front of it.
+    """
+    brief = "\n".join((
+        *LEAD_AND_ACCOUNT.splitlines()[:2],
+        *LEAD_AND_ACCOUNT.splitlines()[6:9],
+        "\u2013 Что мешает прислать смету?",
+    ))
+
+    assert "обещана смета" in account(brief), (
+        "The account was started at the first proposed question, which cuts every item out of it."
+    )
+    assert "Отношения держатся" not in account(brief)
+
+
 def test_the_furthest_past_leading_is_told_from_the_order_the_store_returned():
     held, later = (reading.overdue_at(account(LEAD_AND_ACCOUNT), days)
                    for days in (LEADING_DAYS, LATER_DAYS))
