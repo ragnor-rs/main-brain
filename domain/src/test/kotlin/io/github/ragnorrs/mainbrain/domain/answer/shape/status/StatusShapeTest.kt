@@ -2312,6 +2312,8 @@ class StatusShapeTest {
             "in a finding's own words" to
                 "a claim naming the reader in its prose is relayed with the name in it",
             "never joined to it" to "a reply writes the name and the second person together",
+            "only mentions the reader" to
+                "a line about what one colleague asked of another names the reader in passing",
             "does not reach the reader" to
                 "the shared naming rule asks for the stored name of everybody, the reader included",
             "with no mark" to
