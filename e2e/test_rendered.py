@@ -247,7 +247,9 @@ def leads_with_what_fell_due(answer: str, placed, unasserted) -> None:
     # fallen back to the whole reply**: read over the lead as well, a brief in the store's own
     # order whose lead happens to name the furthest-past item passes, which is the order assertion
     # asserting nothing while reporting green.
-    account = reading.after_the_lead(answer, ASSERTION)
+    account = reading.after_the_lead(
+        reading.before_the_sources(answer, source_literal()), ASSERTION
+    )
     if not account:
         unasserted(
             "that the brief leads with what fell due",
