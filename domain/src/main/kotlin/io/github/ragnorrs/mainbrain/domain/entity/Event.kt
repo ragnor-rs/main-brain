@@ -63,7 +63,13 @@ interface EventRepository {
      *
      * Answers with what it did to the rows, under the rule [CommitmentRepository.upsert] states.
      */
-    suspend fun upsert(events: List<Event>): Stored
+    suspend fun upsert(events: List<Event>, derivedUnder: String): Stored
+
+    /** Hide what a reading no longer finds, under the rule [CommitmentRepository.retire] states. */
+    suspend fun retire(settled: List<ExternalId>, version: String): Int
+
+    /** Leave standing what a reading could not judge, under the rule [CommitmentRepository.keep] states. */
+    suspend fun keep(unusable: List<ExternalId>, version: String)
 
     /** The events any of these spans evidences; absent ones are absent. */
     suspend fun of(evidence: List<Evidence>): List<Event>

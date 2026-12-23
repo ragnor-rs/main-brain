@@ -11,11 +11,11 @@ it and waits on the derivation marks through it.
 derives the corpus for the cases is the sweep that recognises these, and reading the result back
 is one query.
 
-**Every finding is read, merged or not, and what is read is the turns under them.** Findings go
-on being merged after the pass has marked its records, and nothing the suite waits on says when
-that has finished. Which turns carry a commitment is the same before a merge and after it — a
-merge moves which finding a turn sits under, never whether it sits under one — so that is what
-this returns, and why it does not ask which finding survived.
+**Every finding an answer could read is read, and what is returned is the turns under them.**
+Findings go on being merged after the pass has marked its records, and nothing the suite waits on
+says when that has finished. Which turns carry a commitment is the same before a merge and after
+it: the merge carries the turns onto the finding that survives, in the transaction that hides the
+other.
 """
 
 import json
@@ -62,6 +62,8 @@ def found(conversations: list[str]) -> list[tuple[str, str]]:
               FROM commitment c
               JOIN commitment_evidence e ON e.commitment = c.id
              WHERE c.conversation_native_id = ANY(%s)
+               AND c.superseded_by IS NULL
+               AND c.retired_under IS NULL
              ORDER BY e.record_native_id, c.claim
             """,
             (conversations,),

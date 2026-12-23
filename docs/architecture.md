@@ -908,9 +908,8 @@ narrowing that takes sound work with it is worse than the noise it removes. A fi
 not make such a sentence a commitment. The stage finds the undertaking first, by a definition
 that says nothing of the subject, and only then names it as work or as a kind of its own, so
 every undertaking is settled as one or the other. A personal line is refused: nothing is
-stored from it and it asks for no restatement. The rule governs only the readings made under
-it: a re-derivation upserts and retires nothing, so a row a broader wording produced stays in
-the store.
+stored from it and it asks for no restatement. A row a broader wording produced is retired once
+the messages it rests on have been read under the narrower one.
 
 **A candidate binding two parties comes back as one reading per party, because a row holds
 one obliged party.** A sentence putting one participant on a piece of work and another on
@@ -1442,6 +1441,19 @@ material it has already read and restates it in words it did not use the first t
 a comparison on the exact key alone forks the finding. Collapsing resolves fresh readings
 against the stored ones rather than within the batch, which is what keeps a version move
 from doubling the derived layer.
+
+**A commitment or an event the new version no longer finds is retired.** Each row names the
+version that last produced it. When a batch settles its messages, a row they evidence is hidden
+from every read if another version produced it and all of its evidence has been read under this
+one; a row with one message still unread stays live, and so does a row resting on a message whose
+reading was refused or came back unreadable, since that says nothing about the claim. Retiring is a mark and never a deletion, so
+a claim found again returns under its own identifier. The collapse compares a retired row with
+live ones, which is how a fact the new version merely rewords keeps its identifier and its
+closure.
+
+**Rows resting on a message outside the horizon are left as they are.** That message is not read
+again under the new version, so nothing establishes that it no longer supports the row, and
+reading it again to find out is the spend the horizon bounds. Such a row goes on reaching answers.
 
 ### Scope, because extraction is the expensive part
 

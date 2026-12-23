@@ -105,10 +105,10 @@ class InferrerTest {
         assertEquals(CONTACT, commitment.statedBy, "The author's contact was not attached.")
         assertEquals(listOf(message("m1")), rig.derivations.marked)
         assertEquals(
-            listOf("write", "mark"),
+            listOf("write", "retire", "mark"),
             rig.order.toList(),
-            "The mark was written first. A failure between the two then settles a message " +
-                "against work that was lost, and no re-run revisits it.",
+            "The mark was not written last. A failure before it then settles a message against " +
+                "work that was lost, and no re-run revisits it.",
         )
         // Asserted as part of the whole `Inference` rather than beside it, so a cost that silently
         // stopped being carried cannot pass by being left unexamined. The figure is the
@@ -1941,6 +1941,13 @@ class InferrerTest {
                     "the window. The record then claims to be current under an instruction that " +
                     "never saw it, and nothing will offer it again.",
             )
+            assertEquals(
+                listOf(readBy),
+                rig.commitments.writtenUnder,
+                "The finding names a wording that did not produce it, so the reading that wording " +
+                    "gets next cannot retire it.",
+            )
+            assertEquals(listOf(listOf(message("m2")) to readBy), rig.commitments.retiring)
             assertNotEquals(
                 readBy,
                 rig.derivations.versionsSeen.last(),
@@ -1948,6 +1955,71 @@ class InferrerTest {
                     "apart and would pass whichever one was written.",
             )
         }
+
+    @Test
+    fun `every way a message is settled retires what it no longer states, and says how much`(): Unit =
+        runBlocking {
+            // The three places this pass marks: a restatement collected, a classification with
+            // nothing to restate, and a window with nothing worth asking about.
+            val ways = mapOf(
+                "a finding restated" to Rig(
+                    pending = listOf(message("m1")),
+                    classified = { Batched.of("commitment|m1|plain|none") },
+                ),
+                "nothing to restate" to Rig(
+                    pending = listOf(message("m1")),
+                    classified = { Batched.of(Extractor.NOTHING) },
+                ),
+                "nothing to ask about" to Rig(
+                    pending = listOf(message("m1")),
+                    conversation = conversation(2).map { it.copy(text = "") },
+                ),
+            )
+
+            ways.forEach { (way, rig) ->
+                rig.commitments.retires = 2
+                rig.events.retires = 3
+
+                val did = rig.settle()
+
+                val asked = listOf(listOf(message("m1")) to rig.derivations.markedUnder.single())
+                assertEquals(asked, rig.commitments.retiring, "$way: commitments")
+                assertEquals(asked, rig.events.retiring, "$way: events")
+                assertEquals("mark", rig.order.last(), "$way: marked before retiring")
+                assertEquals(emptyList(), rig.commitments.keeping, "$way: kept from retiring")
+                assertEquals(5, did.retired, "$way: the count is not carried out")
+            }
+        }
+
+    @Test
+    fun `a reading that came to nothing usable keeps what the message already evidences`(): Unit =
+        runBlocking {
+            val found = { _: String -> Batched.of("commitment|m1|plain|none") }
+            val ways = mapOf(
+                "a window refused" to unusable(classified = { Batched.refused("a_category") }),
+                "a window answered in prose" to unusable(classified = { Batched.of("There is a promise here.") }),
+                // Lost by the first stage and settled by the second, which never hears of it.
+                "one line of two unreadable" to unusable(
+                    classified = { Batched.of("commitment|m1|plain|none\npledge|m1|plain|none") },
+                    restated = { Batched.of("none|none|none|Something was promised.") },
+                ),
+                "a restatement refused" to unusable(found, restated = { Batched.refused() }),
+                "a restatement unparseable" to unusable(found, restated = { Batched.of("not the fields expected") }),
+                "a restatement unreadable" to unusable(found, restated = { Batched.unreadable() }),
+            )
+
+            ways.forEach { (way, rig) ->
+                rig.settle()
+
+                val kept = listOf(listOf(message("m1")) to rig.derivations.markedUnder.single())
+                assertEquals(kept, rig.commitments.keeping, "$way: commitments")
+                assertEquals(kept, rig.events.keeping, "$way: events")
+                assertTrue(rig.order.indexOf("keep") < rig.order.indexOf("retire"), "$way: retired before it was kept")
+            }
+        }
+
+    private fun unusable(classified: (String) -> BatchOutcome, restated: ((String) -> BatchOutcome)? = null) =
+        Rig(pending = listOf(message("m1")), classified = classified, restated = restated)
 
     @Test
     fun `a submission naming no version is marked under the one this sweep is running`(): Unit =
@@ -3588,13 +3660,37 @@ class InferrerTest {
         val written = mutableListOf<Commitment>()
         private val rows = mutableSetOf<Pair<ExternalId, String>>()
 
-        override suspend fun upsert(commitments: List<Commitment>): Stored {
+        /** The version each write was recorded as derived under. */
+        val writtenUnder = mutableListOf<String>()
+
+        /** What each retirement was asked about: the records settling, and the version reading them. */
+        val retiring = mutableListOf<Pair<List<ExternalId>, String>>()
+
+        /** How many rows each retirement answers that it hid. */
+        var retires = 0
+
+        /** What each keep named: the records whose reading was unusable, and the version. */
+        val keeping = mutableListOf<Pair<List<ExternalId>, String>>()
+
+        override suspend fun keep(unusable: List<ExternalId>, version: String) {
+            order += "keep"
+            keeping += unusable to version
+        }
+
+        override suspend fun retire(settled: List<ExternalId>, version: String): Int {
+            order += "retire"
+            retiring += settled to version
+            return retires
+        }
+
+        override suspend fun upsert(commitments: List<Commitment>, derivedUnder: String): Stored {
             if (commitments.isNotEmpty() && failures > 0) {
                 failures--
                 error("the store was unreachable")
             }
             if (commitments.isNotEmpty()) order += "write"
             written += commitments
+            if (commitments.isNotEmpty()) writtenUnder += derivedUnder
             // Folded one at a time rather than counted over a set, so two offers of one claim in a
             // single batch are one row and one overwrite — which is what an upsert per reading does.
             var fresh = 0
@@ -3611,7 +3707,23 @@ class InferrerTest {
         val written = mutableListOf<Event>()
         private val rows = mutableSetOf<Pair<ExternalId, String>>()
 
-        override suspend fun upsert(events: List<Event>): Stored {
+        val retiring = mutableListOf<Pair<List<ExternalId>, String>>()
+
+        /** How many rows each retirement answers that it hid. */
+        var retires = 0
+
+        val keeping = mutableListOf<Pair<List<ExternalId>, String>>()
+
+        override suspend fun keep(unusable: List<ExternalId>, version: String) {
+            keeping += unusable to version
+        }
+
+        override suspend fun retire(settled: List<ExternalId>, version: String): Int {
+            retiring += settled to version
+            return retires
+        }
+
+        override suspend fun upsert(events: List<Event>, derivedUnder: String): Stored {
             if (events.isNotEmpty()) order += "write"
             written += events
             var fresh = 0

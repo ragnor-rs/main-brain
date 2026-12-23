@@ -263,6 +263,14 @@ around the present are held by `StagesTest`, and that a reply carrying a correct
 more and never lost by `RunnerTest`; the rate over real replies is read on a running stack for the
 item.
 
+**No case for a finding a later reading no longer makes.** What moves is that an answer stops
+carrying a commitment or an event once recognition's version has moved and its messages have been
+read again without it. A case would have to move the version of a running stack between two
+questions and wait out a re-derivation it pays for, which this suite does neither of. That every
+read leaves such a row out, and that one found again comes back as itself, is held against the
+store by `RetirementStoreTest`; that each way of settling a message asks for it, by
+`InferrerTest`; and the count in the sweep's line, by `InferenceLineTest`.
+
 **No case for whether a status reply addresses its reader throughout.** The model named the reader in
 about one reply in ten before the material marked them, and does so more rarely since, so a case
 over the configured subject would pass on most runs whether or not the property held. That the
