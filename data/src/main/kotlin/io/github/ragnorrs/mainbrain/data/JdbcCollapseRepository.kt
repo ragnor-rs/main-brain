@@ -111,6 +111,7 @@ class JdbcCollapseRepository(private val database: Database) : CollapseRepositor
         database.transaction { connection ->
             connection.carryEvidence(pair)
             if (pair.kind == FindingKind.COMMITMENT) connection.carryClosure(pair)
+            connection.carryStanding(pair)
             connection.markSuperseded(pair)
         }
     }
@@ -243,6 +244,17 @@ class JdbcCollapseRepository(private val database: Database) : CollapseRepositor
         }
     }
 
+    /** Whether the fact is live and what last produced it, onto the survivor. See [standingSql]. */
+    private fun Connection.carryStanding(pair: FindingPair) {
+        prepareStatement(standingSql(pair.kind)).use { statement ->
+            statement.bind {
+                uuid(pair.survivor.id.value)
+                uuid(pair.superseded.id.value)
+            }
+            statement.executeUpdate()
+        }
+    }
+
     private fun Connection.markSuperseded(pair: FindingPair) {
         prepareStatement(supersedeSql(pair.kind)).use { statement ->
             // The survivor twice: once as the value written, once for the guard that it is still a
@@ -300,7 +312,9 @@ class JdbcCollapseRepository(private val database: Database) : CollapseRepositor
          * pair of them. It also rules out a row pairing with itself.
          *
          * **Both sides must be survivors.** A superseded reading is already part of another finding,
-         * and offering one would merge a row onto a row that had itself been merged away.
+         * and offering one would merge a row onto a row that had itself been merged away. One of
+         * the two may be retired, which is how a reworded reading finds the row it was — see
+         * [CollapseRepository.candidates].
          *
          * `source_time` is when a finding was first stated — the minimum over its evidence, kept
          * there by every write — so the window is between the two first statements and not between
@@ -319,6 +333,7 @@ class JdbcCollapseRepository(private val database: Database) : CollapseRepositor
              AND b.id > a.id
             WHERE a.superseded_by IS NULL
               AND b.superseded_by IS NULL
+              AND (a.retired_under IS NULL OR b.retired_under IS NULL)
               AND abs(extract(epoch FROM (b.source_time - a.source_time))) <= ?::bigint
               AND NOT EXISTS (
                   SELECT 1
@@ -348,6 +363,7 @@ class JdbcCollapseRepository(private val database: Database) : CollapseRepositor
              AND b.id > a.id
             WHERE a.superseded_by IS NULL
               AND b.superseded_by IS NULL
+              AND (a.retired_under IS NULL OR b.retired_under IS NULL)
               AND abs(extract(epoch FROM (b.source_time - a.source_time))) <= ?::bigint
               AND NOT EXISTS (
                   SELECT 1
@@ -465,6 +481,35 @@ class JdbcCollapseRepository(private val database: Database) : CollapseRepositor
                 decided_by = EXCLUDED.decided_by,
                 decided_at = now()
             WHERE commitment_closure.record_source IS NULL
+        """.trimIndent()
+
+        /**
+         * The survivor live where either reading was, under the version that last produced one.
+         *
+         * **The later producing decides the version, and leaving the survivor's own would lose the
+         * fact.** A survivor worded under the old version and merged with its rewording has been
+         * found under the new one; still naming the old, it would be retired as soon as its last
+         * evidence was read. Compared by when rather than by name, a version being opaque.
+         *
+         * Guarded on both rows still being survivors, as the write that follows it is, so a merge
+         * applied twice moves nothing the second time.
+         */
+        fun standingSql(kind: FindingKind) = """
+            UPDATE ${kind.table} survivor
+            SET derived_under = CASE
+                    WHEN dead.inferred_at > survivor.inferred_at THEN dead.derived_under
+                    ELSE survivor.derived_under
+                END,
+                inferred_at = GREATEST(survivor.inferred_at, dead.inferred_at),
+                retired_under = CASE
+                    WHEN dead.retired_under IS NULL THEN NULL
+                    ELSE survivor.retired_under
+                END
+            FROM ${kind.table} dead
+            WHERE survivor.id = ?
+              AND dead.id = ?
+              AND survivor.superseded_by IS NULL
+              AND dead.superseded_by IS NULL
         """.trimIndent()
 
         /**

@@ -144,8 +144,39 @@ interface CommitmentRepository {
      * argument would hand back the one figure already in the caller's hand. [Stored.superseded] is
      * always zero here: one claim replacing another is the collapse's doing and goes through
      * [CollapseRepository].
+     *
+     * [derivedUnder] is the version of the reading that produced these, recorded on each row so that
+     * [retire] can tell a row the current reading found from one it did not. A row [retire] had
+     * hidden is live again once it is written here, under the identifier it always had.
      */
-    suspend fun upsert(commitments: List<Commitment>): Stored
+    suspend fun upsert(commitments: List<Commitment>, derivedUnder: String): Stored
+
+    /**
+     * Hide what a reading under [version] no longer finds, and answer with how many rows that was.
+     *
+     * [settled] is the records that reading is about to mark. A row they evidence is retired when
+     * both hold: it was last produced under another version, and every record evidencing it has been
+     * read under [version], these included. So a claim one unread message still states stays live.
+     *
+     * **Called after the reading's own output is written and before its records are marked.** Before
+     * the write, a claim the reading did find would be hidden first; after the mark, a failure
+     * between the two would leave the row live with no record owed that could ever retire it.
+     *
+     * Hidden and never deleted: evidence, closures and collapse verdicts all name the identifier,
+     * and a later reading that finds the claim again brings the same row back.
+     */
+    suspend fun retire(settled: List<ExternalId>, version: String): Int
+
+    /**
+     * Leave standing under [version] what [unusable] evidences, so that [retire] passes it by.
+     *
+     * [unusable] is the records whose reading under [version] came to nothing anybody can use: the
+     * model would not answer, or answered in a shape nothing could read. Such a record is marked
+     * and not offered again, and its silence says nothing about whether it still states the claim.
+     * The row is judged again when the version next moves. Called before [retire]; a row already
+     * retired is not brought back.
+     */
+    suspend fun keep(unusable: List<ExternalId>, version: String)
 
     /** The commitments any of these spans evidences; absent ones are absent. */
     suspend fun of(evidence: List<Evidence>): List<Commitment>

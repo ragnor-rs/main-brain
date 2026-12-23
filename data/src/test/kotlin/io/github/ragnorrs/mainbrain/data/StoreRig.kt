@@ -1,5 +1,10 @@
 package io.github.ragnorrs.mainbrain.data
 
+import io.github.ragnorrs.mainbrain.domain.entity.Commitment
+import io.github.ragnorrs.mainbrain.domain.entity.CommitmentRepository
+import io.github.ragnorrs.mainbrain.domain.entity.Event
+import io.github.ragnorrs.mainbrain.domain.entity.EventRepository
+import io.github.ragnorrs.mainbrain.domain.entity.Stored
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import org.testcontainers.containers.PostgreSQLContainer
@@ -41,3 +46,11 @@ internal object StoreRig {
      */
     fun externalId(label: String): ExternalId = ExternalId(Source.TELEGRAM, "$label-${minted.incrementAndGet()}")
 }
+
+/** A write by a case that is not about which version produced a row. */
+internal suspend fun CommitmentRepository.upsert(commitments: List<Commitment>): Stored =
+    upsert(commitments, ANY_VERSION)
+
+internal suspend fun EventRepository.upsert(events: List<Event>): Stored = upsert(events, ANY_VERSION)
+
+private const val ANY_VERSION = "inference:any"

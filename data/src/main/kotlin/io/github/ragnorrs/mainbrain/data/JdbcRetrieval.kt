@@ -200,6 +200,10 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
         }
     }
 
+    /** The same cluster read a turn's author is placed by, so the two cannot name two readers. */
+    override suspend fun ownAmong(parties: List<EntityId>): Set<EntityId> =
+        authorship(parties.distinct(), subject = emptyList()).ours
+
     /**
      * Where each of [messages] was said, what the corpus calls whoever wrote it, whether that was
      * the account the corpus was read through, and whether it was neither that account nor the
@@ -774,6 +778,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             FROM (
                 SELECT * FROM commitment
                 WHERE superseded_by IS NULL
+                  AND retired_under IS NULL
                 ORDER BY source_time DESC, id
                 LIMIT ? OFFSET ?
             ) c
@@ -787,6 +792,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                 SELECT * FROM commitment
                 WHERE stated_by = ANY (?::uuid[])
                   AND superseded_by IS NULL
+                  AND retired_under IS NULL
                 ORDER BY source_time DESC, id
                 LIMIT ? OFFSET ?
             ) c
@@ -800,6 +806,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                 SELECT * FROM commitment c
                 WHERE ${IN_CONVERSATION.format("c", "c").trim()}
                   AND c.superseded_by IS NULL
+                  AND c.retired_under IS NULL
                 ORDER BY c.source_time DESC, c.id
                 LIMIT ? OFFSET ?
             ) c
@@ -822,7 +829,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
          * would be answered as having happened in it. [EVENTS_UNDATED] is what reads those instead.
          */
         const val EVENTS_DATED =
-            "WHERE e.occurs_at >= ? AND e.occurs_at <= ?\n  AND e.superseded_by IS NULL"
+            "WHERE e.occurs_at >= ? AND e.occurs_at <= ?\n  AND e.superseded_by IS NULL\n  AND e.retired_under IS NULL"
 
         /**
          * One event read, narrowed by [extra] and ordered by [direction].
@@ -871,7 +878,8 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             FROM (
                 SELECT * FROM event e
                 WHERE e.occurs_at IS NULL
-                  AND e.superseded_by IS NULL$extra
+                  AND e.superseded_by IS NULL
+                  AND e.retired_under IS NULL$extra
                 ORDER BY e.source_time DESC, e.id
                 LIMIT ? OFFSET ?
             ) e
