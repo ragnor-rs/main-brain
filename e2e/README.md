@@ -269,3 +269,12 @@ What counts as a secret, and what only looks like one, are held in-process by `S
 stored message stays whole while every read of it is masked by `RetrievalStoreTest`; and that no
 request to the model provider carries one by `ClaudeProviderTest`. Every case here still reads an
 answer composed from the masked text.
+
+**No case for whether a status reply addresses its reader throughout.** The model named the reader in
+about one reply in ten before the material marked them, and does so more rarely since, so a case
+over the configured subject would pass on most runs whether or not the property held. That the
+material marks the reader as a sender and as a party to a finding, and that the instruction asks for
+the second person in every line, are held in-process by `StatusShapeTest`, and which parties are the
+reader by `RetrievalStoreTest`. Nothing marks their name inside a message or a finding's own words;
+whether the model follows the instruction there is a rate, read over real replies on a running stack
+for the item.

@@ -172,6 +172,7 @@ class DeclaredCommandsTest {
         override suspend fun eventsUndated(reach: Reach, limit: Int, offset: Int) = unreached()
         override suspend fun statementsOf(reach: Reach, limit: Int, offset: Int) = unreached()
         override suspend fun namesOf(parties: List<EntityId>) = unreached()
+        override suspend fun ownAmong(parties: List<EntityId>) = unreached()
         override suspend fun turnsOf(
             messages: List<ExternalId>,
             subject: List<EntityId>,

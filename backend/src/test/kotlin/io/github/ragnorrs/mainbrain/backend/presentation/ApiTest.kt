@@ -2263,6 +2263,8 @@ class ApiTest {
 
         override suspend fun namesOf(parties: List<EntityId>) = refuse()
 
+        override suspend fun ownAmong(parties: List<EntityId>) = refuse()
+
         override suspend fun closuresOf(commitments: List<EntityId>) = refuse()
 
         private fun refuse(): Nothing =

@@ -66,6 +66,8 @@ class FakeRetrieval(
      * makes after the model has been paid.
      */
     private val turnsFault: Exception? = null,
+    /** Which parties are the reader, for [ownAmong]. */
+    private val own: Set<EntityId> = emptySet(),
 ) : Retrieval {
 
     /** Every call made, in order, as what was asked rather than what came back. */
@@ -134,6 +136,10 @@ class FakeRetrieval(
         asked += Ask.Names(parties)
         return names.filterKeys { it in parties }
     }
+
+    /** Only the asked-for parties, for the reason the names are. */
+    override suspend fun ownAmong(parties: List<EntityId>): Set<EntityId> =
+        own.filterTo(mutableSetOf()) { it in parties }
 
     /**
      * Only the asked-for messages the corpus holds, which is what the store does.
