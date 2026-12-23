@@ -2273,6 +2273,20 @@ class StatusShapeTest {
     }
 
     @Test
+    fun `the names a finished answer is checked against carry no mark`(): Unit = runBlocking {
+        // The mark is for the prompt. Passed on as part of the stored name it is a name the check
+        // may write into the answer, parenthesis included.
+        val reader = EntityId.mint()
+        val retrieval = FakeRetrieval(
+            commitments = listOf(FakeRetrieval.commitment("send the invoice", "2", statedBy = reader)),
+            names = mapOf(reader to "The Reader"),
+            own = setOf(reader),
+        )
+
+        assertEquals(setOf("The Reader"), retrievedExchange(retrieval, FakeRetrieval.aContact()).parties)
+    }
+
+    @Test
     fun `a widened turn the reader wrote carries the asker's mark`(): Unit = runBlocking {
         val commitment = FakeRetrieval.commitment("the parties will meet on Saturday", evidencedBy = "2")
         val index = FakeIndex(
@@ -3204,7 +3218,7 @@ class StatusShapeTest {
             }.distinct()
 
         /** What the shape's retrieval stage put in the exchange. */
-        suspend fun retrieve(
+        suspend fun retrievedExchange(
             retrieval: FakeRetrieval,
             subject: io.github.ragnorrs.mainbrain.domain.answer.Subject,
             now: Instant = NOW,
@@ -3215,7 +3229,15 @@ class StatusShapeTest {
                 shape(retrieval, zone = zone, now = now, index = index).stages.first().apply(
                     Exchange(Request(text = "where did we leave off"), subject = subject),
                 ),
-            ).exchange.retrieved
+            ).exchange
+
+        suspend fun retrieve(
+            retrieval: FakeRetrieval,
+            subject: io.github.ragnorrs.mainbrain.domain.answer.Subject,
+            now: Instant = NOW,
+            zone: ZoneId = ZoneOffset.UTC,
+            index: FakeIndex = FakeIndex(),
+        ) = retrievedExchange(retrieval, subject, now, zone, index).retrieved
 
         /**
          * The rendered label of one commitment [claim] falling due at [due], dated in [zone].

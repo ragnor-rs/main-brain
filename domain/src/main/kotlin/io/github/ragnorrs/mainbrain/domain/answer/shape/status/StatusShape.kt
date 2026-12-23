@@ -851,9 +851,11 @@ private class RetrieveStatus(
 
         // **The reader is marked here as on a turn**, because a finding names them too: left bare,
         // one person reaches the model under a marked name and an unmarked one, and the answer
-        // addresses them in one line and names them in the next.
+        // addresses them in one line and names them in the next. For the prompt alone: the check a
+        // finished answer goes through is given the names bare, since it may write one of them out.
         val own = retrieval.ownAmong(named)
-        val parties = retrieval.namesOf(named).mapValues { (party, name) ->
+        val names = retrieval.namesOf(named)
+        val parties = names.mapValues { (party, name) ->
             if (party in own) Material.OwnTurn.ASKER.naming(name) else name
         }
 
@@ -882,7 +884,7 @@ private class RetrieveStatus(
 
         return Progress.Carried(
             exchange.copy(
-                parties = parties.values.toSet(),
+                parties = names.values.toSet(),
                 retrieved = turnsAndFindings(
                     recent = recent,
                     around = around,
