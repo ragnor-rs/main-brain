@@ -22,7 +22,11 @@ import ast
 import pathlib
 from datetime import date
 
+import pytest
+
 import reading
+import store
+import test_rendered
 from conversation import ASSERTION
 
 #: The fixtures a case cannot take without reaching the world: a Telegram account, a name the
@@ -365,6 +369,55 @@ def test_a_lead_of_one_assertion_does_not_eat_the_first_item():
         "the presence assertion would red on a brief that reported it first."
     )
     assert "Звонок упирается" not in opening
+
+
+def without_a_heading(brief: str) -> str:
+    """`brief` with its heading replaced by nothing and a proposed question after its items."""
+    lines = brief.splitlines()
+    return "\n".join((*lines[:2], *lines[6:9], "\u2013 Что мешает прислать смету?", *lines[9:]))
+
+
+def test_a_brief_with_no_heading_does_not_start_its_account_at_the_questions():
+    """A proposed question opens on a dash and not on the marker, and it is no heading.
+
+    Every line of such a brief before its questions is an assertion, the shared absence included, so
+    the first line without the marker is a question and every item stands in front of it.
+    """
+    brief = without_a_heading(LEAD_AND_ACCOUNT)
+
+    assert "обещана смета" in account(brief), (
+        "The account was started at the first proposed question, which cuts every item out of it."
+    )
+    assert "Отношения держатся" not in account(brief)
+
+
+def test_the_order_of_a_brief_with_no_heading_is_read_as_it_is_delivered():
+    """The live case hands over the whole reply, whose last line names its sources.
+
+    That line carries no marker either. Taken as the heading it leaves the account holding no item,
+    so a right order is refused or never read, and a wrong one passes.
+    """
+    placed = store.Placed(
+        names=(),
+        commitments=tuple(
+            store.Commitment("past", due, due.isoformat(), days, silent, False, "")
+            for due, days, silent in (
+                (LATER_DUE, LATER_DAYS, 38), (LEADING_DUE, LEADING_DAYS, 40),
+            )
+        ),
+        humans=1,
+    )
+    stood_down = []
+
+    def unasserted(what, why):
+        stood_down.append((what, why))
+
+    test_rendered.leads_with_what_fell_due(
+        without_a_heading(LEAD_AND_ACCOUNT), placed, unasserted)
+    assert not stood_down, f"the order was not read at all: {stood_down}"
+    with pytest.raises(AssertionError, match="was put in front of one"):
+        test_rendered.leads_with_what_fell_due(
+            without_a_heading(STORE_ORDER), placed, unasserted)
 
 
 def test_the_furthest_past_leading_is_told_from_the_order_the_store_returned():

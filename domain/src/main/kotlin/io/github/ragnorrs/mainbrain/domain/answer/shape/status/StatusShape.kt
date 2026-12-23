@@ -270,9 +270,13 @@ class StatusShape(
          * what follows an insertion is what it degrades and the paragraph after this one is about
          * attributes, which this corpus cannot exercise at all.
          *
-         * **`PrepareShape` carries the same wording and is deliberately left alone.** The defect
-         * was read off a status reply; a brief is ordered differently and its own read has not been
-         * taken, so changing both would be changing one on reasoning rather than on evidence.
+         * **The group statement is a claim line, here and in `PrepareShape`, in the same words.**
+         * The interface marks a line for being a cited claim, so a form left to the model is marked
+         * in one reply and bare in the next. Its citations are the items it names and not
+         * everything read, which is the shared format's rule for an answer that found nothing.
+         * The opening is asked for as claim lines for the same reason: it is where the statement
+         * goes, and an opening sentence in prose states the absence itself, unmarked, above the
+         * line asked for here.
          *
          * **A finding reported twice is a rule about the answer as a whole, which is why nothing
          * deterministic can hold it.** The same read found one agreement named in the opening and
@@ -494,9 +498,9 @@ class StatusShape(
             likely to be read. Then what was undertaken and what to do next, which is
             the part somebody acts on. Then what happened recently and what is coming. A reader who
             stops after the opening has to come away knowing whether anything is waiting on them.
-            Those opening lines are assertions about the material like any other and carry their
-            citations the same way. Where the answer has sections, they come before the first one
-            and speak for the whole of it.
+            Write each of those opening lines on a claim line: they are assertions about the
+            material like any other and carry their citations the same way. Where the answer has
+            sections, they come before the first one and speak for the whole of it.
 
             What opens the answer says what the answer is. An absence the whole of the material
             shares belongs there and nowhere else, said once, as part of saying where things
@@ -655,10 +659,14 @@ class StatusShape(
 
             Say once what the record does not hold, rather than once for every item. Where several
             items state no date, or several have no recorded outcome, say it for the group and name
-            the items it covers. Each of those is worth saying and worth saying once: repeated line
-            by line, what the reader learns is mostly that this system does not know.
+            the items it covers. Write it on a claim line, citing the material each of those items
+            was read from: a statement about a group of items is an assertion like any one of them,
+            and left as prose it reaches a reader as a line nothing checked. Each of those is worth
+            saying and worth saying once: repeated line by line, what the reader learns is mostly
+            that this system does not know.
 
-            Once means once in the whole answer, and the opening is where it goes. Never open a
+            Once means once in the whole answer, and the opening is where it goes: it is one of the
+            opening lines and never a line added beside one that already says it. Never open a
             section with a line summarising the items beneath it — neither the labels they all
             carry nor how many of them there are. A line reading "three undertakings here, none
             with a date and none with a recorded outcome" is that summary: a reader meets all
