@@ -1647,6 +1647,49 @@ class ExtractorTest {
     }
 
     @Test
+    fun `a claim that is only the refusal word stores nothing, whichever kind`(): Unit = runBlocking {
+        // The three fields before it may each hold the word, so a model declining the whole line
+        // writes it in the fourth as well. Stored, it is a finding whose sentence a reader is shown
+        // as an obligation and that names nothing anybody undertook.
+        val extractor = Extractor(FakeModelProvider())
+
+        listOf(
+            "commitment|m1|plain|none" to "none|none|none|none",
+            "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME| None ",
+            "event|m1|plain|none" to "none|none|none|none",
+            "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|none",
+        ).forEach { (line, reply) ->
+            val restated = extractor.restated(window(), line, replied(reply))
+
+            assertEquals(emptyList(), restated.proposals, "`$reply` was stored for `$line`.")
+            assertEquals(Restatement.Unused.UNEXTRACTABLE, restated.unused, "`$reply` for `$line`")
+        }
+    }
+
+    @Test
+    fun `an attribute no entry fits is still that answer where its claim is refused too`(): Unit = runBlocking {
+        val restated = Extractor(FakeModelProvider()).restated(
+            window(),
+            "attribute|m1|plain|$AUTHOR_NAME",
+            replied("none|none|none|none"),
+        )
+
+        assertEquals(emptyList(), restated.proposals)
+        assertEquals(Restatement.Unused.UNNAMED, restated.unused)
+    }
+
+    @Test
+    fun `a further line whose claim is only the refusal word adds no finding`(): Unit = runBlocking {
+        val restated = Extractor(FakeModelProvider()).restated(
+            window(),
+            "commitment|m1|plain|none",
+            replied("none|none|$AUTHOR_NAME|$AUTHOR_NAME will prepare the tasks.\nnone|none|none|none"),
+        )
+
+        assertEquals(listOf("$AUTHOR_NAME will prepare the tasks."), restated.proposals.map { it.claim })
+    }
+
+    @Test
     fun `a line that will not parse is told from the answers that are a word`(): Unit = runBlocking {
         // The other side of the four cases above. A line with the wrong field count says a prompt
         // and a parser have drifted apart, which is this build's to fix — so it cannot share a

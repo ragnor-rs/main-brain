@@ -315,11 +315,11 @@ class Extractor(
      * the ordinary failure of this format, and a remark carrying no delimiter parses into nothing.
      *
      * No proposal where the model declined, ran out of room, answered in a shape *this* cannot parse
-     * — a line with the wrong number of fields, a blank claim, a blank predicate field on an
-     * attribute — answered a predicate no statement could be keyed by, whether the refusal word or
-     * a word the vocabulary does not hold, answered an entry the vocabulary does hold over a value
-     * of a sort it does not take, or where the line no longer passes the checks [reading]
-     * makes against [window]. The last is the case batching
+     * — a line with the wrong number of fields, a claim that is blank or only the refusal word,
+     * a blank predicate field on an attribute — answered a predicate no statement could be keyed
+     * by, whether the refusal word or a word the vocabulary does not hold, answered an entry
+     * the vocabulary does hold over a value of a sort it does not take, or where the line no
+     * longer passes the checks [reading] makes against [window]. The last is the case batching
      * brings: a submission is read a sweep or more after it was made, and the conversation grows in
      * between, so a label the line names may no longer be the target's. A finding is then lost rather
      * than placed on the wrong party.
@@ -501,7 +501,12 @@ class Extractor(
         // Tested only where both halves arrived, because a reading missing either is already lost
         // for a reason of its own and a figure here would report the same loss twice.
         val misshapen = predicate != null && text != null && machineShaped(text)
-        val wanted = (candidate.kind != ProposalKind.ATTRIBUTE || predicate != null) && !misshapen
+        // **The refusal word is no claim**, though it is the one field no instruction offers it for:
+        // the three before it may each hold it, and a model declining the line writes it in all
+        // four. Dropped from the claim and not from [text], so that an attribute refused by its
+        // predicate as well is still counted as that answer.
+        val wanted = (candidate.kind != ProposalKind.ATTRIBUTE || predicate != null) && !misshapen &&
+            !text.equals(NOTHING, ignoreCase = true)
         // **Resolved against the window's own authors and never against the claim's prose**, which
         // is the question the attribute's subject asks read the other way round — see [Window.party].
         // The two ask the same thing and do not answer it alike: this one keys both sides through the
@@ -652,9 +657,8 @@ class Extractor(
             PredicateField.Refused -> Restatement.Unused.UNNAMED
             // A blank field is drift, so it belongs with the lines that would not parse — and so
             // does `null`, which is the wrong field count, a blank claim, or one of the two kinds
-            // that assert nothing about a subject. A named predicate cannot reach here with no
-            // proposal: the caller passes one only where a claim was read, and the two together
-            // build it.
+            // that assert nothing about a subject. A named predicate reaches here with no proposal
+            // only where its value is the refusal word, which is no claim either.
             PredicateField.Blank, is PredicateField.Named, null -> Restatement.Unused.UNEXTRACTABLE
         }
     }
@@ -2165,11 +2169,12 @@ data class Restatement(
         /**
          * It answered, the reply was readable, and the line itself could not be parsed.
          *
-         * A line with the wrong number of fields, a blank claim, or a blank predicate field on an
-         * attribute. The last belongs here rather than with the two answers that are a word: no
-         * instruction asks for an empty field, so a model leaving one is this build's prompt and
-         * parser out of step, which is what this figure is for. **How often a model leaves it blank
-         * rather than writing the refusal word it was asked for is unmeasured**, so a figure here of
+         * A line with the wrong number of fields, a claim that is blank or only the refusal word, or
+         * a blank predicate field on an attribute. The last belongs here rather than with the two
+         * answers that are a word: no instruction asks for an empty field, so a model leaving one is
+         * this build's prompt and parser out of step, which is what this figure is for. **How often
+         * a model leaves it blank rather than writing the refusal word it was asked for is
+         * unmeasured**, so a figure here of
          * one or two may be a slip by a model told to write a word, rather than drift.
          *
          * The expensive failure: the call was made at the higher of the two efforts and bought
