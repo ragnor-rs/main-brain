@@ -85,6 +85,13 @@ class SecretsTest {
             "password1: Tr0ub4dor" to "password1: $WITHHELD",
             "password: Qwer3'rty!9z" to "password: $WITHHELD",
             "token: QWxhZGRpbjEyMw==" to "token: $WITHHELD",
+            "the password for server2 is Zima2024" to "the password for $WITHHELD is $WITHHELD",
+            "password for server2 prod: Zima2024" to "password for $WITHHELD prod: $WITHHELD",
+            """{"accessToken": "a1b2c3d4e5f6"}""" to """{"accessToken": "$WITHHELD"}""",
+            "dbPassword=Tr0ub4dor" to "dbPassword=$WITHHELD",
+            "token: " + "aB3d".repeat(150) + " ok" to "token: $WITHHELD ok",
+            "seed phrase:\ncorrect horse battery\nlemon anchor winter\n\nsee you" to
+                "seed phrase:\n$WITHHELD\n$WITHHELD\n\nsee you",
             "pass: romashka" to "pass: $WITHHELD",
         ).forEach { (text, expected) -> assertEquals(expected, text.withSecretsWithheld()) }
     }
@@ -127,6 +134,7 @@ class SecretsTest {
             "https://id2.example.com/reset-password/step2b",
             "I forgot the password\n2024 was a hard year",
             "we have to pass 1500 units by Friday",
+            "please pin INV-2024-000123 to the top",
             "secretary: maria2024@mail.example",
             "we spent 24000 tokens on this",
             "the token price rose",
@@ -145,6 +153,14 @@ class SecretsTest {
             "+995 555 12 34 56, call after 18:30",
             "https://host.example:8080/path",
         ).forEach { text -> assertEquals(text, text.withSecretsWithheld()) }
+    }
+
+    @Test
+    fun `a text put together from many messages keeps the line after one that announces a secret`() {
+        val prompt = "chat:11|2024-12-01T10:30:00Z|a|here is the password:\n" +
+            "chat:12|2024-12-01T10:31:00Z|a|done, and the pin is 4821"
+
+        assertEquals(prompt.replace("4821", WITHHELD), prompt.withSecretsWithheldByLine())
     }
 
     @Test

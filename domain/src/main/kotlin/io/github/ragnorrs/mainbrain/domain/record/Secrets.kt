@@ -25,9 +25,20 @@ const val WITHHELD: String = "[•••]"
  * What it cannot see is therefore a password sent with nothing beside it that says so, and an
  * ordinary word given as one in the middle of a sentence.
  */
-fun String.withSecretsWithheld(): String {
+fun String.withSecretsWithheld(): String = withheld(acrossLines = true)
+
+/**
+ * The same for a text put together from many, one to a line, as a prompt is.
+ *
+ * A value is then looked for only on the line that announces it, because the next line is another
+ * message's, and what stands first on it is that message's identifier. A secret laid out over
+ * several lines is masked where its own message is read.
+ */
+fun String.withSecretsWithheldByLine(): String = withheld(acrossLines = false)
+
+private fun String.withheld(acrossLines: Boolean): String {
     val shaped = withheldAt(SHAPES.flatMap { it.secretsIn(this) })
-    return shaped.withheldAt(ANNOUNCERS.flatMap { it.secretsIn(shaped) })
+    return shaped.withheldAt(ANNOUNCERS.flatMap { it.secretsIn(shaped, acrossLines) })
 }
 
 /** This text with each of [places] replaced, and two that overlap replaced as one. */

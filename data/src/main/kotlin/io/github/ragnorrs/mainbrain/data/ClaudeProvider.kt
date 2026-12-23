@@ -55,7 +55,7 @@ import io.github.ragnorrs.mainbrain.domain.ToolResult
 import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.ToolThread
 import io.github.ragnorrs.mainbrain.domain.ToolTurn
-import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheldByLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -733,7 +733,7 @@ internal fun paramsFor(
     asked: ModelRequest,
     tools: List<ToolSpec> = emptyList(),
 ): MessageCreateParams {
-    val request = asked.withSecretsWithheld()
+    val request = asked.withSecretsWithheldByLine()
     val builder = MessageCreateParams.builder()
         .model(model)
         .maxTokens(request.maxTokens.toLong())
@@ -755,10 +755,10 @@ internal fun paramsFor(
 }
 
 /** This request with every text in it masked, which is the only form [paramsFor] and [batchParams] send. */
-private fun ModelRequest.withSecretsWithheld() = copy(
-    system = system.withSecretsWithheld(),
-    shared = shared?.withSecretsWithheld(),
-    prompt = prompt.withSecretsWithheld(),
+private fun ModelRequest.withSecretsWithheldByLine() = copy(
+    system = system.withSecretsWithheldByLine(),
+    shared = shared?.withSecretsWithheldByLine(),
+    prompt = prompt.withSecretsWithheldByLine(),
 )
 
 /**
@@ -876,7 +876,7 @@ internal fun List<ToolResult>.answering(note: String?, breakpoint: Boolean): Lis
         ContentBlockParam.ofToolResult(
             ToolResultBlockParam.builder()
                 .toolUseId(result.call)
-                .content(result.text.withSecretsWithheld())
+                .content(result.text.withSecretsWithheldByLine())
                 .isError(result.failed)
                 .apply { if (breakpoint && index == lastIndex) cacheControl(soon) }
                 .build(),
@@ -982,7 +982,7 @@ private const val MAX_KEY_BYTES = ModelProvider.MAX_KEY_BYTES
  */
 internal fun batchParams(model: String, requests: Map<String, ModelRequest>): BatchCreateParams {
     val builder = BatchCreateParams.builder()
-    requests.mapValues { (_, asked) -> asked.withSecretsWithheld() }.forEach { (key, request) ->
+    requests.mapValues { (_, asked) -> asked.withSecretsWithheldByLine() }.forEach { (key, request) ->
         val params = BatchCreateParams.Request.Params.builder()
             .model(model)
             .maxTokens(request.maxTokens.toLong())

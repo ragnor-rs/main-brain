@@ -24,6 +24,7 @@ private val LINKS = setOf("is", "\u044D\u0442\u043E")
 
 private const val SHORTEST_PASSWORD = 4
 private const val SHORTEST_IN_A_SENTENCE = 6
+private const val LONGEST_PIN = 8
 private const val SHORTEST_KEY = 8
 private const val LONGER_THAN_A_WORD = 16
 
@@ -34,6 +35,12 @@ private const val LINES_BELOW = 2
 
 /** No line is read further than this, so a long one costs no more than a short one. */
 private const val LINE_READ = 400
+
+/** How much further the piece that limit falls inside is followed, so no secret is cut in two. */
+private const val PIECE_READ = 8_000
+
+/** The longest list of words a phrase is taken to run to, one on each line. */
+private const val LINES_OF_PHRASE = 24
 
 /** A piece of a line at [range] in the text, without its wrapping; [raw] is with it. */
 private class Piece(val raw: String, val range: IntRange, val value: String) {
@@ -68,8 +75,10 @@ internal class Announcer(
 ) {
     private val words = wordsOf(group)
 
-    fun secretsIn(text: String): List<IntRange> =
-        words.findAll(text).flatMap { after(text, it.range.last + 1) }.toList()
+    fun secretsIn(text: String, acrossLines: Boolean): List<IntRange> = words.findAll(text).flatMap { word ->
+        val places = after(text, word.range.last + 1)
+        if (acrossLines) places else places.filter { text.indexOf('\n', word.range.last) !in 0..it.first }
+    }.toList()
 
     private fun after(text: String, end: Int): List<IntRange> {
         val mark = MARK.matchAt(text, end)
@@ -99,16 +108,19 @@ internal class Announcer(
     }
 
     /**
-     * In a sentence, up to its end: a colon or a dash further on says the value outright, and
-     * without one it is the first piece that looks like it.
+     * In a sentence, up to its end: whatever stands beside the word or after a verb, a dash or a
+     * colon, and every other piece that looks like a value.
+     *
+     * Every one, because what is named on the way to a password may look like one, as a machine's
+     * name does, and masking only the first would send the password.
      */
     private fun spoken(text: String, line: List<Piece>): List<IntRange> {
         val end = line.indexOfFirst { it.endsSentence }.let { if (it < 0) line.size else it + 1 }
         val sentence = line.take(minOf(end, PIECES_IN_SENTENCE))
-        val found = sentence.indices.firstOrNull { sentence[it].saysOutright || isValue(sentence, it) }
-        return found?.let { sentence[it] }?.let { piece ->
-            if (piece.saysOutright) marked(text, piece.range.last + 1) else listOf(piece.range)
-        }.orEmpty()
+        val outright = sentence.indexOfFirst { it.saysOutright }
+        val before = if (outright < 0) sentence else sentence.take(outright)
+        val after = if (outright < 0) emptyList() else marked(text, sentence[outright].range.last + 1)
+        return before.filterIndexed { index, _ -> isValue(before, index) }.map { it.range } + after
     }
 
     private fun isValue(sentence: List<Piece>, index: Int): Boolean {
@@ -119,11 +131,12 @@ internal class Announcer(
 
     /** The next lines with anything on them, each read only where the value is all it holds. */
     private fun below(text: String, from: Int, said: Boolean): List<IntRange> {
-        val lines = text.linesBelow(from).take(LINES_BELOW).toList()
+        val lines = text.linesAfter(from).filter { it.isNotEmpty() }.take(LINES_BELOW).toList()
         val first = lines.firstOrNull().orEmpty()
         return when {
             first.isEmpty() -> emptyList()
-            said && (wholeLine || first.size > 1) -> valuesIn(first)
+            said && wholeLine -> text.blockBelow(from).take(LINES_OF_PHRASE).flatMap { valuesIn(it) }.toList()
+            said && first.size > 1 -> valuesIn(first)
             else -> lines.takeWhile { it.size == 1 }.flatMapIndexed { index, line ->
                 if (said && index == 0) valuesIn(line) else line.filter { it.value.fits() }.map { it.range }
             }
@@ -138,22 +151,28 @@ internal class Announcer(
 internal val ANNOUNCERS = listOf(
     Announcer("password", String::looksChosen),
     Announcer("short", String::looksChosen, needsMark = true),
+    Announcer("digits", String::isShortNumber, alone = false),
     Announcer("phrase", String::looksChosen, wholeLine = true),
     Announcer("key", String::looksGenerated, alone = false),
 )
 
-/** The pieces from [from] to the end of its line. */
+/** The pieces from [from] to the end of its line, or as far as a line is read. */
 private fun String.lineFrom(from: Int): List<Piece> {
-    val end = indexOf('\n', from).let { if (it < 0) length else it }.coerceAtMost(from + LINE_READ)
+    val line = indexOf('\n', from).let { if (it < 0) length else it }
+    var end = minOf(line, from + LINE_READ)
+    val furthest = minOf(line, from + PIECE_READ)
+    while (end < furthest && !this[end].isWhitespace()) end++
     return PIECE.findAll(substring(from, end)).mapNotNull { pieceOf(it.value, from + it.range.first) }.toList()
 }
 
-/** The lines after the one [from] is on that hold anything. */
-private fun String.linesBelow(from: Int): Sequence<List<Piece>> =
+/** Every line after the one [from] is on, an empty one as no pieces. */
+private fun String.linesAfter(from: Int): Sequence<List<Piece>> =
     generateSequence(indexOf('\n', from)) { indexOf('\n', it + 1) }
         .takeWhile { it >= 0 }
         .map { lineFrom(it + 1) }
-        .filter { it.isNotEmpty() }
+
+/** The first lines with anything on them, up to an empty one. */
+private fun String.blockBelow(from: Int) = linesAfter(from).dropWhile { it.isEmpty() }.takeWhile { it.isNotEmpty() }
 
 private fun pieceOf(raw: String, at: Int): Piece? {
     val value = raw.trimStart { it in "$QUOTES*(" }
@@ -178,6 +197,9 @@ private val ADDRESS = anyCase("(?:[^\\s@]+@)?(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:/\\S*
 private fun String.looksChosen(): Boolean =
     mixesLettersAndDigits() || all(Char::isDigit) || dropLast(1).any { it in "!@#$%^&*+=_~|" }
 
+/** What a card or a phone is unlocked with, as nothing else after such a word is. */
+private fun String.isShortNumber() = length <= LONGEST_PIN && all(Char::isDigit)
+
 /** Letters with digits, or a run too long and too mixed in case to be a word. */
 private fun String.looksGenerated(): Boolean =
     (length >= SHORTEST_KEY && mixesLettersAndDigits()) ||
@@ -185,7 +207,8 @@ private fun String.looksGenerated(): Boolean =
 
 /**
  * The words of one group in `secret-words.txt`, as one pattern. A number or another word joined by
- * `_` may follow, which is how several accounts and a settings file name theirs.
+ * `_` may follow, which is how several accounts and a settings file name theirs, and one may stand
+ * before it unseparated where a capital starts it, as in a program's own names.
  */
 private fun wordsOf(group: String): Regex {
     val stream = requireNotNull(object {}.javaClass.getResourceAsStream("/secret-words.txt")) {
@@ -197,5 +220,6 @@ private fun wordsOf(group: String): Regex {
     val any = words.joinToString("|") { word ->
         word.removePrefix("=").replace(" ", "[ _-]?") + if (word.startsWith("=")) "" else "\\p{L}*"
     }
-    return anyCase("(?<![\\p{L}\\p{N}])(?:$any)(?:_?[0-9]{1,3}(?![0-9])|_\\p{L}+)*(?![\\p{L}\\p{N}])")
+    val starts = "(?:(?<![\\p{L}\\p{N}])|(?-i:(?<=\\p{Ll})(?=\\p{Lu})))"
+    return anyCase("$starts(?:$any)(?:_?[0-9]{1,3}(?![0-9])|_\\p{L}+)*(?![\\p{L}\\p{N}])")
 }

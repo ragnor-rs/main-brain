@@ -708,12 +708,13 @@ not designed here.
 ### Secrets are withheld where text is read, not where it is stored
 
 People send each other passwords and keys, so the corpus holds some. A record is stored whole, and
-whatever reads as a secret is replaced by a marker at two places:
+whatever reads as a secret is replaced by a marker at three places:
 
 | Where | What it covers |
 |---|---|
-| Every read of a message, a span or a document out of the store, of a conversation's or a client's name, and every derived claim the answer path reads | The index, recognition, answers, and what any interface is given |
-| Every request to the model provider, single, batched or a tool's result | What does not come from those reads: a question somebody typed, and a claim a pass reads by its own words |
+| Every read of a message, a span or a document out of the store, of a conversation's or a client's name an interface is given, and every derived claim the answer path reads | The index, recognition, answers, and what any interface is given |
+| Every request to the model provider, single, batched or a tool's result | What does not come from those reads, such as a claim a pass reads by its own words. Read line by line, since the next line of a prompt is another message |
+| A question somebody typed, as it arrives | The question itself, before anything searches or sends it |
 
 **Withheld at the read rather than at capture**, because a finished backfill unit is not read again:
 a false alarm at capture would lose the text for good, and at the read it is undone by changing a
