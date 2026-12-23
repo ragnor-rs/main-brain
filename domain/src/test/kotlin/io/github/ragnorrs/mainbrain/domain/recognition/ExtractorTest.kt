@@ -1655,7 +1655,7 @@ class ExtractorTest {
 
         listOf(
             "commitment|m1|plain|none" to "none|none|none|none",
-            "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME| None ",
+            "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME| None. ",
             "event|m1|plain|none" to "none|none|none|none",
             "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|none",
         ).forEach { (line, reply) ->
@@ -1676,6 +1676,17 @@ class ExtractorTest {
 
         assertEquals(emptyList(), restated.proposals)
         assertEquals(Restatement.Unused.UNNAMED, restated.unused)
+    }
+
+    @Test
+    fun `an obligation after a line that is only the refusal word is still read`(): Unit = runBlocking {
+        val restated = Extractor(FakeModelProvider()).restated(
+            window(),
+            "commitment|m1|plain|none",
+            replied("none|none|none|none\nnone|none|$AUTHOR_NAME|$AUTHOR_NAME will prepare the tasks."),
+        )
+
+        assertEquals(listOf("$AUTHOR_NAME will prepare the tasks."), restated.proposals.map { it.claim })
     }
 
     @Test

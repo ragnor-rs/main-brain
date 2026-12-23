@@ -308,7 +308,8 @@ class Extractor(
      *
      * **The first line is still the answer.** It decides whether there is a reading at all and why
      * there is none, so a reply whose opening line will not parse is lost exactly as it was before
-     * the split. The lines after it are read whole — each carries its own claim, its own date and
+     * the split. A line whose claim is only the refusal word does not open one — see [opened].
+     * The lines after it are read whole — each carries its own claim, its own date and
      * its own refusal, because a line stands for its party's obligation rather than for a party
      * bolted onto the first line's sentence — but a line can only ever *add* a finding, never
      * change what the reply failed for. A model that writes a closing remark after its answer is
@@ -379,7 +380,8 @@ class Extractor(
         // for a line per party writes it above its answer from time to time and it carries the
         // field count — see [REWRITE_FORMAT], which is the one declaration the prompt asks for it
         // by and this refuses it by.
-        val answered = answer?.lines()?.map(String::trim)?.filter { it.isNotEmpty() && !echoesFormat(it) }.orEmpty()
+        val answered = answer?.lines()?.map(String::trim)?.filter { it.isNotEmpty() && !echoesFormat(it) }
+            .orEmpty().let { opened(candidate, it) }
         // The opening line, which decides whether there is a reading at all and why there is none.
         val opening = answered.firstOrNull()?.let { read(candidate, window, it) }
         // The lines after the opening are read only where the opening produced a commitment: a
@@ -475,6 +477,21 @@ class Extractor(
         line.split(FIELD).map { it.trim().lowercase() } == REWRITE_FORMAT.split(FIELD)
 
     /**
+     * [lines] from the first that claims something, or as they are where none does.
+     *
+     * A commitment is answered with a line per party, so a line saying nothing for one party ahead
+     * of an obligation stated for another is not the reply's answer, and taken for it would lose
+     * the obligation. The other two kinds are one line always, so there the first stands.
+     */
+    private fun opened(candidate: Candidate, lines: List<String>): List<String> =
+        if (candidate.kind != ProposalKind.COMMITMENT) {
+            lines
+        } else {
+            lines.dropWhile { claimsNothing(it.split(FIELD, limit = REWRITE_FIELDS).getOrNull(CLAIM)) }
+                .ifEmpty { lines }
+        }
+
+    /**
      * One line of a restatement's reply read against the candidate it answers.
      *
      * Its own function because a reply holds a line per obliged party, so everything here is
@@ -506,7 +523,7 @@ class Extractor(
         // four. Dropped from the claim and not from [text], so that an attribute refused by its
         // predicate as well is still counted as that answer.
         val wanted = (candidate.kind != ProposalKind.ATTRIBUTE || predicate != null) && !misshapen &&
-            !text.equals(NOTHING, ignoreCase = true)
+            !claimsNothing(text)
         // **Resolved against the window's own authors and never against the claim's prose**, which
         // is the question the attribute's subject asks read the other way round — see [Window.party].
         // The two ask the same thing and do not answer it alike: this one keys both sides through the
@@ -1758,6 +1775,10 @@ class Extractor(
          */
         fun String.saysNothing(): Boolean =
             lines().any { it.trim().equals(NOTHING, ignoreCase = true) }
+
+        /** Whether [claim] is the refusal word alone, a closing full stop allowed for. */
+        private fun claimsNothing(claim: String?): Boolean =
+            claim?.trim()?.removeSuffix(".").equals(NOTHING, ignoreCase = true)
 
         /**
          * Which of the four a predicate field held.
