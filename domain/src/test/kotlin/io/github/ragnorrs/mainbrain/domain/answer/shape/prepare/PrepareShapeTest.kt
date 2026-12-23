@@ -441,6 +441,20 @@ class PrepareShapeTest {
             "the group statement is asked for without being asked to identify its group, so it " +
                 "opens a section by summarising items the reader has not reached: $system",
         )
+        // The ban on a summarising line gives whose material it cites as its reason, so read over
+        // this statement it argues for leaving the citations off.
+        assertTrue(
+            system.contains(
+                "The statement at the head of the account is not that line either: it names the " +
+                    "items it covers and carries their citations",
+            ),
+            "the ban on a summarising line reaches the shared absence too, so the brief is told " +
+                "to cite it and told its citations belong elsewhere: $system",
+        )
+        assertTrue(
+            system.contains("It is not one of the five items"),
+            "a cited line reads as an item, so stating the absence costs the brief a finding: $system",
+        )
     }
 
     /**
