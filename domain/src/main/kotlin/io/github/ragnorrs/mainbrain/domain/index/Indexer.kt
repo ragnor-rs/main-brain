@@ -8,6 +8,7 @@ import io.github.ragnorrs.mainbrain.domain.EmbeddingProvider
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
+import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
 
 /**
  * The pass that turns captured messages into retrievable spans.
@@ -34,14 +35,14 @@ class Indexer(
     }
 
     /**
-     * Index one batch, returning how many spans were written.
+     * Index one batch, returning how many spans were written and how many had a secret withheld.
      *
      * **Zero does not mean there is nothing left to do.** A batch made entirely of messages
      * with no text to embed writes no spans and still makes progress, so a caller that looped
-     * `while (indexBatch() > 0)` would stop on the first such batch with work still pending.
+     * `while (indexBatch().spans > 0)` would stop on the first such batch with work still pending.
      * Loop until [owed] is zero instead.
      */
-    suspend fun indexBatch(): Int {
+    suspend fun indexBatch(): Indexed {
         // Asked once per batch rather than cached for the life of the object: a sidecar
         // restarted onto another model mid-run would otherwise have its spans filed under the
         // version this pass started with, and nothing would ever re-derive them.
@@ -50,7 +51,7 @@ class Indexer(
         // backfilled message. Stated rather than defaulted, because the other pass must not be
         // able to get this by forgetting to say.
         val pending = derivations.pending(derivation, RecordKind.MESSAGE, batchSize, notBefore = null)
-        if (pending.records.isEmpty()) return 0
+        if (pending.records.isEmpty()) return Indexed(spans = 0, withheld = 0)
 
         val records = messages.messages(pending.records)
         val embeddable = records.filter { !it.text.isNullOrBlank() }
@@ -85,7 +86,7 @@ class Indexer(
         // stays pending and is derived again. Stamping the finishing time would settle it
         // against a body this pass never saw.
         derivations.mark(derivation, RecordKind.MESSAGE, records.map { it.externalId }, pending.asOf)
-        return entries.size
+        return Indexed(spans = entries.size, withheld = entries.count { WITHHELD in it.span.text })
     }
 
     /**
@@ -121,3 +122,10 @@ class Indexer(
         const val DEFAULT_BATCH_SIZE = 128
     }
 }
+
+/**
+ * What one batch wrote: its [spans], and how many of them carry [WITHHELD] in place of a secret.
+ *
+ * The second is counted because a detector whose rate nobody can see is one nobody can calibrate.
+ */
+data class Indexed(val spans: Int, val withheld: Int)

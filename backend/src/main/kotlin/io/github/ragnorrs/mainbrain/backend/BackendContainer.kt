@@ -400,7 +400,7 @@ internal class BackendContainer private constructor(
         )
         val indexing = PassStage(
             label = "indexing",
-            batch = { _ -> Batched("${indexer.indexBatch()} span(s) written") },
+            batch = { _ -> Batched(indexer.indexBatch().reported()) },
             owed = indexer::owed,
             // Embedding is the sidecar's local compute and costs no model tokens, so this stage is
             // never gated: a day whose allowance is gone still indexes, which is what keeps newly

@@ -43,8 +43,8 @@ beside the bot, not in place of it. Both are decided below. The same corpus is r
 inside the stack as well: answers that are correct in Russian and readable as rendered, a
 message that records what it carried when it carried no text, a conversation that knows who
 is in it rather than only who spoke, recognition that tells an undertaking about the work
-from a favour between colleagues, embeddings from a hosted model, and every container held
-to a bound on what it may consume.
+from a favour between colleagues, secrets kept out of what is read and sent, and every
+container held to a bound on what it may consume.
 
 **Version 1.0 widens what the assistant reads, and puts what it builds where
 the team already works.** Its sources need no record kind the build does not have: the

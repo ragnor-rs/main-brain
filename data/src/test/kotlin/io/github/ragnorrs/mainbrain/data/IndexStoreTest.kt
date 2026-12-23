@@ -15,6 +15,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
+import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -61,6 +62,16 @@ class IndexStoreTest {
         val hit = found.single { it.span.id.record == record }
         assertEquals("a message about rate cards", hit.span.text)
         assertEquals(SpanId(RecordKind.MESSAGE, record), hit.span.id)
+    }
+
+    @Test
+    fun `a span written with a secret in it is found without one`(): Unit = runBlocking {
+        val record = StoreRig.externalId("secret-span")
+        index.index(listOf(entry(record, "password: Tr0ub4dor", dense = 12)))
+
+        val hit = index.search(Embedding(denseAt(12)), limit = 5).single { it.span.id.record == record }
+
+        assertEquals("password: $WITHHELD", hit.span.text)
     }
 
     @Test

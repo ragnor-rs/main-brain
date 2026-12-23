@@ -7,6 +7,7 @@ import io.github.ragnorrs.mainbrain.domain.index.IndexRepository
 import io.github.ragnorrs.mainbrain.domain.index.Span
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import java.sql.Connection
 import java.sql.ResultSet
 
@@ -321,6 +322,6 @@ private fun ResultSet.toSpan(): Span = Span(
         record = requireNotNull(externalId("record_source", "record_native_id")),
         ordinal = getInt("ordinal"),
     ),
-    text = getString("body"),
+    text = getString("body").withSecretsWithheld(),
     sourceTime = requireNotNull(instant("source_time")),
 )

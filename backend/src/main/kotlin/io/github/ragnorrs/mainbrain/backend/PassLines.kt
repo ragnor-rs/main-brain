@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.backend
 
+import io.github.ragnorrs.mainbrain.domain.index.Indexed
 import io.github.ragnorrs.mainbrain.domain.recognition.Admissions
 import io.github.ragnorrs.mainbrain.domain.recognition.Closing
 import io.github.ragnorrs.mainbrain.domain.recognition.Inference
@@ -19,6 +20,9 @@ import io.github.ragnorrs.mainbrain.domain.recognition.Recognised
  * Internal, so the tests that hold each line against its type's own fields compile against them
  * directly.
  */
+
+/** What one batch of indexing did. A count of secrets and never one of them, as every line here is. */
+internal fun Indexed.reported(): String = "$spans span(s) written, $withheld with a secret withheld"
 
 /**
  * What one batch of the identity stage did, as a line for whoever reads the log.
