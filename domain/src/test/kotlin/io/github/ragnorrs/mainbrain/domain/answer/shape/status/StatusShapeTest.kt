@@ -2311,7 +2311,7 @@ class StatusShapeTest {
             "\"${ASKER.trim()}\"" to "the instruction does not quote the mark the material carries",
             "in a finding's own words" to
                 "a claim naming the reader in its prose is relayed with the name in it",
-            "never beside it" to "a reply writes the name and the second person together",
+            "never joined to it" to "a reply writes the name and the second person together",
             "stays theirs" to
                 "nothing keeps another party's obligation from being addressed to the reader",
         ).forEach { (clause, complaint) -> assertTrue(system.contains(clause), "$complaint: $system") }
