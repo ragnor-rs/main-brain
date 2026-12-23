@@ -490,9 +490,9 @@ class Extractor(
     private fun opened(lines: List<String>): List<String> {
         val written = lines.filterNot(::echoesFormat)
         val answered = if (written.size < lines.size) written.filter { FIELD in it } else written
-        if (!claimsNothing(answered.firstOrNull()?.let(::claimIn))) return answered
-        val first = answered.indexOfFirst { line -> claimIn(line).let { !it.isNullOrEmpty() && !claimsNothing(it) } }
-        return answered.drop(first.coerceAtLeast(0))
+        val claims = answered.map(::claimIn)
+        if (claims.firstOrNull()?.let(::claimsNothing) != true) return answered
+        return answered.drop(claims.indexOfFirst { it != null && !claimsNothing(it) }.coerceAtLeast(0))
     }
 
     /**
@@ -504,9 +504,7 @@ class Extractor(
      */
     private fun read(candidate: Candidate, window: Window, line: String): Line {
         val fields = line.split(FIELD, limit = REWRITE_FIELDS).takeIf { it.size == REWRITE_FIELDS }.orEmpty()
-        // The field's own name in front of the sentence is a label a model writes and no part of it.
-        val text = fields.getOrNull(CLAIM)?.trim()?.removePrefix("$CLAIM_FIELD:")?.trim()
-            ?.takeIf { it.isNotEmpty() }
+        val text = claimIn(line)?.takeIf { it.isNotEmpty() }
         // A predicate is what a statement is keyed by, so an attribute without one cannot be
         // stored and is lost here rather than written under an empty name. The other two kinds
         // assert nothing about a subject, so a predicate offered for them is ignored: the field
@@ -529,7 +527,7 @@ class Extractor(
         // four. Dropped from the claim and not from [text], so that an attribute refused by its
         // predicate as well is still counted as that answer.
         val wanted = (candidate.kind != ProposalKind.ATTRIBUTE || predicate != null) && !misshapen &&
-            !claimsNothing(text)
+            text?.let(::claimsNothing) == false
         // **Resolved against the window's own authors and never against the claim's prose**, which
         // is the question the attribute's subject asks read the other way round — see [Window.party].
         // The two ask the same thing and do not answer it alike: this one keys both sides through the
@@ -1782,13 +1780,19 @@ class Extractor(
         fun String.saysNothing(): Boolean =
             lines().any { it.trim().equals(NOTHING, ignoreCase = true) }
 
-        /** What stands in the claim field of [line], or `null` where it has no such field. */
+        /**
+         * What [line] says in its claim field, or `null` where it has no such field.
+         *
+         * Without the field's own name in front of it, which is a label a model writes, and without
+         * a delimiter closing the line. Neither is part of a sentence.
+         */
         private fun claimIn(line: String): String? =
-            line.split(FIELD, limit = REWRITE_FIELDS).getOrNull(CLAIM)?.trim()
+            line.split(FIELD, limit = REWRITE_FIELDS).getOrNull(CLAIM)
+                ?.trim()?.removeSuffix(FIELD)?.trim()?.removePrefix("$CLAIM_FIELD:")?.trim()
 
-        /** Whether [claim] is the refusal word alone, a closing full stop allowed for. */
-        private fun claimsNothing(claim: String?): Boolean =
-            claim?.removeSuffix(".").equals(NOTHING, ignoreCase = true)
+        /** Whether [claim] is blank or the refusal word alone, a closing full stop allowed for. */
+        private fun claimsNothing(claim: String): Boolean =
+            claim.isEmpty() || claim.removeSuffix(".").equals(NOTHING, ignoreCase = true)
 
         /**
          * Which of the four a predicate field held.

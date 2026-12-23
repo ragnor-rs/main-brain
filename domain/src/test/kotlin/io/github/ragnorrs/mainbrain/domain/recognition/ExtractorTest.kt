@@ -1659,6 +1659,9 @@ class ExtractorTest {
             "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME| None. ",
             "commitment|m1|plain|none" to "none|none|$AUTHOR_NAME|claim",
             "commitment|m1|plain|none" to "m1|date|predicate|party|claim",
+            "commitment|m1|plain|none" to "date|predicate|party|claim|",
+            "commitment|m1|plain|none" to "none|none|none|none|",
+            "commitment|m1|plain|none" to "none|none|none|claim: none",
             "event|m1|plain|none" to "none|none|none|none",
             "attribute|m1|plain|$AUTHOR_NAME" to "none|works at|none|none",
         ).forEach { (line, reply) ->
@@ -1728,6 +1731,8 @@ class ExtractorTest {
                 "m1|date|predicate|party|claim",
                 "1|predicate|party|claim\nHere is the restatement.",
                 "none|none|none|none\nHere is the restatement.",
+                "none|none|none|claim: none",
+                "none|none|none|claim:",
                 "none|works at|none|none\n${Extractor.REWRITE_FORMAT}",
                 "The sender is the one who undertakes this.\n${Extractor.REWRITE_FORMAT}",
             ).forEach { above ->
