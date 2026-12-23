@@ -248,3 +248,9 @@ which a person records.
 **No case for a change to a unit test alone.** A change that touches only a test under `src/test`
 moves nothing a reader of the bot is shown, so this suite has nothing to observe; the test it
 touches is the check, and CI runs it.
+
+**No case for whether an answer corrects itself in front of the reader.** The model does it in about
+one reply in a hundred, so a case could only pass by not meeting it. The days the request prints
+around the present are held by `StagesTest`, and that a reply carrying a correction is asked for once
+more and never lost by `RunnerTest`; the rate over real replies is read on a running stack for the
+item.
