@@ -199,6 +199,11 @@ class PrepareShape(
          * shape took the same change for the same reason, and this one followed it on evidence from
          * its own rendered brief rather than on the symmetry.
          *
+         * **It is also a claim line, so it is exempted by name from two rules that would undo that.**
+         * The ban on a summarising line says such a line's material belongs to the items, which read
+         * over this one argues for leaving its citations off; and a cited line would otherwise count
+         * against the five.
+         *
          * **The say-once rule and the five-item bound hold each other up.** The bound is what makes
          * a clause an item expensive rather than merely wordy: a repeated absence spends the brief's
          * budget on what the record does not hold, and the bound's own escape — folding items
@@ -330,9 +335,12 @@ class PrepareShape(
 
             Say once what the record does not hold, rather than once for every item. Where several
             items state no date, or several have no recorded outcome, say it for the group and name
-            the items it covers. Each of those is worth saying and worth saying once: a brief read in the
-            minute before a call cannot spend a clause an item on it, and repeated down the page
-            what the reader learns is mostly that this system does not know.
+            the items it covers. Write it on a claim line, citing the material each of those items
+            was read from: a statement about a group of items is an assertion like any one of them,
+            and left as prose it reaches a reader as a line nothing checked. Each of those is worth
+            saying and worth saying once: a brief read in the minute before a call cannot spend a
+            clause an item on it, and repeated down the page what the reader learns is mostly that
+            this system does not know.
 
             Once means once in the whole brief, and the head of the account is where it goes — not
             the lead, which carries its two facts and no third. Never open a section with a line
@@ -340,7 +348,9 @@ class PrepareShape(
             them there are: a reader meets those facts again in the items themselves, and the
             material such a line cites belongs to them rather than to it. A heading naming what
             its section is about is not that line, and neither is a standing written on an item of
-            its own. Beneath a heading the items speak for themselves.
+            its own. Beneath a heading the items speak for themselves. The statement at the head of
+            the account is not that line either: it names the items it covers and carries their
+            citations. It is not one of the five items the length bound below allows.
 
             A commitment whose outcome is not recorded also carries how long ago it was last stated.
             Use it to decide what is worth raising on the call: an undertaking given three weeks ago

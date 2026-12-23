@@ -1431,6 +1431,28 @@ class ShapesTest {
             }
         }
 
+    /**
+     * An absence several items share is one line in either report, and written the same way in both.
+     *
+     * An interface marks a line for being a cited claim, so a shape that leaves the choice to the
+     * model has the same sentence marked in one reply and bare in the next. The three shapes whose
+     * text is composed are not asked for it, for the reason the case above gives.
+     */
+    @Test
+    fun `a shared absence is a cited claim line in both shapes whose answer is its findings`(): Unit =
+        runBlocking {
+            val prompts = ASSERTING.keys.associateWith { assembledSystem(it) }
+
+            SHARED_ABSENCE_CITED.forEach { (pin, why) ->
+                assertEquals(
+                    ASSERTING,
+                    prompts.mapValues { (_, system) -> system.contains(pin) },
+                    "Which shapes are told \"$pin\" no longer matches which shapes' answers are " +
+                        "their findings. $why",
+                )
+            }
+        }
+
     private companion object {
 
         /**
@@ -1540,6 +1562,15 @@ class ShapesTest {
                 "A reply whose only answer is that nothing was found then asserts nothing, which " +
                 "the runner rejects whole — so the honest statement of an absence degrades to " +
                 "nothing to answer from, the one outcome it must not become.",
+        )
+
+        /** What makes a shared absence one rendering in both reports, and what losing each half costs. */
+        val SHARED_ABSENCE_CITED = mapOf(
+            "Write it on a claim line, citing the material each of those items was read from" to
+                "The form is then the model's choice, so one sentence is marked in one reply and " +
+                "not in the next.",
+            "left as prose it reaches a reader as a line nothing checked" to
+                "The form is then asked for with no reason, and nothing says what prose costs here.",
         )
 
         /**

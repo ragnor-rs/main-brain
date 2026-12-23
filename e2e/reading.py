@@ -208,6 +208,10 @@ def named(answer: str, names: tuple[str, ...]) -> str | None:
     return next((name for name in names if mentions(answer, name)), None)
 
 
+#: What a brief's proposed question opens on, which is how its instruction asks for one.
+QUESTION = "\u2013 "
+
+
 def after_the_lead(answer: str, marker: str, lead: int = 2) -> str:
     """`answer` from where its account of the record begins, or `""` where it has none.
 
@@ -224,6 +228,7 @@ def after_the_lead(answer: str, marker: str, lead: int = 2) -> str:
     cost something real: a lead of one swallows the first item, which reds on a correct brief, and
     a lead of three leaves a lead line in the account, which can make a wrong order read as right.
     The count is kept for a brief with no heading at all, where nothing else marks the boundary.
+    A proposed question carries no marker either and follows every item, so it is not a heading.
     """
     lines = answer.splitlines()
     marked = [index for index, line in enumerate(lines) if line.strip().startswith(marker)]
@@ -233,7 +238,9 @@ def after_the_lead(answer: str, marker: str, lead: int = 2) -> str:
         (
             index
             for index, line in enumerate(lines)
-            if index > marked[0] and line.strip() and not line.strip().startswith(marker)
+            if index > marked[0]
+            and line.strip()
+            and not line.strip().startswith((marker, QUESTION))
         ),
         None,
     )
