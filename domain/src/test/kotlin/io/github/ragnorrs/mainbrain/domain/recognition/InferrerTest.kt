@@ -1986,9 +1986,40 @@ class InferrerTest {
                 assertEquals(asked, rig.commitments.retiring, "$way: commitments")
                 assertEquals(asked, rig.events.retiring, "$way: events")
                 assertEquals("mark", rig.order.last(), "$way: marked before retiring")
+                assertEquals(emptyList(), rig.commitments.keeping, "$way: kept from retiring")
                 assertEquals(5, did.retired, "$way: the count is not carried out")
             }
         }
+
+    @Test
+    fun `a reading that came to nothing usable keeps what the message already evidences`(): Unit =
+        runBlocking {
+            val found = { _: String -> Batched.of("commitment|m1|plain|none") }
+            val ways = mapOf(
+                "a window refused" to unusable(classified = { Batched.refused("a_category") }),
+                "a window answered in prose" to unusable(classified = { Batched.of("There is a promise here.") }),
+                // Lost by the first stage and settled by the second, which never hears of it.
+                "one line of two unreadable" to unusable(
+                    classified = { Batched.of("commitment|m1|plain|none\npledge|m1|plain|none") },
+                    restated = { Batched.of("none|none|none|Something was promised.") },
+                ),
+                "a restatement refused" to unusable(found, restated = { Batched.refused() }),
+                "a restatement unparseable" to unusable(found, restated = { Batched.of("not the fields expected") }),
+                "a restatement unreadable" to unusable(found, restated = { Batched.unreadable() }),
+            )
+
+            ways.forEach { (way, rig) ->
+                rig.settle()
+
+                val kept = listOf(listOf(message("m1")) to rig.derivations.markedUnder.single())
+                assertEquals(kept, rig.commitments.keeping, "$way: commitments")
+                assertEquals(kept, rig.events.keeping, "$way: events")
+                assertTrue(rig.order.indexOf("keep") < rig.order.indexOf("retire"), "$way: retired before it was kept")
+            }
+        }
+
+    private fun unusable(classified: (String) -> BatchOutcome, restated: ((String) -> BatchOutcome)? = null) =
+        Rig(pending = listOf(message("m1")), classified = classified, restated = restated)
 
     @Test
     fun `a submission naming no version is marked under the one this sweep is running`(): Unit =
@@ -3638,6 +3669,14 @@ class InferrerTest {
         /** How many rows each retirement answers that it hid. */
         var retires = 0
 
+        /** What each keep named: the records whose reading was unusable, and the version. */
+        val keeping = mutableListOf<Pair<List<ExternalId>, String>>()
+
+        override suspend fun keep(unusable: List<ExternalId>, version: String) {
+            order += "keep"
+            keeping += unusable to version
+        }
+
         override suspend fun retire(settled: List<ExternalId>, version: String): Int {
             order += "retire"
             retiring += settled to version
@@ -3672,6 +3711,12 @@ class InferrerTest {
 
         /** How many rows each retirement answers that it hid. */
         var retires = 0
+
+        val keeping = mutableListOf<Pair<List<ExternalId>, String>>()
+
+        override suspend fun keep(unusable: List<ExternalId>, version: String) {
+            keeping += unusable to version
+        }
 
         override suspend fun retire(settled: List<ExternalId>, version: String): Int {
             retiring += settled to version

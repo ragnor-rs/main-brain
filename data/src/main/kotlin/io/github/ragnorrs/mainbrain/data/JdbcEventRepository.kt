@@ -35,6 +35,11 @@ class JdbcEventRepository(private val database: Database) : EventRepository {
         return database.transaction { connection -> connection.retire(FindingKind.EVENT, settled, version) }
     }
 
+    override suspend fun keep(unusable: List<ExternalId>, version: String) {
+        if (unusable.isEmpty()) return
+        database.transaction { connection -> connection.keep(FindingKind.EVENT, unusable, version) }
+    }
+
     override suspend fun of(evidence: List<Evidence>): List<Event> {
         if (evidence.isEmpty()) return emptyList()
         return database.query { connection ->

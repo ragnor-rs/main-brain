@@ -130,6 +130,31 @@ class RetirementStoreTest {
     }
 
     @Test
+    fun `a finding whose message could not be read stays, and is judged by the next version`(): Unit = runBlocking {
+        val where = conversation("unusable")
+        val lost = evidence("unusable-lost")
+        val other = evidence("unusable-other", LATER)
+        val finding = commitment("The quote is sent.", where, lost).copy(evidence = setOf(lost, other))
+        val happening = event("The review happens.", where, lost).copy(evidence = setOf(lost, other))
+        read(listOf(lost, other), OLD, listOf(finding))
+        readEvents(listOf(lost, other), OLD, listOf(happening))
+
+        commitments.keep(listOf(lost.span.record), NEW)
+        events.keep(listOf(lost.span.record), NEW)
+        read(listOf(lost), NEW)
+        // The other message is read in a later batch, when the lost one already carries the mark.
+        assertEquals(0, read(listOf(other), NEW))
+        assertEquals(0, readEvents(listOf(other), NEW))
+        assertEquals(listOf(finding.id), live(where))
+        assertEquals(listOf(happening.id), events.of(listOf(lost)).map { it.id })
+
+        assertEquals(1, commitments.retire(listOf(lost, other).map { it.span.record }, NEWER))
+        assertEquals(1, events.retire(listOf(lost, other).map { it.span.record }, NEWER))
+        commitments.keep(listOf(lost.span.record), NEWER)
+        assertEquals(emptyList(), live(where), "keeping brought a retired row back")
+    }
+
+    @Test
     fun `a finding none of the settled messages evidence is left alone`(): Unit = runBlocking {
         // What a message outside the horizon amounts to here: never settled, so never judged.
         val where = conversation("untouched")

@@ -314,9 +314,13 @@ class Inferrer(
     /**
      * Mark [records] as read under [derivation], retiring first what that reading no longer finds.
      *
-     * **The one way this pass marks a message**, so no path settles a record and leaves behind a
-     * finding only that record evidenced. It runs after the output is written, for the reason
+     * **The one way this pass marks a message**, so no path settles a record without asking what
+     * its reading leaves behind. It runs after the output is written, for the reason
      * [CommitmentRepository.retire] gives, and answers with how many findings it retired.
+     *
+     * **Only a finding another version produced is retired.** A message edited and read again under
+     * the same version leaves what it stated before the edit, because nothing on the row tells the
+     * two readings apart.
      *
      * **Bounded by what is marked, so a finding outside the horizon is left as it is.** Its records
      * are never offered under the new version, so it goes on being answered from; reading them again
@@ -327,6 +331,19 @@ class Inferrer(
             derived.events.retire(records, derivation.version)
         derivations.mark(derivation, RecordKind.MESSAGE, records, asOf)
         return retired
+    }
+
+    /**
+     * Keep [settle] from retiring what [unusable] evidences, under the version [outstanding] was read by.
+     *
+     * Written as each stage finds them rather than handed to [settle], because a window the
+     * classification lost is settled a submission later, by a stage that never learns of it.
+     */
+    private suspend fun keep(outstanding: Submission, unusable: Set<ExternalId>) {
+        if (unusable.isEmpty()) return
+        val version = derivationOf(outstanding).version
+        derived.commitments.keep(unusable.toList(), version)
+        derived.events.keep(unusable.toList(), version)
     }
 
     /**
@@ -998,6 +1015,7 @@ class Inferrer(
         // no record, so a subtraction there would be a guard that can never fire and would read
         // like one that can.
         val markable = outstanding.records.toSet().intersect(reading.covered)
+        keep(outstanding, reading.unusable intersect markable)
         // A finding with no record of its own to settle cannot be carried: a submission records
         // which records it may mark, and one recording none could mark nothing when it came back.
         // Only reachable where every record that was read has since left its conversation.
@@ -1139,7 +1157,8 @@ class Inferrer(
      * answered is not.** A refusal, a truncation or a reply nothing here can read costs the finding
      * rather than leaving the record unread — the message *was* classified, and offering it again
      * would re-classify and re-restate it for the sake of one sentence. Which figure the finding
-     * lands in is `readRestatements`'s to decide, and they are not interchangeable. A request the
+     * lands in is `readRestatements`'s to decide, and they are not interchangeable. What such a
+     * message already evidences is kept rather than retired, the reply saying nothing about it. A request the
      * provider returned no
      * result for is the opposite case and has to be, because the whole submission arrives that way
      * when a batch expires: the provider ends it, everything it had not finished comes back
@@ -1175,6 +1194,7 @@ class Inferrer(
         // the two re-reads a window, which costs tokens and writes what is already stored; the
         // reverse order records windows as read that were never read, and no re-run revisits them.
         val marked = outstanding.records - reading.withheld
+        keep(outstanding, reading.unusable - reading.withheld)
         val retired = if (marked.isEmpty()) {
             0
         } else {
@@ -1358,6 +1378,7 @@ class Inferrer(
     ): Classified {
         val asks = mutableListOf<RestatementAsk>()
         val covered = mutableSetOf<ExternalId>()
+        val understood = mutableSetOf<ExternalId>()
         val declined = mutableListOf<String>()
         var lost = 0
         var refused = 0
@@ -1387,17 +1408,17 @@ class Inferrer(
                 // sweep did not select, and a record marked on the strength of a window
                 // that merely looked at it is a record nothing recorded having read.
                 is Candidacy.Found -> {
-                    asks += candidacy.asks.mapIndexed { ordinal, ask ->
-                        // The window's own conversation and not the request's: a window was found,
-                        // so the two are the same, and taking it from here needs no second reading
-                        // of a field that is absent for a request another build keyed differently.
-                        RestatementAsk(keyFor(request.key, ordinal), window.conversation, ask)
-                    }
+                    // The window's own conversation and not the request's: a window was found,
+                    // so the two are the same, and taking it from here needs no second reading
+                    // of a field that is absent for a request another build keyed differently.
+                    asks += candidacy.asks.keyed(request.key, window.conversation)
                     lost += candidacy.lost
                     refused += candidacy.refused
                     repeated += candidacy.repeated
                     unlisted += candidacy.unlisted
                     covered += window.target
+                    // A line nothing could read may have been the one naming a stored finding.
+                    if (candidacy.lost == 0) understood += window.target
                 }
                 // Not added to `covered`, which is the whole of what leaves it owed.
                 is Candidacy.NotRead -> unread++
@@ -1416,6 +1437,7 @@ class Inferrer(
         return Classified(
             asks,
             covered,
+            covered - understood,
             Shortfall(
                 lost = lost,
                 unread = unread,
@@ -1445,6 +1467,10 @@ class Inferrer(
         )
     }
 
+    /** The restatements one window asks for, each under the key its place in the window gives it. */
+    private fun List<Ask>.keyed(window: String, conversation: ExternalId): List<RestatementAsk> =
+        mapIndexed { ordinal, ask -> RestatementAsk(keyFor(window, ordinal), conversation, ask) }
+
     /**
      * Every restatement of [outstanding], read against the reply that came back for it.
      *
@@ -1467,6 +1493,7 @@ class Inferrer(
     ): Restated {
         val proposals = mutableListOf<Proposal>()
         val withheld = mutableSetOf<ExternalId>()
+        val unusable = mutableSetOf<ExternalId>()
         val counted = Counted()
         var lostTo: String? = null
         var spent = TokenUsage.NONE
@@ -1522,6 +1549,7 @@ class Inferrer(
                 // hide it in exactly the case where both went wrong at once.
                 lostTo = (reply as? BatchOutcome.Unreadable)?.reason ?: lostTo
                 counted.lost++
+                unusable += owner
                 return@forEach
             }
             val restated = extractor.restated(window, line, reply)
@@ -1540,7 +1568,11 @@ class Inferrer(
             // what names it is why the reply produced nothing at all, not which line was which.
             if (restated.proposals.isNotEmpty()) {
                 proposals += restated.proposals
-            } else if (counted.count(requireNotNull(restated.unused))) {
+                return@forEach
+            }
+            val unused = requireNotNull(restated.unused)
+            if (unused in SAYS_NOTHING) unusable += owner
+            if (counted.count(unused)) {
                 // The one reason that gives up the record as well as the finding, and with it the
                 // whole submission — see the stated reason below.
                 foreign = true
@@ -1554,7 +1586,7 @@ class Inferrer(
         // they were selected with, so nothing would offer them again. Giving up the whole
         // submission costs a re-classification and no money.
         if (foreign) withheld += outstanding.records
-        return Restated(proposals, withheld, counted.shortfall(), lostTo, spent)
+        return Restated(proposals, withheld, unusable, counted.shortfall(), lostTo, spent)
     }
 
     /**
@@ -1788,6 +1820,8 @@ class Inferrer(
          * nothing to hold back separately: unread and not-covered are the same set.
          */
         val covered: Set<ExternalId>,
+        /** Those of [covered] whose reply said nothing usable, in whole or in part. */
+        val unusable: Set<ExternalId>,
         val shortfall: Shortfall,
         val spent: TokenUsage,
     )
@@ -1827,6 +1861,8 @@ class Inferrer(
     private class Restated(
         val proposals: List<Proposal>,
         val withheld: Set<ExternalId>,
+        /** The records asked about by a reply that was answered and said nothing usable. */
+        val unusable: Set<ExternalId>,
         val shortfall: Shortfall,
         val lostTo: String?,
         val spent: TokenUsage,
@@ -2119,6 +2155,18 @@ class Inferrer(
     }
 
     companion object {
+
+        /**
+         * The ways a restatement comes to nothing without saying anything about the message.
+         *
+         * The model would not answer, or answered in a way nothing here can read. The others are an
+         * answer read and declined by a rule, all of them about attributes, which are not retired.
+         */
+        private val SAYS_NOTHING = setOf(
+            Restatement.Unused.UNREADABLE,
+            Restatement.Unused.DECLINED,
+            Restatement.Unused.UNEXTRACTABLE,
+        )
 
         /**
          * How long a submission may stay in flight before the pass gives up on it.

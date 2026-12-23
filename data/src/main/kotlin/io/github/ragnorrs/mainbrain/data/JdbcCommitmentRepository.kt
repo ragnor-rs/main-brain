@@ -40,6 +40,11 @@ class JdbcCommitmentRepository(private val database: Database) : CommitmentRepos
         return database.transaction { connection -> connection.retire(FindingKind.COMMITMENT, settled, version) }
     }
 
+    override suspend fun keep(unusable: List<ExternalId>, version: String) {
+        if (unusable.isEmpty()) return
+        database.transaction { connection -> connection.keep(FindingKind.COMMITMENT, unusable, version) }
+    }
+
     override suspend fun of(evidence: List<Evidence>): List<Commitment> {
         if (evidence.isEmpty()) return emptyList()
         return database.query { connection ->

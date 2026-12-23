@@ -25,6 +25,36 @@ internal fun Connection.retire(kind: FindingKind, settled: List<ExternalId>, ver
     }
 
 /**
+ * Name [version] on the findings of one kind that [unusable] evidences, so [retire] passes them by.
+ *
+ * `CommitmentRepository.keep` states the rule.
+ */
+internal fun Connection.keep(kind: FindingKind, unusable: List<ExternalId>, version: String) {
+    prepareStatement(keepSql(kind.name.lowercase())).use { statement ->
+        statement.bind {
+            string(version)
+            strings(unusable.map { it.source.name })
+            strings(unusable.map { it.nativeId })
+        }
+        statement.executeUpdate()
+    }
+}
+
+private fun keepSql(table: String) = """
+    UPDATE $table f
+    SET derived_under = ?
+    WHERE f.superseded_by IS NULL
+      AND f.retired_under IS NULL
+      AND f.id IN (
+          SELECT e.$table
+          FROM ${table}_evidence e
+          JOIN unnest(?::text[], ?::text[]) AS s (source, native_id)
+            ON s.source = e.record_source AND s.native_id = e.record_native_id
+          WHERE e.record_kind = 'message'
+      )
+""".trimIndent()
+
+/**
  * The rows evidenced by a settled record, last produced under another version, with no evidence
  * left unread under this one.
  *

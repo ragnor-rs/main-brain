@@ -167,6 +167,17 @@ interface CommitmentRepository {
      */
     suspend fun retire(settled: List<ExternalId>, version: String): Int
 
+    /**
+     * Leave standing under [version] what [unusable] evidences, so that [retire] passes it by.
+     *
+     * [unusable] is the records whose reading under [version] came to nothing anybody can use: the
+     * model would not answer, or answered in a shape nothing could read. Such a record is marked
+     * and not offered again, and its silence says nothing about whether it still states the claim.
+     * The row is judged again when the version next moves. Called before [retire]; a row already
+     * retired is not brought back.
+     */
+    suspend fun keep(unusable: List<ExternalId>, version: String)
+
     /** The commitments any of these spans evidences; absent ones are absent. */
     suspend fun of(evidence: List<Evidence>): List<Commitment>
 }

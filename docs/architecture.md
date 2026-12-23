@@ -1443,7 +1443,8 @@ from doubling the derived layer.
 **A commitment or an event the new version no longer finds is retired.** Each row names the
 version that last produced it. When a batch settles its messages, a row they evidence is hidden
 from every read if another version produced it and all of its evidence has been read under this
-one; a row with one message still unread stays live. Retiring is a mark and never a deletion, so
+one; a row with one message still unread stays live, and so does a row resting on a message whose
+reading was refused or came back unreadable, since that says nothing about the claim. Retiring is a mark and never a deletion, so
 a claim found again returns under its own identifier. The collapse compares a retired row with
 live ones, which is how a fact the new version merely rewords keeps its identifier and its
 closure.
