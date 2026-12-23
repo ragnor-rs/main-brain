@@ -805,6 +805,11 @@ internal class BackendContainer private constructor(
                     "between and sends, so one holding nothing but the notes written beside it is " +
                     "not among the things being offered."
 
+            is Fault.SelfCorrected ->
+                "Attempt $attempt of ${shape.value} corrected itself in front of the reader. It is " +
+                    "given as written only where no attempt reads better." +
+                    reason.beside?.let { " " + fault(shape, attempt, it) }.orEmpty()
+
             is Fault.NothingGrounded ->
                 "Rejected attempt $attempt of ${shape.value}: not one of its ${reason.claims} claim(s) " +
                     "came through the check against the ${reason.of} span(s) compared, so none of what " +
