@@ -591,8 +591,9 @@ internal data class PassConfig(
  * Which model each kind of work asks.
  *
  * **Two, because the two kinds of work are opposites.** Answering is a dozen calls a day whose
- * quality a person reads; the bulk passes — recognition's inference, and the classification that
- * routes free text — are thousands of calls producing mechanical output, and they are most of what
+ * quality a person reads; the bulk passes — recognition's inference, the classification that routes
+ * free text, and the check of people's names in a finished answer — are thousands of calls
+ * producing mechanical output, and they are most of what
  * this build costs. One model for both meant scanning short messages for who promised what at the
  * price of composing an answer.
  *

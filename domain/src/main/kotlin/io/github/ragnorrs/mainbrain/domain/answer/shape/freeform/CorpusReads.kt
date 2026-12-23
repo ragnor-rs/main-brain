@@ -12,6 +12,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.TextShare
 import io.github.ragnorrs.mainbrain.domain.entity.Cluster
 import io.github.ragnorrs.mainbrain.domain.entity.Commitment
 import io.github.ragnorrs.mainbrain.domain.entity.Directory
+import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.entity.Event
 import io.github.ragnorrs.mainbrain.domain.entity.Statement
 import io.github.ragnorrs.mainbrain.domain.index.Span
@@ -66,8 +67,14 @@ sealed interface Found {
      * names in a directory, which are what this system calls somebody and not something anybody
      * wrote. [pieces] is the material, in the order the read returned it. [trail] says whether the
      * corpus holds more than came back and how to ask for it, so a page is not read as the whole.
+     * [people] is everybody the read names, as the store has them, for [Exchange.parties].
      */
-    data class Held(val lead: String, val pieces: List<Piece> = emptyList(), val trail: String? = null) : Found
+    data class Held(
+        val lead: String,
+        val pieces: List<Piece> = emptyList(),
+        val trail: String? = null,
+        val people: Set<String> = emptySet(),
+    ) : Found
 
     /** The arguments could not be used, and [why] says what would be. */
     data class Refused(val why: String) : Found
@@ -273,7 +280,8 @@ private class EntityRead(
         COMMITMENTS -> commitments(page.cut(retrieval.commitmentsOf(Reach.Everything, page.wanted, page.offset)), page)
         EVENTS -> events(arguments, page)
         STATEMENTS -> page.cut(retrieval.statementsOf(Reach.Everything, page.wanted, page.offset)).let { cut ->
-            Found.Held(page.lead(STATEMENTS, cut), statements(cut.rows), page.trail(cut))
+            val names = retrieval.namesOf(cut.rows.map { it.subject }.distinct())
+            Found.Held(page.lead(STATEMENTS, cut), statements(cut.rows, names), page.trail(cut), names.values.toSet())
         }
         CONTACTS -> contacts(page.cut(directory.humans(page.wanted, page.offset)), page)
         else -> page.cut(directory.clients(page.wanted, page.offset)).let { cut ->
@@ -316,6 +324,7 @@ private class EntityRead(
                 ).map { Piece(it, commitment.conversation) }
             },
             trail = page.trail(cut),
+            people = names.values.toSet(),
         )
     }
 
@@ -349,6 +358,7 @@ private class EntityRead(
                     Piece(Material.of(event, event.statedBy?.let(names::get), zone), event.conversation)
                 },
                 trail = page.trail(cut),
+                people = names.values.toSet(),
             )
         }
     }
@@ -361,26 +371,29 @@ private class EntityRead(
      */
     private suspend fun contacts(cut: Cut<Cluster>, page: Page): Found {
         val names = retrieval.namesOf(cut.rows.map { it.head })
+        val called = cut.rows.associateWith { human ->
+            names[human.head] ?: human.members.sortedBy { it.id }.firstNotNullOfOrNull { member ->
+                member.displayName?.takeIf(String::isNotBlank)
+            }
+        }
         val held = cut.rows.associateWith { human ->
             retrieval.statementsOf(Reach.ByContacts(listOf(human.head)), STATEMENTS_PER_HUMAN + 1)
         }
+        val stated = held.values.flatMap { it.take(STATEMENTS_PER_HUMAN) }
+        val subjects = retrieval.namesOf(stated.map { it.subject }.distinct())
         return Found.Held(
             lead = page.lead(CONTACTS, cut) + NOT_MATERIAL + cut.rows.joinToString("") { human ->
-                val name = names[human.head] ?: human.members.sortedBy { it.id }.firstNotNullOfOrNull { member ->
-                    member.displayName?.takeIf(String::isNotBlank)
-                }
                 val more = if (held.getValue(human).size > STATEMENTS_PER_HUMAN) MORE_STATEMENTS else ""
-                "\n- ${name ?: UNNAMED}, ${human.members.size} account(s)$more"
+                "\n- ${called[human] ?: UNNAMED}, ${human.members.size} account(s)$more"
             },
-            pieces = statements(held.values.flatMap { it.take(STATEMENTS_PER_HUMAN) }),
+            pieces = statements(stated, subjects),
             trail = page.trail(cut),
+            people = called.values.filterNotNull().toSet() + subjects.values,
         )
     }
 
-    private suspend fun statements(statements: List<Statement>): List<Piece> {
-        val names = retrieval.namesOf(statements.map { it.subject }.distinct())
-        return statements.map { Piece(Material.of(it, names[it.subject])) }
-    }
+    private fun statements(statements: List<Statement>, names: Map<EntityId, String>): List<Piece> =
+        statements.map { Piece(Material.of(it, names[it.subject])) }
 
     /** A page asked for: how many, and where it starts. One more is read, to say whether it was cut. */
     private class Page(val limit: Int, val offset: Int) {

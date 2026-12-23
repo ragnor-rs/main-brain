@@ -591,6 +591,7 @@ private class RetrievePrepare(
 
         return Progress.Carried(
             exchange.copy(
+                parties = parties.values.toSet(),
                 // Messages first, for the reason `Material.gathered` gives: a commitment shares its
                 // message's identifier, and the turn should read before the inference.
                 retrieved = Material.gathered(

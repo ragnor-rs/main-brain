@@ -9,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The machinery every request shape runs on.
@@ -47,6 +49,7 @@ import kotlinx.coroutines.withContext
  *   Defaulted to reporting nothing, because most callers assert against the answer rather than
  *   the report. See [AnswerTrace] for why a clean attempt has to be reported too, which is what
  *   makes this separate from [Faults].
+ * @param names the check of people's names a finished answer is read through. See [NameCheck].
  */
 // The two reporting seams — [trace] and [faults] — are optional rather than collaborators, and
 // they are separate on purpose: one hears about every attempt and the other only about a faulty
@@ -59,7 +62,7 @@ class Runner(
     private val scope: ScopeResolver,
     private val citations: CitationCheck,
     /**
-     * Read for one thing only: who wrote the material a surviving claim cites.
+     * Read for who wrote the material: what a surviving claim cites, and, for [names], all of it.
      *
      * **Here rather than in a shape, because every shape's claims need it and a shape is free not
      * to.** The identifiers a claim carries are checkable and not usable — a reader needs a name and
@@ -68,8 +71,8 @@ class Runner(
      * corpus holds no name for. The runner is the one place holding the retrieved material and the
      * answer that survived grounding at the same moment.
      *
-     * The cost is one bulk read per answered request carrying claims, keyed to the records actually
-     * cited rather than to everything retrieved, and duplicating part of what a shape assembling
+     * The cost for claims is one bulk read per answered request carrying any, keyed to the records
+     * actually cited rather than to everything retrieved, and duplicating part of what a shape assembling
      * turns already asked. Uniformity is worth a query a question already waiting on two model calls
      * will not notice.
      */
@@ -90,6 +93,8 @@ class Runner(
      */
     private val faults: Faults = Faults.SILENT,
     private val trace: AnswerTrace = AnswerTrace.UNTRACED,
+    /** What puts people's names right in a finished answer, or absent, which leaves them as written. */
+    private val names: NameCheck? = null,
 ) {
 
     /**
@@ -204,13 +209,13 @@ class Runner(
     private suspend fun drive(shape: Shape, from: Int, entry: Exchange, freshness: CorpusFreshness): Answer {
         val first = watched(shape) { attempt(shape, from, entry, freshness) }
         return when (val verdict = checked(shape, FIRST, first)) {
-            is Verdict.Answered -> finish(verdict.attempt, freshness)
+            is Verdict.Answered -> finish(shape, verdict.attempt, freshness)
             is Verdict.Rejected -> {
                 // Whatever was drafted from the rejected attempt stands for nothing now, whether a
                 // retry follows it or not.
                 currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
                 if (verdict.fault is Fault.SelfCorrected) {
-                    reworded({ reroll(shape, first, freshness) }) { finish(first, freshness) }
+                    reworded({ reroll(shape, first, freshness) }) { finish(shape, first, freshness) }
                 } else {
                     reroll(shape, first, freshness)
                 }
@@ -235,9 +240,9 @@ class Runner(
             watched(shape) { attempt(shape, it.index, it.exchange.copy(budget = first.exchange.budget), freshness) }
         } ?: return Answer.InsufficientEvidence(freshness)
         return when (val verdict = checked(shape, RETRY, second)) {
-            is Verdict.Answered -> finish(verdict.attempt, freshness)
+            is Verdict.Answered -> finish(shape, verdict.attempt, freshness)
             is Verdict.Rejected -> if (verdict.fault is Fault.SelfCorrected) {
-                finish(second, freshness)
+                finish(shape, second, freshness)
             } else {
                 currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
                 verdict.fault.givenUp(freshness)
@@ -560,10 +565,11 @@ class Runner(
      * later cannot inherit the one behaviour this exists to prevent.
      */
     private suspend fun finish(
+        shape: Shape,
         attempt: Attempt,
         freshness: CorpusFreshness,
     ): Answer = when (val answer = attempt.answer) {
-        is Answer.Composed -> answer.copy(
+        is Answer.Composed -> answer.named(names.takeIf { shape.variants.last == 1 }, retrieval, attempt.exchange).copy(
             alternatives = attempt.exchange.alternatives,
             freshness = freshness,
             attribution = answer.attributed(retrieval, attempt.exchange),
@@ -1246,7 +1252,7 @@ private suspend fun Answer.Composed.attributed(
     val cited = variants.asSequence().flatMap { it.claims }.flatMap { it.cites }.toSet()
     if (cited.isEmpty()) return emptyMap()
     val written = exchange.retrieved.associate { it.id to it.sourceTime }
-    // **The one read on this path that must not be able to cost an answer.** Every other corpus
+    // **A read that must not be able to cost an answer.** Every other corpus
     // read a request makes happens in an assembly stage, before the model is spent, where a failure
     // loses nothing that was paid for. This one happens after both calls and after grounding
     // accepted what they produced — so letting it throw would discard a complete, checked answer
@@ -1267,3 +1273,37 @@ private suspend fun Answer.Composed.attributed(
         written[span]?.let { span to Attribution(sourceTime = it, author = turns[span.record]?.author) }
     }.toMap()
 }
+
+/**
+ * This answer with the people in it named as the material names them, where [names] is there to ask.
+ *
+ * **Absent for a shape that offers alternatives to send**: a draft names people as its thread does,
+ * which is not how the store does.
+ *
+ * After grounding, like the authors behind a citation, and so under the same rule: a failure here
+ * leaves the answer as it was written and never costs it.
+ */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun Answer.Composed.named(
+    names: NameCheck?,
+    retrieval: Retrieval,
+    exchange: Exchange,
+): Answer.Composed {
+    if (names == null) return this
+    return try {
+        // Bounded, because a call that hangs would otherwise hold back an answer already written.
+        withTimeoutOrNull(NAMING) {
+            names.corrected(this@named, exchange.budget.remaining) {
+                val messages = exchange.retrieved.map { it.id }.filter { it.kind == RecordKind.MESSAGE }
+                val turns = retrieval.turnsOf(messages.map { it.record }.distinct())
+                exchange.parties + turns.values.mapNotNull { it.author }
+            }
+        } ?: this
+    } catch (failure: Exception) {
+        rethrowIfCancelled(failure)
+        this
+    }
+}
+
+/** How long a finished answer waits for its names to be checked. */
+private val NAMING = 120.seconds
