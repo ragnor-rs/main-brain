@@ -405,9 +405,9 @@ class Extractor(
             // reading: a line after it can only ever add a finding, so a surplus line that would
             // not parse says nothing about why there was nothing to add one to.
             //
-            // The predicate field only where that line gave up a claim, because a line that gave up
-            // none did not parse and says nothing about its predicate field whatever that field
-            // held.
+            // The predicate field only where that line's claim field held something, the refusal
+            // word included, because a line whose claim field held nothing did not parse and says
+            // nothing about its predicate field whatever that field held.
             unused = unused(
                 folded.findings.firstOrNull()?.proposal,
                 reply,
@@ -999,11 +999,12 @@ class Extractor(
      *
      * [text], [field] and [misshapen] are what the *reply's* own failure is named from, and only
      * the opening line's are ever read — see [restated], where a later line may add a finding but
-     * never change what the reply failed for. [text] is the claim field as it arrived, which
-     * decides whether the predicate field says anything at all; [field] is which of the four
-     * answers that field held, of which one is a legal entry and the rest divide between a refusal
-     * and a line that would not parse; [misshapen] is a legal entry over a value of the wrong sort.
-     * All three travel per line because the parse is per line.
+     * never change what the reply failed for. [text] is what the claim field held, without the
+     * field's own name in front of it or a delimiter closing it, and `null` where that leaves
+     * nothing; it decides whether the predicate field says anything at all. [field] is which of
+     * the four answers that field held, of which one is a legal entry and the rest divide between
+     * a refusal and a line that would not parse; [misshapen] is a legal entry over a value of the
+     * wrong sort. All three travel per line because the parse is per line.
      */
     private data class Line(
         val claim: Claim?,
