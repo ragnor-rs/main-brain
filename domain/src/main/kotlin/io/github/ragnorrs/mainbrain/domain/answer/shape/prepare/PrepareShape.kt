@@ -127,7 +127,7 @@ class PrepareShape(
 
     override val stages: List<Stage> = listOf(
         RetrievePrepare(retrieval, clock, zone),
-        Assemble(INSTRUCTION, variants, grouping, asserts = assertsFindings, zone = zone),
+        Assemble(INSTRUCTION, variants, grouping, asserts = assertsFindings, zone = zone, clock = clock),
         Generate(model, sizing),
     )
 
@@ -476,6 +476,8 @@ class PrepareShape(
             Settle what a line says before you write it, the lead included: a date
             named and then replaced by another, in the same sentence or in the next line, shows
             the reader the working instead of the result, so write only the one you arrived at.
+            Take the date of a weekday from the calendar line at the head of the request rather
+            than counting to it.
             Where the material does not settle it, say plainly that it is unresolved. A correction
             somebody made in the material is a finding, and is reported as theirs.
 

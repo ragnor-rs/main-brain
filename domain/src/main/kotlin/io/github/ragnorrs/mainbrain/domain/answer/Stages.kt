@@ -176,7 +176,13 @@ class Assemble(
         // here in UTC instead, this would disagree with them for the hours where the two calendars
         // part, and the instruction that reads the printed date as today would call a commitment
         // the material marks as ahead due today.
-        clock?.let { appendLine("Now: ${written(it.instant())}") }
+        //
+        // The days around it follow on a line that says what it is for, since a shape's instruction
+        // may not mention it — see [Moment.calendar].
+        clock?.instant()?.let { now ->
+            appendLine("Now: ${written(now)}")
+            appendLine("Calendar, for matching a weekday to its date: ${Moment.calendar(now, zone)}")
+        }
         exchange.subject?.let { subject ->
             appendLine("Subject: ${label(subject.focus)}")
             // **Which way the relation runs depends on the subject, and saying it the wrong way

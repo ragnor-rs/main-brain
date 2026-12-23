@@ -1,6 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.answer.shape.prepare
 
 import io.github.ragnorrs.mainbrain.domain.FakeModelProvider
+import io.github.ragnorrs.mainbrain.domain.answer.Assembled
 import io.github.ragnorrs.mainbrain.domain.answer.Exchange
 import io.github.ragnorrs.mainbrain.domain.answer.FakeGrouping
 import io.github.ragnorrs.mainbrain.domain.answer.FakeRetrieval
@@ -1139,6 +1140,7 @@ class PrepareShapeTest {
             // that it neither forces a guess nor drops a correction a party made.
             listOf(
                 "Settle what a line says before you write it, the lead included",
+                "Take the date of a weekday from the calendar line",
                 "say plainly that it is unresolved",
                 "A correction somebody made in the material is a finding",
             ).forEach { clause ->
@@ -1149,6 +1151,15 @@ class PrepareShapeTest {
                 )
             }
         }
+
+    @Test
+    fun `the present and the days around it reach the model`(): Unit = runBlocking {
+        // What the rule about a weekday's date reads: without the line it names nothing.
+        val prompt = assembled().prompt
+
+        assertTrue(prompt.contains("Now: "), prompt)
+        assertTrue(prompt.contains("Calendar, for matching a weekday to its date: "), prompt)
+    }
 
     @Test
     fun `the instruction never asks for the state its own caution forbids`(): Unit = runBlocking {
@@ -1689,7 +1700,9 @@ class PrepareShapeTest {
          * pin has to assert is what the model is actually sent, and the assembling stage is between
          * the two.
          */
-        suspend fun assembledSystem(): String {
+        suspend fun assembledSystem(): String = assembled().system.replace(WHITESPACE, " ")
+
+        suspend fun assembled(): Assembled {
             val stages = shape(FakeRetrieval()).stages
             val retrieved = assertIs<Progress.Carried>(
                 stages[0].apply(
@@ -1698,7 +1711,7 @@ class PrepareShapeTest {
             ).exchange
             return requireNotNull(
                 assertIs<Progress.Carried>(stages[1].apply(retrieved)).exchange.assembled,
-            ).system.replace(WHITESPACE, " ")
+            )
         }
 
         /**

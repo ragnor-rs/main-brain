@@ -68,6 +68,23 @@ internal object Moment {
     }
 
     /**
+     * The days around [now], each with its weekday, for a model to look a pair up in.
+     *
+     * **A reply names a day ahead by weekday and date, and only one of the two is ever printed for
+     * it.** Counting from the present to the other is arithmetic done while the sentence is being
+     * written, and it produced a weekday beside a date that falls on the next one. The slip was
+     * noticed only once it was in the sentence, so a reader was shown the correction too. A week
+     * back and two ahead covers what a message places by weekday; anything further is stated by date.
+     */
+    fun calendar(now: Instant, zone: ZoneId): String {
+        val today = now.atZone(zone).toLocalDate()
+        return (-BEHIND..AHEAD).joinToString {
+            val day = today.plusDays(it)
+            "${WRITTEN.format(day)} ${WEEKDAYS[day.dayOfWeek.value - 1]}"
+        }
+    }
+
+    /**
      * How many of [zone]'s calendar days [to] is after [from], which is what counting the dates
      * between two dated things gives.
      *
@@ -114,4 +131,8 @@ internal object Moment {
 
     /** Indexed by `DayOfWeek.value`, which runs 1 for Monday to 7 for Sunday. */
     private val WEEKDAYS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    /** How many days [calendar] runs either side of the present. */
+    private const val BEHIND = 7L
+    private const val AHEAD = 14L
 }

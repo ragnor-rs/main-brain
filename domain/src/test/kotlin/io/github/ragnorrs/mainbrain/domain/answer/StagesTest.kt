@@ -571,6 +571,19 @@ class StagesTest {
     }
 
     @Test
+    fun `the days around the present are printed beside it, each with its weekday`(): Unit = runBlocking {
+        // A reply names a day ahead by its weekday and its date, and counting from one to the other
+        // is where it wrote a pair that does not exist and corrected it in the same breath.
+        val progress = Assemble("Instruction.", 1..1, FakeGrouping(), zone = ELSEWHERE, clock = ASKED)
+            .apply(exchange())
+
+        val line = prompt(progress).lines()[1]
+        assertTrue(line.startsWith("Calendar, for matching a weekday to its date: 2026-09-28 Mon, "), line)
+        assertTrue(line.contains("2026-10-05 Mon, 2026-10-06 Tue, "), line)
+        assertTrue(line.endsWith("2026-10-19 Mon"), line)
+    }
+
+    @Test
     fun `a shape that states nothing about the present is given no such line`(): Unit = runBlocking {
         // Opt-in, because a fact in front of a model with no instruction about what it is for is
         // the shape of thing that gets rendered into an answer. Asserted as an absence because
@@ -578,6 +591,7 @@ class StagesTest {
         val progress = Assemble("Instruction.", 1..1, FakeGrouping()).apply(exchange())
 
         assertFalse(prompt(progress).contains("Now:"), prompt(progress))
+        assertFalse(prompt(progress).contains("Calendar"), prompt(progress))
     }
 
     @Test

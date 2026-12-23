@@ -242,6 +242,16 @@ class FaultLineTest {
     }
 
     @Test
+    fun `a reply that corrected itself is not reported as costing the answer`() {
+        // It is asked for again and given as written where nothing better comes back, so a line
+        // opening as a rejection would put it with the faults that end a request.
+        val line = BackendContainer.fault(SHAPE, 1, Fault.SelfCorrected)
+
+        assertTrue(line.contains("corrected itself"), line)
+        assertFalse(line.startsWith("Rejected"), line)
+    }
+
+    @Test
     fun `a dropped alternative says how many were dropped, of how many it chose from`() {
         // Both counts, and both over the set the drop was taken from. The arithmetic is the point
         // rather than the wording: a reply whose alternatives were mostly assertions loses them to

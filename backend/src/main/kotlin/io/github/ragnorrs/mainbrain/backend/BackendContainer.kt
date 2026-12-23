@@ -802,6 +802,10 @@ internal class BackendContainer private constructor(
                     "between and sends, so one holding nothing but the notes written beside it is " +
                     "not among the things being offered."
 
+            is Fault.SelfCorrected ->
+                "Attempt $attempt of ${shape.value} corrected itself in front of the reader. It is " +
+                    "asked for once more, and given as written where nothing better comes back."
+
             is Fault.NothingGrounded ->
                 "Rejected attempt $attempt of ${shape.value}: not one of its ${reason.claims} claim(s) " +
                     "came through the check against the ${reason.of} span(s) compared, so none of what " +

@@ -2323,6 +2323,9 @@ class StatusShapeTest {
                 "Settle what a line says before you write it, the opening lines included" to
                     "nothing asks for the conclusion rather than the route to it, so a reader is " +
                     "shown a date being corrected",
+                "Take the date of a weekday from the calendar line" to
+                    "the line is in the request and nothing says what it is for, so a weekday's " +
+                    "date is still counted out",
                 "say plainly that it is unresolved" to
                     "the rule asks for one settled value and leaves no way to say there is none, " +
                     "so an unresolved date is guessed at",

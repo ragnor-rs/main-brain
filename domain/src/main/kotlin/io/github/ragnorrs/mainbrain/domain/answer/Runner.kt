@@ -209,7 +209,14 @@ class Runner(
                 // Whatever was drafted from the rejected attempt stands for nothing now, whether a
                 // retry follows it or not.
                 currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
-                reroll(shape, first, freshness)
+                val again = reroll(shape, first, freshness)
+                // An answer that only reads badly is still an answer, so it stands where asking
+                // again produced none.
+                if (verdict.fault is Fault.SelfCorrected && again !is Answer.Composed) {
+                    finish(first, freshness)
+                } else {
+                    again
+                }
             }
         }
     }
@@ -232,7 +239,9 @@ class Runner(
         } ?: return Answer.InsufficientEvidence(freshness)
         return when (val verdict = checked(shape, RETRY, second)) {
             is Verdict.Answered -> finish(verdict.attempt, freshness)
-            is Verdict.Rejected -> {
+            is Verdict.Rejected -> if (verdict.fault is Fault.SelfCorrected) {
+                finish(second, freshness)
+            } else {
                 currentCoroutineContext()[Unfolding]?.withdrawn?.invoke()
                 verdict.fault.givenUp(freshness)
             }
@@ -449,7 +458,9 @@ class Runner(
                 attempt.exchange.retrieved.isNotEmpty() &&
                 answer.variants.none { it.claims.isNotEmpty() } ->
                 Fault.NothingAsserted(of = attempt.exchange.retrievedIds().size)
-            else -> answer.unsendable(shape, attempt.exchange) ?: ungrounded(answer, attempt.exchange)
+            else -> answer.unsendable(shape, attempt.exchange)
+                ?: ungrounded(answer, attempt.exchange)
+                ?: Fault.SelfCorrected.takeIf { shape.variants.last == 1 && answer.correctsItself() }
         }
     }
 
@@ -663,6 +674,16 @@ class Runner(
  * Collapsed to a single verdict they are indistinguishable, and none of them is then actionable.
  */
 sealed interface Fault {
+
+    /**
+     * The answer broke off and corrected itself, so its reader is shown the working.
+     *
+     * Asked for once more, and unlike every other fatal fault it cannot end the request: the claims
+     * hold, so where asking again brings nothing better the answer is given as it was written.
+     */
+    data object SelfCorrected : Fault {
+        override val fatal: Boolean get() = true
+    }
 
     /**
      * Whether an answer carrying this fault can still be given.
@@ -1065,8 +1086,27 @@ private fun Fault.givenUp(freshness: CorpusFreshness): Answer = when (this) {
     is Fault.AlternativesDropped,
     is Fault.NothingGrounded,
     is Fault.ClaimsDropped,
+    // Never given up on: the runner answers with the attempt that carried it.
+    is Fault.SelfCorrected,
     -> Answer.InsufficientEvidence(freshness)
 }
+
+/**
+ * Whether this answer breaks off and corrects itself in front of the reader.
+ *
+ * **Read off an ellipsis, because that is what every such reply carried and no other reply did.** A
+ * model that names a wrong date and notices has already written it, so it breaks off and goes on
+ * with the right one. An answer has no other use for the mark outside words it is quoting, and a
+ * reply wrongly caught costs one more call and nothing the reader sees.
+ */
+private fun Answer.Composed.correctsItself(): Boolean = variants
+    .flatMap { variant -> variant.prose.lines() + variant.claims.map { it.text } }
+    .any { ELLIPSIS.containsMatchIn(it.replace(QUOTED, "")) }
+
+private val ELLIPSIS = Regex("\\.{3}|\u2026")
+
+/** Words the answer gives as somebody's own, in either of the marks it may put them in. */
+private val QUOTED = Regex("\u00ab[^\u00bb]*\u00bb|\u201c[^\u201d]*\u201d|\u201e[^\u201c]*\u201c|\"[^\"]*\"")
 
 /**
  * The identifiers of everything retrieved, which is what a citation is checked against.
