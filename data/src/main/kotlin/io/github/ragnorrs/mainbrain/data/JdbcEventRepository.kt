@@ -3,7 +3,9 @@ package io.github.ragnorrs.mainbrain.data
 import io.github.ragnorrs.mainbrain.domain.entity.Event
 import io.github.ragnorrs.mainbrain.domain.entity.EventRepository
 import io.github.ragnorrs.mainbrain.domain.entity.Evidence
+import io.github.ragnorrs.mainbrain.domain.entity.FindingKind
 import io.github.ragnorrs.mainbrain.domain.entity.Stored
+import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import java.sql.Connection
 import java.util.UUID
 
@@ -15,17 +17,27 @@ import java.util.UUID
  */
 class JdbcEventRepository(private val database: Database) : EventRepository {
 
-    override suspend fun upsert(events: List<Event>): Stored {
+    override suspend fun upsert(events: List<Event>, derivedUnder: String): Stored {
         if (events.isEmpty()) return Stored.NOTHING
         return database.transaction { connection ->
             var written = 0
             events.forEach { event ->
-                val row = connection.writeClaim(event)
+                val row = connection.writeClaim(event, derivedUnder)
                 if (row.inserted) written++
                 connection.writeEvidence(row.id, event.evidence)
             }
             Stored(written = written, overwritten = events.size - written)
         }
+    }
+
+    override suspend fun retire(settled: List<ExternalId>, version: String): Int {
+        if (settled.isEmpty()) return 0
+        return database.transaction { connection -> connection.retire(FindingKind.EVENT, settled, version) }
+    }
+
+    override suspend fun keep(unusable: List<ExternalId>, version: String) {
+        if (unusable.isEmpty()) return
+        database.transaction { connection -> connection.keep(FindingKind.EVENT, unusable, version) }
     }
 
     override suspend fun of(evidence: List<Evidence>): List<Event> {
@@ -38,7 +50,7 @@ class JdbcEventRepository(private val database: Database) : EventRepository {
         }
     }
 
-    private fun Connection.writeClaim(event: Event): Upserted =
+    private fun Connection.writeClaim(event: Event, derivedUnder: String): Upserted =
         prepareStatement(UPSERT_CLAIM).use { upsert ->
             upsert.bind {
                 uuid(event.id.value)
@@ -48,6 +60,7 @@ class JdbcEventRepository(private val database: Database) : EventRepository {
                 boolean(event.hedged)
                 instant(event.occursAt)
                 entityId(event.statedBy)
+                string(derivedUnder)
             }
             upsert.executeQuery().use { rows ->
                 check(rows.next()) {
@@ -78,9 +91,10 @@ class JdbcEventRepository(private val database: Database) : EventRepository {
         /** The earliest reading decides, for the reason `JdbcCommitmentRepository.UPSERT_CLAIM` records. */
         val UPSERT_CLAIM = """
             INSERT INTO event (
-                id, conversation_source, conversation_native_id, source_time, claim, hedged, occurs_at, stated_by
+                id, conversation_source, conversation_native_id, source_time, claim, hedged, occurs_at, stated_by,
+                derived_under, inferred_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?::uuid)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?::uuid, ?, now())
             ON CONFLICT (conversation_source, conversation_native_id, claim)
                 WHERE superseded_by IS NULL
             DO UPDATE SET
@@ -96,7 +110,10 @@ class JdbcEventRepository(private val database: Database) : EventRepository {
                 stated_by = CASE
                     WHEN EXCLUDED.source_time <= event.source_time THEN EXCLUDED.stated_by
                     ELSE event.stated_by
-                END
+                END,
+                derived_under = EXCLUDED.derived_under,
+                inferred_at = EXCLUDED.inferred_at,
+                retired_under = NULL
             RETURNING id, (xmax = 0) AS inserted
         """.trimIndent()
 
@@ -123,6 +140,7 @@ class JdbcEventRepository(private val database: Database) : EventRepository {
                  AND w.ordinal = wanted.ordinal
             )
             AND c.superseded_by IS NULL
+            AND c.retired_under IS NULL
         """.trimIndent()
     }
 }

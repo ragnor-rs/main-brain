@@ -141,7 +141,7 @@ internal fun Inference.reported(): String = buildString {
 private fun Inference.unwritten(): String = buildString {
     if (overwritten > 0) append(", $overwritten row(s) overwritten")
     if (collapsed > 0) append(", $collapsed reading(s) collapsed into another")
-    if (superseded > 0) append(", $superseded stored row(s) superseded")
+    append(removed())
     if (lost > 0) append(", $lost finding(s) lost")
     // The routine counterpart to `lost`: a reading made perfectly and declined by a rule.
     if (refused > 0) append(", $refused finding(s) refused by a rule")
@@ -175,6 +175,14 @@ private fun Inference.unwritten(): String = buildString {
     // as a sweep that merely costs more, with nothing in the line saying where it went.
     if (repeated > 0) append(", $repeated line(s) the model wrote more than once")
     if (unread > 0) append(", $unread request(s) left unread")
+}
+
+/** The stored rows a batch took out of the reads, by which of the two ways it did. */
+private fun Inference.removed(): String = buildString {
+    if (superseded > 0) append(", $superseded stored row(s) superseded")
+    // Said apart from the row above because nothing replaced these: a second reading did not find
+    // them, which is what a moved instruction is expected to produce.
+    if (retired > 0) append(", $retired stored finding(s) retired")
 }
 
 /**

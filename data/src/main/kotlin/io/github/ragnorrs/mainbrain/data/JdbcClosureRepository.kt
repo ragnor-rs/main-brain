@@ -263,6 +263,8 @@ class JdbcClosureRepository(private val database: Database) : ClosureRepository 
             ) s
             LEFT JOIN commitment_closure cc ON cc.commitment = c.id
             WHERE c.superseded_by IS NULL
+              -- No read returns a retired row, so a verdict on one would be bought for nobody.
+              AND c.retired_under IS NULL
               AND (
                     cc.commitment IS NULL
                  OR cc.decided_by <> ?

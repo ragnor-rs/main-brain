@@ -3,7 +3,9 @@ package io.github.ragnorrs.mainbrain.data
 import io.github.ragnorrs.mainbrain.domain.entity.Commitment
 import io.github.ragnorrs.mainbrain.domain.entity.CommitmentRepository
 import io.github.ragnorrs.mainbrain.domain.entity.Evidence
+import io.github.ragnorrs.mainbrain.domain.entity.FindingKind
 import io.github.ragnorrs.mainbrain.domain.entity.Stored
+import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import java.sql.Connection
 import java.util.UUID
 
@@ -17,12 +19,12 @@ import java.util.UUID
  */
 class JdbcCommitmentRepository(private val database: Database) : CommitmentRepository {
 
-    override suspend fun upsert(commitments: List<Commitment>): Stored {
+    override suspend fun upsert(commitments: List<Commitment>, derivedUnder: String): Stored {
         if (commitments.isEmpty()) return Stored.NOTHING
         return database.transaction { connection ->
             var written = 0
             commitments.forEach { commitment ->
-                val row = connection.writeClaim(commitment)
+                val row = connection.writeClaim(commitment, derivedUnder)
                 if (row.inserted) written++
                 connection.writeEvidence(row.id, commitment.evidence)
             }
@@ -31,6 +33,16 @@ class JdbcCommitmentRepository(private val database: Database) : CommitmentRepos
             // Nothing is superseded here: a claim replacing another is the collapse's doing.
             Stored(written = written, overwritten = commitments.size - written)
         }
+    }
+
+    override suspend fun retire(settled: List<ExternalId>, version: String): Int {
+        if (settled.isEmpty()) return 0
+        return database.transaction { connection -> connection.retire(FindingKind.COMMITMENT, settled, version) }
+    }
+
+    override suspend fun keep(unusable: List<ExternalId>, version: String) {
+        if (unusable.isEmpty()) return
+        database.transaction { connection -> connection.keep(FindingKind.COMMITMENT, unusable, version) }
     }
 
     override suspend fun of(evidence: List<Evidence>): List<Commitment> {
@@ -52,7 +64,7 @@ class JdbcCommitmentRepository(private val database: Database) : CommitmentRepos
      * renumbering something another table points at. Which of the two happened is read off the row
      * as well, because the port answers with the rows it caused: see [INSERTED].
      */
-    private fun Connection.writeClaim(commitment: Commitment): Upserted =
+    private fun Connection.writeClaim(commitment: Commitment, derivedUnder: String): Upserted =
         prepareStatement(UPSERT_CLAIM).use { upsert ->
             upsert.bind {
                 uuid(commitment.id.value)
@@ -63,6 +75,7 @@ class JdbcCommitmentRepository(private val database: Database) : CommitmentRepos
                 instant(commitment.due)
                 entityId(commitment.statedBy)
                 entityId(commitment.obligedParty)
+                string(derivedUnder)
             }
             upsert.executeQuery().use { rows ->
                 check(rows.next()) {
@@ -102,13 +115,18 @@ class JdbcCommitmentRepository(private val database: Database) : CommitmentRepos
          * **A re-derivation of the same evidence is still a better reading.** Its spans carry the
          * instants they already carried, so the comparison is an equality and the offered reading
          * wins — which is what makes a better prompt worth running over a window already done.
+         *
+         * **What describes the producing rather than the reading takes the latest instead**: the
+         * version it was produced under and when. Being produced is also what makes a retired row
+         * live again, which is why the key's index keeps retired rows: the conflict finds the row
+         * and its identifier with it.
          */
         val UPSERT_CLAIM = """
             INSERT INTO commitment (
                 id, conversation_source, conversation_native_id, source_time, claim, hedged, due_at, stated_by,
-                obliged_party
+                obliged_party, derived_under, inferred_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?::uuid, ?::uuid)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?::uuid, ?::uuid, ?, now())
             ON CONFLICT (conversation_source, conversation_native_id, claim)
                 WHERE superseded_by IS NULL
             DO UPDATE SET
@@ -128,7 +146,10 @@ class JdbcCommitmentRepository(private val database: Database) : CommitmentRepos
                 obliged_party = CASE
                     WHEN EXCLUDED.source_time <= commitment.source_time THEN EXCLUDED.obliged_party
                     ELSE commitment.obliged_party
-                END
+                END,
+                derived_under = EXCLUDED.derived_under,
+                inferred_at = EXCLUDED.inferred_at,
+                retired_under = NULL
             RETURNING id, (xmax = 0) AS inserted
         """.trimIndent()
 
@@ -171,6 +192,7 @@ class JdbcCommitmentRepository(private val database: Database) : CommitmentRepos
                  AND w.ordinal = wanted.ordinal
             )
             AND c.superseded_by IS NULL
+            AND c.retired_under IS NULL
         """.trimIndent()
     }
 }
