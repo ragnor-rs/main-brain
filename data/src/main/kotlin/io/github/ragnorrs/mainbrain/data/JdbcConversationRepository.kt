@@ -7,6 +7,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
 import io.github.ragnorrs.mainbrain.domain.record.ObservedIdentifier
 import io.github.ragnorrs.mainbrain.domain.record.RecordTimes
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import java.sql.Connection
 import java.sql.ResultSet
 
@@ -126,7 +127,7 @@ private fun ResultSet.toConversations(): List<Conversation> {
             Conversation(
                 externalId = externalId,
                 kind = ConversationKind.valueOf(getString("kind")),
-                name = getString("name"),
+                name = getString("name")?.withSecretsWithheld(),
                 parent = externalId("parent_source", "parent_native_id"),
                 sourceTime = instant("source_time"),
             )
@@ -149,7 +150,7 @@ private fun ResultSet.toConversation(externalId: ExternalId): Conversation? {
             header = Conversation(
                 externalId = externalId,
                 kind = ConversationKind.valueOf(getString("kind")),
-                name = getString("name"),
+                name = getString("name")?.withSecretsWithheld(),
                 parent = externalId("parent_source", "parent_native_id"),
                 sourceTime = instant("source_time"),
             )

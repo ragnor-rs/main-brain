@@ -1,5 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.record
 
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -55,6 +57,39 @@ class SecretsTest {
     }
 
     @Test
+    fun `a secret is found however the message lays it out`() {
+        listOf(
+            "login/password:\nadmin\nZima2024" to "login/password:\n$WITHHELD\n$WITHHELD",
+            "login/password: admin / Zima2024" to "login/password: admin / $WITHHELD",
+            "password/login: Zima2024 / admin" to "password/login: $WITHHELD / admin",
+            "password\nqwerty123" to "password\n$WITHHELD",
+            "password:\n\nqwerty123" to "password:\n\n$WITHHELD",
+            "password:\r\nqwerty123\r\nbye" to "password:\r\n$WITHHELD\r\nbye",
+            """{"password": "hunter22", "api_key": "a1b2c3d4e5f6"}""" to
+                """{"password": "$WITHHELD", "api_key": "$WITHHELD"}""",
+            """{"password":"two words"}""" to """{"password":"$WITHHELD"}""",
+            """{"pin":4821}""" to """{"pin":$WITHHELD}""",
+            "the password for the wifi is summer2024" to "the password for the wifi is $WITHHELD",
+            "password for the wifi summer2024" to "password for the wifi $WITHHELD",
+            "password for the wifi - romashka" to "password for the wifi - $WITHHELD",
+            "password for https://portal.example/login: Zima2024" to
+                "password for https://portal.example/login: $WITHHELD",
+            "password for maria2024@mail.example is Zima2024" to
+                "password for maria2024@mail.example is $WITHHELD",
+            "password: romashka login: admin" to "password: $WITHHELD login: admin",
+            "passphrase: correct horse battery staple" to "passphrase: $WITHHELD",
+            "seed phrase:\ncorrect horse battery staple" to "seed phrase:\n$WITHHELD",
+            "**Password:** hunter22" to "**Password:** $WITHHELD",
+            "**Password**: hunter22" to "**Password**: $WITHHELD",
+            "DB_PASSWORD_PROD=Tr0ub4dor" to "DB_PASSWORD_PROD=$WITHHELD",
+            "password1: Tr0ub4dor" to "password1: $WITHHELD",
+            "password: Qwer3'rty!9z" to "password: $WITHHELD",
+            "token: QWxhZGRpbjEyMw==" to "token: $WITHHELD",
+            "pass: romashka" to "pass: $WITHHELD",
+        ).forEach { (text, expected) -> assertEquals(expected, text.withSecretsWithheld()) }
+    }
+
+    @Test
     fun `a key in its issuer's own shape is withheld with nothing beside it`() {
         val run = "aB3dE5gH7jK9mN1pQ2sT4vW6xY8zA0cD2fG"
         listOf(
@@ -87,6 +122,12 @@ class SecretsTest {
             "the password has changed, ask me tomorrow",
             "I forgot the password again",
             "password: see https://docs.example/reset for the steps",
+            "change the password at https://id2.example.com/reset",
+            "change the password at id2.example.com/reset",
+            "https://id2.example.com/reset-password/step2b",
+            "I forgot the password\n2024 was a hard year",
+            "we have to pass 1500 units by Friday",
+            "secretary: maria2024@mail.example",
             "we spent 24000 tokens on this",
             "the token price rose",
             "secret santa: everybody brings something",
@@ -104,6 +145,13 @@ class SecretsTest {
             "+995 555 12 34 56, call after 18:30",
             "https://host.example:8080/path",
         ).forEach { text -> assertEquals(text, text.withSecretsWithheld()) }
+    }
+
+    @Test
+    fun `a long text is read in time proportional to its length`() {
+        val long = "password a".repeat(20_000) + "a.b-".repeat(50_000)
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10)) { long.withSecretsWithheld() }
     }
 
     @Test

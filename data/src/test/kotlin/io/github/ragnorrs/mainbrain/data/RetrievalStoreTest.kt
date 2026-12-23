@@ -139,6 +139,23 @@ class RetrievalStoreTest {
     }
 
     @Test
+    fun `an event and a statement derived before secrets were withheld are read without one`(): Unit = runBlocking {
+        val contact = aContact(aPerson("told-before"))
+        events.upsert(listOf(event("the password becomes Tr0ub4dor", statedBy = contact, occursAt = null)))
+        statements.record(listOf(anAttribute(contact, "has the role", "keeper, pin 4821", from = EARLIEST)))
+        val reach = Reach.ByContacts(listOf(contact))
+
+        assertEquals(
+            listOf("the password becomes $WITHHELD"),
+            retrieval.eventsUndated(reach, limit = 5).map { it.claim },
+        )
+        assertEquals(
+            listOf("keeper, pin $WITHHELD"),
+            retrieval.statementsOf(reach, limit = 5).map { it.value },
+        )
+    }
+
+    @Test
     fun `a withdrawn message is not quoted back`(): Unit = runBlocking {
         // The corpus keeps it, because nothing is ever removed. What the recorded withdrawal is for
         // is exactly this: retrieval declines to quote it while a question about history still finds

@@ -8,6 +8,7 @@ import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.IdentifierType
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import java.sql.Connection
 import java.sql.ResultSet
 import java.util.UUID
@@ -1182,7 +1183,7 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
         kind = Match.Kind.valueOf(getString("kind")),
         entity = getObject("entity", UUID::class.java),
         record = ExternalId(Source.valueOf(getString("source")), getString("native_id")),
-        label = getString("label"),
+        label = getString("label")?.withSecretsWithheld(),
         name = getString("name"),
         byHandle = getString("matched_as") == MATCHED_AS_HANDLE,
         clientOfRecord = getObject("client_of_record", UUID::class.java),

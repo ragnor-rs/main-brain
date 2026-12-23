@@ -712,7 +712,7 @@ whatever reads as a secret is replaced by a marker at two places:
 
 | Where | What it covers |
 |---|---|
-| Every read of a message, a span or a document out of the store, and every derived claim the answer path reads | The index, recognition, answers, and what any interface is given |
+| Every read of a message, a span or a document out of the store, of a conversation's or a client's name, and every derived claim the answer path reads | The index, recognition, answers, and what any interface is given |
 | Every request to the model provider, single, batched or a tool's result | What does not come from those reads: a question somebody typed, and a claim a pass reads by its own words |
 
 **Withheld at the read rather than at capture**, because a finished backfill unit is not read again:
@@ -720,15 +720,17 @@ a false alarm at capture would lose the text for good, and at the read it is und
 rule. It also covers what was captured before the rule existed. The cost is that the database and
 its backups hold the secret, so access to them is access to it.
 
-**What counts as a secret** is a value after a word that says so, in Russian, English or Georgian; a
-key in the shape its issuer publishes; a private key; and a credential inside a link. Beside such a
+**What counts as a secret** is a value after a word that says so, in Russian, English or Georgian, on
+the same line or alone on the next two; a key in the shape its issuer publishes; a private key; and a
+credential inside a link. Beside such a
 word a false alarm is preferred to a miss, since it costs one token of one message. With no such
 word only a published shape is masked, so identifiers, hashes and links stay readable and citable.
 
 **What this cannot do.** A password sent on its own, with nothing beside it that says what it is,
-reads as any other word and passes. So does one whose announcement is in the message before it. A
-secret sent to the provider before the rule existed is not recalled. Names and other personal data
-are not secrets in this sense and are sent as they stand.
+reads as any other word and passes. So does one whose announcement is in the message before it, and
+one that is an ordinary word with more of the sentence after it. A key is caught straight after its
+word or a colon, not further on in a sentence. A secret sent to the provider before the rule existed is not recalled. People's names and other personal
+data are not secrets in this sense and are sent as they stand.
 
 **What is already stored.** A message that could hold a secret is indexed again from the masked
 text, once, by local compute. A derived claim is not rewritten and is masked as it is read, and
@@ -3249,6 +3251,7 @@ main-brain/
 │   └── <src>/domain/
 │       ├── record/                  # CORPUS — what a source said
 │       │   ├── Secrets.kt           # what is withheld from every read and every model request
+│       │   ├── SecretWords.kt       # the secrets a message announces in words
 │       │   ├── Conversation.kt · Message.kt · Person.kt · Document.kt
 │       │   ├── ContentKind.kt         # what a message carried, as the source named it
 │       │   ├── Batch.kt · ExternalId.kt          # identifiers, carried as claims

@@ -99,7 +99,7 @@ private fun ResultSet.toDocument(externalId: ExternalId): Document? {
         if (document == null) {
             document = Document(
                 externalId = externalId,
-                name = getString("name"),
+                name = getString("name")?.withSecretsWithheld(),
                 mediaType = getString("media_type"),
                 text = getString("body")?.withSecretsWithheld(),
                 messageRef = externalId("message_source", "message_native_id"),

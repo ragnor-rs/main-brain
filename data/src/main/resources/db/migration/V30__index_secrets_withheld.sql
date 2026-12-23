@@ -6,7 +6,7 @@
 --
 -- **Wider than the detector on purpose, and never a second copy of it.** The rules are the domain's
 -- and SQL cannot run them, so this picks what they could match: a word that says a secret follows,
--- or a run of characters long enough to be a key. A message picked for nothing is embedded once more
+-- a link that carries more than a host, or a run of characters long enough to be a key. A message picked for nothing is embedded once more
 -- by local compute and comes out the same. Everything else keeps its mark, so an archive is not
 -- embedded again whole.
 --
@@ -18,5 +18,6 @@ WHERE d.deriver = 'index'
   AND d.record_kind = 'message'
   AND d.record_source = m.source
   AND d.record_native_id = m.native_id
-  AND (m.body ~* '(pass|pwd|pin|token|secret|key|парол|пасс|пин|токен|ключ|პაროლ|ტოკენ)'
+  AND (m.body ~* '(pass|pwd|pin|token|secret|key|парол|пасс|пин|токен|ключ|პაროლ|ტოკენ|seed|фраз)'
+       OR m.body ~ '://[^[:space:]/]*:'
        OR m.body ~ '[A-Za-z0-9_.:/@-]{16,}');
