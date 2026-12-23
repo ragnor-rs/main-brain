@@ -891,6 +891,22 @@ class RetrievalStoreTest {
         }
 
     @Test
+    fun `a party is the reader's through any account of that human, and nobody else is`(): Unit =
+        runBlocking {
+            // The turn's rule for a finding's party: the head is denied on its own row and is the
+            // reader's through the account merged into it. The namesake is what a comparison of
+            // names would get wrong.
+            val head = aContact(aPerson("party-head", isSelf = false), displayName = "The Owner")
+            val marked = aContact(aPerson("party-marked", isSelf = true), displayName = "The Owner")
+            link(merged = marked, into = head)
+            val namesake = aContact(aPerson("party-namesake", isSelf = false), displayName = "The Owner")
+            val unknown = aContact(aPerson("party-unknown"), displayName = "Someone")
+
+            assertEquals(setOf(head, marked), retrieval.ownAmong(listOf(namesake, head, unknown, marked)))
+            assertEquals(emptySet<EntityId>(), retrieval.ownAmong(emptyList()))
+        }
+
+    @Test
     fun `a turn written by a merged-away account of the owner is still the owner's`(): Unit =
         runBlocking {
             // The other direction of the same rule, and what the case above cannot see. There the

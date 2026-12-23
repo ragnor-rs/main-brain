@@ -663,14 +663,20 @@ class StatusShape(
             shared absence stated over items a reader cannot pick out tells them something about a
             set they cannot see.
 
-            A turn marked as the asker's own was written by whoever is reading the answer. Where an
-            item is theirs, say so as part of the item: what is waiting on the reader is what the
-            question asks for as often as it asks what the state of the work is. Write about them in
-            the second person — you, yours — and keep the names for the other parties: an answer that
-            names the person reading it alongside the people it is about reads as a report somebody
-            else wrote, and the reader has to work out which of the names is theirs. Where no turn
-            carries that mark, the material does not say who is asking — then name the parties the
-            record names and say nothing about which of them is reading.
+            A turn marked as the asker's own was written by whoever is reading the answer, and a
+            finding marks them the same way: "(the person asking)" follows their name wherever the
+            record gives it as the sender or as a party. Where an item is theirs, say so as part of
+            the item: what is waiting on the reader is what the question asks for as often as it
+            asks what the state of the work is. Write about them in the second person — you, yours —
+            in every line, the opening included, and keep the names for the other parties: an answer
+            that names the person reading it alongside the people it is about reads as a report
+            somebody else wrote, and the reader has to work out which of the names is theirs. That
+            holds for the same name in a finding's own words or in somebody else's message, where
+            nothing marks it: the second person replaces the name and is never beside it. It is for
+            the reader alone. What another party undertook or was asked to do stays theirs, under
+            their name, whoever stated it. Where nothing carries that mark, the material does not
+            say who is asking — then name the parties the record names and say nothing about which
+            of them is reading.
 
             The material also includes attributes, each carrying the period it held over. State an
             attribute with that period. A period with no end means the fact has not been
@@ -834,16 +840,22 @@ private class RetrieveStatus(
         // what keeps it free: it is a contact identifier like the rest, it resolves through the same
         // merge, and for a first-hand promise it is frequently the person who stated it, so a second
         // read would ask about names this one already has.
-        val parties = retrieval.namesOf(
-            (
-                stated.mapNotNull { it.statedBy } +
-                    stated.mapNotNull { it.obligedParty } +
-                    ahead.mapNotNull { it.statedBy } +
-                    behind.mapNotNull { it.statedBy } +
-                    undated.mapNotNull { it.statedBy } +
-                    held.map { it.subject }
-                ).distinct(),
-        )
+        val named = (
+            stated.mapNotNull { it.statedBy } +
+                stated.mapNotNull { it.obligedParty } +
+                ahead.mapNotNull { it.statedBy } +
+                behind.mapNotNull { it.statedBy } +
+                undated.mapNotNull { it.statedBy } +
+                held.map { it.subject }
+            ).distinct()
+
+        // **The reader is marked here as on a turn**, because a finding names them too: left bare,
+        // one person reaches the model under a marked name and an unmarked one, and the answer
+        // addresses them in one line and names them in the next.
+        val own = retrieval.ownAmong(named)
+        val parties = retrieval.namesOf(named).mapValues { (party, name) ->
+            if (party in own) Material.OwnTurn.ASKER.naming(name) else name
+        }
 
         // And who wrote each turn, in one read for the handful of people a few threads reach. A
         // thread the subject merely writes in carries other participants' words, so a turn offered
@@ -943,17 +955,12 @@ private class RetrieveStatus(
                 val turn = turns[span.id.record]
                 Material.authored(
                     span,
-                    turn?.author,
+                    // Marked as a tail turn is: a turn is the asker's whichever read reached it.
+                    turn?.author?.let { asker(turn.authorIsSelf)?.naming(it) ?: it },
                     // Asked here for the reason it is asked of a tail turn, and for a sharper one:
                     // the turn that answers a proposal is frequently written by somebody who is
                     // neither, and an unmarked one reads as the subject's own answer.
                     anotherParty = turn?.authorIsAnotherParty == true,
-                    // **Unmarked as the asker's, unlike a tail turn, and the reason is the call
-                    // rather than the question.** This path takes a span already built, and the
-                    // mark is composed where a turn is — so marking here means widening a signature
-                    // four shapes share for a turn that is a ranked extra rather than part of the
-                    // thread being reported. What a question about the asker's own obligations
-                    // leans on is the tail and the closures, and both carry it.
                 )
             } +
             // The closing turns, beside the recent ones and for the same reason: a closure is

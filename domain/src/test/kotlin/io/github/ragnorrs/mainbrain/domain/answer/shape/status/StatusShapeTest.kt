@@ -2233,6 +2233,77 @@ class StatusShapeTest {
     }
 
     @Test
+    fun `a finding whose party is the reader carries the asker's mark`(): Unit = runBlocking {
+        // **Read off replies that named the reader in the third person among the findings.** Their
+        // turns were marked and the parties of what was read out of them were not, so one person
+        // arrived under a marked name and a bare one and the answer used both. Every kind that
+        // names a party is here, because one left bare is the same defect again.
+        val reader = EntityId.mint()
+        val other = EntityId.mint()
+        val retrieval = FakeRetrieval(
+            commitments = listOf(
+                FakeRetrieval.commitment("send the invoice", "2", statedBy = other, obligedParty = reader),
+                FakeRetrieval.commitment("check the laptop", "3", statedBy = reader, obligedParty = other),
+            ),
+            ahead = listOf(FakeRetrieval.event("the review call", "4", statedBy = reader)),
+            past = listOf(FakeRetrieval.event("the first call", "5", statedBy = reader)),
+            undated = listOf(FakeRetrieval.event("a visit", "6", occursAt = null, statedBy = reader)),
+            statements = listOf(FakeRetrieval.statement("works at", "Acme", "7", subject = reader)),
+            names = mapOf(reader to "The Reader", other to "The Other"),
+            own = setOf(reader),
+        )
+
+        val found = retrieve(retrieval, FakeRetrieval.aContact()).associate { it.id.record.nativeId to it.text }
+
+        listOf(
+            "2" to "obliges The Reader$ASKER",
+            "3" to "stated by The Reader$ASKER",
+            "4" to "stated by The Reader$ASKER",
+            "5" to "stated by The Reader$ASKER",
+            "6" to "stated by The Reader$ASKER",
+            "7" to "about The Reader$ASKER",
+        ).forEach { (record, expected) ->
+            val text = found.getValue(record)
+            assertTrue(text.contains(expected), "the reader is a bare name on this finding: $text")
+        }
+        assertFalse(
+            found.values.any { it.contains("The Other$ASKER") },
+            "another party is marked as the reader, so what is theirs is reported as the reader's: $found",
+        )
+    }
+
+    @Test
+    fun `a widened turn the reader wrote carries the asker's mark`(): Unit = runBlocking {
+        val commitment = FakeRetrieval.commitment("the parties will meet on Saturday", evidencedBy = "2")
+        val index = FakeIndex(
+            around = mapOf(FakeRetrieval.evidence("2").span to listOf(span("4", "Saturday is out"))),
+        )
+        val retrieval = FakeRetrieval(
+            commitments = listOf(commitment),
+            turns = mapOf(FakeRetrieval.record("4") to FakeRetrieval.turn("The Reader", isSelf = true)),
+        )
+
+        val block = retrieve(retrieval, FakeRetrieval.aContact(), index = index)
+            .single { it.text.contains("Saturday is out") }.text
+
+        assertTrue(block.contains("Sent by The Reader$ASKER"), "the reader's own turn is unmarked: $block")
+    }
+
+    @Test
+    fun `the instruction addresses the reader wherever the mark or their name appears`(): Unit = runBlocking {
+        val system = assembled(FakeRetrieval()).collapsed()
+
+        listOf(
+            "\"${ASKER.trim()}\"" to "the instruction does not quote the mark the material carries",
+            "in a finding's own words" to
+                "a claim naming the reader in its prose is relayed with the name in it",
+            "never beside it" to "a reply writes the name and the second person together",
+            "stays theirs" to
+                "nothing keeps another party's obligation from being addressed to the reader",
+        ).forEach { (clause, complaint) -> assertTrue(system.contains(clause), "$complaint: $system") }
+    }
+
+    @Test
     fun `a commitment the record places no obliged party on names none`(): Unit = runBlocking {
         // Nothing rather than nobody, as everywhere else in this material: a row carries no obliged
         // party wherever the restating stage could not answer it as one of its window's labels, so
@@ -3173,6 +3244,9 @@ class StatusShapeTest {
          * reworded apart from each other — which is the drift they exist to catch.
          */
         const val MARK = "neither the subject nor the reader"
+
+        /** What follows the reader's name wherever the material carries it. */
+        const val ASKER = " (the person asking)"
 
         fun String.collapsed(): String = replace(Regex("\\s+"), " ")
 

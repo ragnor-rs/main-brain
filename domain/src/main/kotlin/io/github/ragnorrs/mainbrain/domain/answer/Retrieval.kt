@@ -223,6 +223,16 @@ interface Retrieval {
     suspend fun namesOf(parties: List<EntityId>): Map<EntityId, String>
 
     /**
+     * Which of [parties] are the archive's own reader, asked of the human rather than the account.
+     *
+     * **[Turn.authorIsSelf]'s question for a finding's party**, which no turn answers: a finding
+     * names whoever stated it and whoever it obliges, and either may be the person asking. Never
+     * settled by comparing names, for the reason that field gives. A party nothing establishes as
+     * the reader's is absent, which denies nothing.
+     */
+    suspend fun ownAmong(parties: List<EntityId>): Set<EntityId>
+
+    /**
      * What the corpus holds about each of [messages] that it holds at all, keyed by the message.
      *
      * **A read beside [namesOf] rather than a widening of it, because the key is a different

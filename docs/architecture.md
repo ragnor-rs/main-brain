@@ -491,13 +491,13 @@ cluster rather than of a row, which is what lets several accounts be one owner w
 second concept, and what makes merging two of them produce one owner rather than two.
 
 Two things read it, for opposite purposes. Scope resolution keeps the reader out of the
-subjects a question could be about; retrieval marks the reader's own turns in the material,
-so that a shape whose answer is addressed to one of the parties knows which of them that is —
-the shape composing a message, to write from the right side of the thread, and the shape
-preparing for a call, to keep its questions to what the reader is not already holding. Both
-ask the cluster. **Direction is not derived from it**: which
-party a claim obliges is in the claim's prose, and the author of a message is not that
-party.
+subjects a question could be about; retrieval marks the reader's own turns in the
+material, and in a status reply the findings that name them, so that a shape whose answer
+is addressed to one of the parties knows which of them that is — the shape composing a
+message, to write from the right side of the thread, and the shape preparing for a call,
+to keep its questions to what the reader is not already holding. Both ask the cluster.
+**Direction is not derived from it**: which party a claim obliges is in the claim's prose,
+and the author of a message is not that party.
 
 ### Nothing is deleted, and there are three time axes
 

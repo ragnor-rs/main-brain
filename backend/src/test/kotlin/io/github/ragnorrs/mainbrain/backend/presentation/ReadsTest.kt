@@ -649,6 +649,8 @@ class ReadsTest {
             return if (humanNamed) mapOf(WRITER to "A Name").filterKeys { it in parties } else emptyMap()
         }
 
+        override suspend fun ownAmong(parties: List<EntityId>): Set<EntityId> = emptySet()
+
         override suspend fun humans(limit: Int, offset: Int): List<Cluster> {
             reads++
             offsets += offset

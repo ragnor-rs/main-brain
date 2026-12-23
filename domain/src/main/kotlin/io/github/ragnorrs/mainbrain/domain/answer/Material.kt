@@ -323,6 +323,14 @@ internal object Material {
          * which is what it did.
          */
         ASKER(IS_THE_ASKER),
+        ;
+
+        /**
+         * [name] as the owner's, for a finding's party rather than a turn's author.
+         *
+         * One wording for both, so a finding and the turn it was read out of name one person.
+         */
+        fun naming(name: String): String = name + marker
     }
 
     /**
