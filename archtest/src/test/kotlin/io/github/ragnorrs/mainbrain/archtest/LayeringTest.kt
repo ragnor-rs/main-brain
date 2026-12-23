@@ -288,6 +288,8 @@ class LayeringTest {
             "kotlinx.datetime.",
             "java.time.",
             "java.util.UUID",
+            // A pure function over text, which comparing two forms of a name needs.
+            "java.text.Normalizer",
             "io.github.ragnorrs.mainbrain.domain.",
         )
         Source.required("domain").forEach { file ->
@@ -436,6 +438,7 @@ class LayeringTest {
 
     private val bulkCallers = mapOf(
         "ModelClassifier(bulk)" to "routing free text to a shape",
+        "NameCheck(bulk)" to "the check of people's names in a finished answer",
         "recognition(bulk," to "recognition's inference over the corpus",
         // The third bulk pass: one short classification per named conversation. Listed here for
         // the reason the two above are — the dearer model answers it just as well, so the only

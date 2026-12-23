@@ -55,7 +55,9 @@ import io.github.ragnorrs.mainbrain.domain.ToolResult
 import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.ToolThread
 import io.github.ragnorrs.mainbrain.domain.ToolTurn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.util.Base64
@@ -198,7 +200,8 @@ class ClaudeProvider internal constructor(
 
     private suspend fun respondVia(request: ModelRequest, send: (MessageCreateParams) -> Message): ModelOutcome =
         try {
-            withContext(Dispatchers.IO) { exchange(model, request, continuations, send) }
+            // Interruptible, so that a caller's own bound on a call ends the wait and not only the result.
+            runInterruptible(Dispatchers.IO) { exchange(model, request, continuations, send) }
                 .also { outcome -> report(request.effort, outcome.usage, outcome::class.simpleName) }
         } catch (failure: ModelUnavailable) {
             // **A failed call is logged like any other, because it was billed like any other.**
@@ -209,6 +212,10 @@ class ClaudeProvider internal constructor(
             throw failure
         } catch (failure: ModelReplyUnreadable) {
             report(request.effort, failure.usage, failure::class.simpleName)
+            throw failure
+        } catch (failure: CancellationException) {
+            // Its cost is unknown, since the reply that would have stated it was not waited for.
+            report(request.effort, TokenUsage.NONE, "Cancelled")
             throw failure
         }
 
@@ -469,8 +476,8 @@ class ClaudeProvider internal constructor(
         const val ANSWERING = "claude-opus-5"
 
         /**
-         * And the model for the work nobody is waiting on: recognition's inference, and the
-         * classification that routes free text.
+         * And the model for the mechanical work: recognition's inference, the classification that
+         * routes free text, and the check of people's names in a finished answer.
          *
          * **The two jobs are opposites, which is the whole argument for two models.** Answering is
          * a dozen calls a day whose quality a person reads; the bulk passes are thousands of calls
