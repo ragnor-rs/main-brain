@@ -732,8 +732,8 @@ word only a published shape is masked, so identifiers, hashes and links stay rea
 **What this cannot do.** A password sent on its own, with nothing beside it that says what it is,
 reads as any other word and passes. So does one whose announcement is in the message before it, and
 one that is an ordinary word with more of the sentence after it. A key is caught straight after its
-word or a colon, not further on in a sentence. A secret sent to the provider before the rule existed is not recalled. People's names and other personal
-data are not secrets in this sense and are sent as they stand.
+word or a colon, not further on in a sentence. A secret sent to the provider before the rule existed
+is not recalled.
 
 **What is already stored.** A message that could hold a secret is indexed again from the masked
 text, once, by local compute. A derived claim is not rewritten and is masked as it is read, and
@@ -743,6 +743,62 @@ from until its message is indexed again.
 
 The index pass reports how many spans in each batch had a secret withheld, as a count and never as
 text.
+
+### The model provider is sent marks in place of people
+
+A model outside the host needs to know that two mentions are one person, and not who that is. So
+every request is rewritten as it leaves the backend, and every reply as it comes back:
+
+| In the text | Sent as |
+|---|---|
+| Somebody the store knows, by any name an account of theirs carries, by either part of it, by a short form, in any grammatical case and in Russian or Latin letters | `[N1]`, `[N1 given]`, `[N1 family:gen]`: one number for one person in one request |
+| An email address, a telephone number | `[E1]`, `[T1]` |
+| A link, a handle, and any word not shown to be ordinary | `[W1]`, put back exactly as it was written |
+
+**It is done in one place, around the provider.** Both models are wrapped in the composition root, so
+a single call, a batch, a streamed reply and a turn of the read loop are all covered, and no caller
+can forget to. Names stay whole in the store, the local index, the embeddings sidecar and whatever an
+interface is given. A batch keeps what its marks stand for in the store until it is collected, so
+another process can restore it; rows older than seven days are cleared as the next batch is kept.
+**Where the people known cannot be read, nothing is sent**, and the call fails as a provider that
+could not be reached.
+
+**A word goes out only where something shows it is ordinary.** A name nobody has recorded cannot be
+looked up, so the rule asks the opposite question. A Russian or English word passes where a dictionary
+packaged with the build holds it as something other than a name. A capital inside a sentence passes
+only on a word that is neither a noun nor an adjective. A short name the dictionary also reads as some
+form of a word is a name. A Russian or English word no dictionary has passes where the stored messages
+write it small in at least five conversations by at least four authors, with a capital in no more than
+one use in fifty; that count is made in memory once a day, and until it is there nothing passes by it.
+Georgian has a short list of common words and no count, having no capitals to tell a name by, so most
+of a Georgian message is withheld. The judgement is one function, `SafeWords.verdict`.
+
+**The wording of a prompt goes through the same rule**, so stored text can never pass for wording.
+What the rule would withhold of it is in `prompt-words.txt`, and a test over the source goes red for a
+label whose words are not known.
+
+**The question put to the open web is the exception.** Nobody can be searched for by a mark, so that
+request carries the question as it was typed. Everybody in the stored messages sent beside it stays a
+mark, the person asked about included. The model is not told that the two are one person, so it may
+offer somebody the store knows as a new find.
+
+**A restored name stands in the case its sentence needs.** The model writes the case into the mark and
+the backend declines the stored name; a mark returned as it was sent gives the spelling that was sent.
+A name two people share is a mark of its own, with a line saying whose it may be, and is put back as
+that name alone. A mark nobody issued is shown as withheld and counted. Each call logs how much was
+replaced, by kind, and no log line carries the text of a reply.
+
+**What this cannot do:**
+
+- A name that is also an ordinary word passes where it is written small or, for a surname, where it
+  opens a sentence. So does an unusual name that several chats nearly always write small.
+- Somebody can be recognised by what is said about them, and by a single initial.
+- A Georgian name in a contact is found only as it is stored, without its other cases.
+- Two people merged by mistake are one mark. Two accounts of one person labelled differently in one
+  window can cost a finding, because a reply gives one of the two labels.
+- An answer says less where a company, a place or a misspelt word was withheld from the model.
+- What was sent before this rule is not recalled.
+- A client reading the corpus itself, as over MCP, is given names. What it does with them is its own.
 
 ### Egress
 
@@ -1666,7 +1722,6 @@ true of the fallback is not that nothing names it but that no command list offer
 | Assemble | Byte-stable prefix before the cache breakpoint, retrieved material after it, each span offered under a short number assigned for this request |
 | Generate | One model call, sized to the smaller of the shape's ceiling and what the request has left. The fallback's is an exchange rather than a call: its model may ask for a read of the corpus and be handed the result, a bounded number of times — below |
 | Validate | Mechanical: citations resolve, a shape whose answer is its assertions made one, an alternative a shape offers carries text to send, the variant count matches the shape's contract — asked of the reply and again of what the removals leave — no display text where a message key belongs |
-| Name | Two cheap model calls at once over the finished text, for the shapes that offer one answer, and a correction from either is taken, since what a reply gets wrong is mostly a name it passed over. Each lists every place a person is named, with the stored person meant, the case the place calls for and the name as it should stand, and an edit is applied only where it gives a name another ending or a stored form, and is refused where the name may be half of one or would lose an ending it carries. A stored Latin name is written from the store, whatever form the model gave. Which stored person a rendering in another script means is the model's judgement. A draft names people as its thread does and is not read, nor is an answer wholly in Latin script or one whose request has too little left to spend. A call that fails, or outlasts two minutes, leaves the answer as it was written |
 | Render | An outcome of message keys, which the bot resolves against the chat's locale |
 
 ### Scope resolution
@@ -2988,6 +3043,7 @@ refused call is. The bot does not ask for a stream.
 | Backend / bot language | Kotlin 2.2.x, JVM 21, multi-module Gradle (Kotlin DSL), Shadow fat jars | Coroutines for I/O-bound fan-out; one toolchain for both services |
 | Backend HTTP | Ktor server (Netty); Ktor client (OkHttp) for outbound | |
 | Model | Anthropic Java SDK (`com.anthropic:anthropic-java`); **`claude-opus-5`** answers a question, **`claude-sonnet-5`** does the bulk work | Adaptive thinking, 1M context, tool use on both. Which pass asks which, and why there are two, is under "Model configuration" below |
+| Telling a name from a word | Two morphological dictionaries of the LanguageTool project, Russian and English, read by `morfologik-stemming`; `petrovich4j` declines a restored name | Both tag a proper noun as one, which a plain word list does not, and both are read in the backend with no process of their own. A local language model would judge better and is too much for the machine this runs on. The dictionaries are LGPL and are fetched unmodified by the build |
 | MCP server | Go, a module and a process of its own, on the protocol's official Go SDK | The server sits at the edge and holds no logic of the domain's: a tool call becomes a backend read, so there is no domain code for it to share and nothing a second runtime has to keep in step but the wire types — which it mirrors from `:contract`, held there by fixtures its own tests decode |
 | Chat frontend | `dev.inmo:tgbotapi`, long polling | Bot API is sufficient for replies in the assistant chat and for receiving commands. Kotlin-first and coroutine-shaped, so the adapter satisfies a `suspend` port with no bridge between the two, and served from Maven Central — which is what keeps the number of repositories this build trusts outside Central at one. The cost is that it requires a newer Ktor client than the rest of the build pins, so the frontend aligns its own and no other module moves |
 | Ingestion | Kotlin, same modules as the backend; `tdlight-java` over TDLib for the Telegram user session | One codebase means one domain model and one set of ports. TDLib owns session persistence, gap detection and the incremental position, so none of those is ours to reimplement. The costs are a native library on the image, a second state store inside the container, an LGPL-3 wrapper, and artifacts served from the maintainer's own Maven repository rather than Maven Central |
@@ -3025,7 +3081,7 @@ second pool, no second copy of the key and no second set of retry state.
 | Work | Model | Why it is this one |
 |---|---|---|
 | Answering a question — the five request shapes | `claude-opus-5` | A dozen calls a day, and the one place a person reads the output |
-| Recognition's inference, the classification that routes free text, and the check of people's names in a finished answer | `claude-sonnet-5` | Thousands of calls producing mechanical output; two fifths the price per token either way. Classification's reply is checked against the candidate set it was handed, so a worse one is caught rather than believed; a name correction is held to the shape of a name and to the stored ones, which bounds what a worse one can change |
+| Recognition's inference, and the classification that routes free text | `claude-sonnet-5` | Thousands of calls producing mechanical output; two fifths the price per token either way. Classification's reply is checked against the candidate set it was handed, so a worse one is caught rather than believed |
 
 Going cheaper than `claude-sonnet-5` is an adapter change, not a configuration one:
 every request this build sends carries adaptive thinking and an `output_config`
@@ -3293,6 +3349,12 @@ main-brain/
 │       │   ├── Span.kt · IndexEntry.kt           # a corpus span plus its embedding
 │       │   ├── Indexer.kt           # one batch of the pass; schedules nothing
 │       │   └── Chunker.kt · IndexRepository.kt   # documents only; messages 1:1
+│       ├── privacy/                 # what stands in for people in every model request
+│       │   ├── PrivateProvider.kt   # wraps ModelProvider: marks out, names back; SubmittedMarks (SEAM)
+│       │   ├── Masking.kt · Marks.kt · Mark.kt   # one request rewritten; one mapping; one mark
+│       │   ├── KnownPeople.kt · Roster.kt        # who the store knows, found in a text (SEAM)
+│       │   ├── SafeWords.kt · Words.kt           # whether a word may be sent (SEAMs)
+│       │   └── Contactables.kt      # emails, phones, links, handles
 │       ├── access/                  # signing in to a client off the host
 │       │   └── SignIn.kt            # codes and sessions; AccessStore · Credentials (SEAMs)
 │       ├── answer/
@@ -3301,7 +3363,6 @@ main-brain/
 │       │   ├── ShapeRegistry.kt                  # each shape registers itself
 │       │   ├── Classifier.kt                     # free text → a shape; one cheap call
 │       │   ├── SelfCorrection.kt                 # a reply that breaks off and corrects itself
-│       │   ├── NameCheck.kt · NameForms.kt       # people's names in a finished answer; two cheap calls
 │       │   ├── Budget.kt                         # what one request may still spend
 │       │   ├── Sizing.kt                         # effort and room for one call; effort configurable
 │       │   ├── ScopeResolver.kt · CitationCheck.kt
@@ -3332,6 +3393,8 @@ main-brain/
 │   │   ├── Jdbc*Repository.kt
 │   │   ├── JdbcExclusion.kt         # the advisory lock, on one pinned session
 │   │   ├── JdbcAccessStore.kt · SecureCredentials.kt   # sign-in, by digest
+│   │   ├── JdbcRoster.kt · JdbcSubmittedMarks.kt · JdbcCommonWords.kt   # what masking reads and keeps
+│   │   ├── DictionaryWords.kt · PetrovichDeclension.kt   # words told from names; names declined
 │   │   └── ClaudeProvider.kt · SidecarEmbeddingProvider.kt
 │   └── src/main/resources/db/migration/   # Flyway, applied on startup
 │
@@ -3606,7 +3669,7 @@ no Anthropic, no secrets in CI.
 
 | Layer | What it covers |
 |---|---|
-| **Architecture** | `:archtest`, which reads the Kotlin source rather than linking against it — that is what lets one place assert a rule spanning modules. Twenty-two rules, nine of which read the source text and not only the import list, because a fully qualified name declares no import for a rule to read: Telegram types confined to the bot's `adapter/` and under ingestion's `source/`; the frontend's `core/`, `client/`, `i18n/` and `config/` importing nothing from its own `adapter/`, so the dependency inside the module runs one way and the half a second interface reuses stays reusable; `:contract` named only under `presentation` within the backend; no library reaching `:domain`; no Russian or Georgian in any Kotlin source, with one bounded exception — a standing instruction sent to a model is not display text, so the recognition stages may carry the corpus's own script at all; the bound is the package and the carve-out is tested from both sides, and nothing mechanical keeps display text out of that package — the catalogue rule beside this one reads type names rather than characters, so a reviewer covers it; no Kotlin declaration standing in for a string catalogue; ingestion never naming the derived layer; no `*Impl` or `Default*`, objects included; at most one composition root per process; repository functions `suspend` or returning `Flow` — a function whose return type is inferred rather than declared is let through, because there is nothing written down to read; no layer-shaped package in `:domain`; no module outside `:data` naming a SQL or Postgres type, `java.sql` included, which the module graph cannot keep out because the virtual machine ships it — the rule reads source and so cannot see a connection taken from `Database`'s seam, and that route is closed by `internal` visibility instead, because an inferred type has no spelling for a source rule to match; no repository publishing a way to remove a record; the model SDK named in one file only, the adapter implementing `ModelProvider`, so one place holds the credential and one place knows the provider's quirks; the backend's composition root handing the bulk passes — routing, recognition's inference, the admission pass's judgement and the check of names in an answer — the cheaper of the two models, which is a rule over the source because nothing else can see it: the two providers satisfy one port so swapping them compiles, the root opens a store so no unit test reaches the wiring, and both models answer correctly, which leaves the invoice as the only symptom; ingestion naming no model port either, which the SDK rule cannot see; ingestion reaching the network only from a source adapter, and driving a browser nowhere at all; the re-read port named only by a source adapter, a composition root or an entry point, which is what stops a crash loop becoming a re-backfill loop; clients read through the admitted view in every adapter but the one identity writes through, which is what keeps a conversation the admission pass rejected out of an answer — a statement joining the table instead compiles, runs, and returns a rejected client with nothing failing to say so; the answer path naming no spend ledger, so a question asked on a day whose reading allowance is spent is still answered — the answer path is bounded per request and the module graph cannot say so, the port sitting beside the ones it legitimately names; and one rule over the test source rather than the production source — every test with an expression body declaring what it returns, because the runner silently declines to execute a test method that returns a value, so a case ending in an assertion that hands back what it checked is absent rather than failing |
+| **Architecture** | `:archtest`, which reads the Kotlin source rather than linking against it — that is what lets one place assert a rule spanning modules. Twenty-three rules, ten of which read the source text and not only the import list, because a fully qualified name declares no import for a rule to read: Telegram types confined to the bot's `adapter/` and under ingestion's `source/`; the frontend's `core/`, `client/`, `i18n/` and `config/` importing nothing from its own `adapter/`, so the dependency inside the module runs one way and the half a second interface reuses stays reusable; `:contract` named only under `presentation` within the backend; no library reaching `:domain`; no Russian or Georgian in any Kotlin source, with one bounded exception — a standing instruction sent to a model is not display text, so the recognition stages may carry the corpus's own script at all; the bound is the package and the carve-out is tested from both sides, and nothing mechanical keeps display text out of that package — the catalogue rule beside this one reads type names rather than characters, so a reviewer covers it; no Kotlin declaration standing in for a string catalogue; ingestion never naming the derived layer; no `*Impl` or `Default*`, objects included; at most one composition root per process; repository functions `suspend` or returning `Flow` — a function whose return type is inferred rather than declared is let through, because there is nothing written down to read; no layer-shaped package in `:domain`; no module outside `:data` naming a SQL or Postgres type, `java.sql` included, which the module graph cannot keep out because the virtual machine ships it — the rule reads source and so cannot see a connection taken from `Database`'s seam, and that route is closed by `internal` visibility instead, because an inferred type has no spelling for a source rule to match; no repository publishing a way to remove a record; the model SDK named in one file only, the adapter implementing `ModelProvider`, so one place holds the credential and one place knows the provider's quirks; the backend's composition root handing the bulk passes — routing, recognition's inference and the admission pass's judgement — the cheaper of the two models, which is a rule over the source because nothing else can see it: the two providers satisfy one port so swapping them compiles, the root opens a store so no unit test reaches the wiring, and both models answer correctly, which leaves the invoice as the only symptom; that root handing on no provider but one wrapped to send marks in place of people, which is invisible in the same way; ingestion naming no model port either, which the SDK rule cannot see; ingestion reaching the network only from a source adapter, and driving a browser nowhere at all; the re-read port named only by a source adapter, a composition root or an entry point, which is what stops a crash loop becoming a re-backfill loop; clients read through the admitted view in every adapter but the one identity writes through, which is what keeps a conversation the admission pass rejected out of an answer — a statement joining the table instead compiles, runs, and returns a rejected client with nothing failing to say so; the answer path naming no spend ledger, so a question asked on a day whose reading allowance is spent is still answered — the answer path is bounded per request and the module graph cannot say so, the port sitting beside the ones it legitimately names; and one rule over the test source rather than the production source — every test with an expression body declaring what it returns, because the runner silently declines to execute a test method that returns a value, so a case ending in an assertion that hands back what it checked is absent rather than failing |
 | **Unit** | The allowlist, outcome rendering, handler loops against a fake backend client, pipeline stage order against a fake model provider, `fromEnv()` fail-fast. This list is the intended extent, not a menu — see the unit-test ceiling in [`process.md`](process.md) |
 | **Store integration** | Testcontainers `pgvector/pgvector:pg16`. Flyway migrates the container, then repositories and cosine ordering run against real Postgres. Mocking Postgres here would prove nothing |
 | **Backend API** | Ktor `testApplication` with fake providers: status codes, auth rejection, response shapes |

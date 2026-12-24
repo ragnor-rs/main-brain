@@ -67,13 +67,11 @@ sealed interface Found {
      * names in a directory, which are what this system calls somebody and not something anybody
      * wrote. [pieces] is the material, in the order the read returned it. [trail] says whether the
      * corpus holds more than came back and how to ask for it, so a page is not read as the whole.
-     * [people] is everybody the read names, as the store has them, for [Exchange.parties].
      */
     data class Held(
         val lead: String,
         val pieces: List<Piece> = emptyList(),
         val trail: String? = null,
-        val people: Set<String> = emptySet(),
     ) : Found
 
     /** The arguments could not be used, and [why] says what would be. */
@@ -281,7 +279,7 @@ private class EntityRead(
         EVENTS -> events(arguments, page)
         STATEMENTS -> page.cut(retrieval.statementsOf(Reach.Everything, page.wanted, page.offset)).let { cut ->
             val names = retrieval.namesOf(cut.rows.map { it.subject }.distinct())
-            Found.Held(page.lead(STATEMENTS, cut), statements(cut.rows, names), page.trail(cut), names.values.toSet())
+            Found.Held(page.lead(STATEMENTS, cut), statements(cut.rows, names), page.trail(cut))
         }
         CONTACTS -> contacts(page.cut(directory.humans(page.wanted, page.offset)), page)
         else -> page.cut(directory.clients(page.wanted, page.offset)).let { cut ->
@@ -324,7 +322,6 @@ private class EntityRead(
                 ).map { Piece(it, commitment.conversation) }
             },
             trail = page.trail(cut),
-            people = names.values.toSet(),
         )
     }
 
@@ -358,7 +355,6 @@ private class EntityRead(
                     Piece(Material.of(event, event.statedBy?.let(names::get), zone), event.conversation)
                 },
                 trail = page.trail(cut),
-                people = names.values.toSet(),
             )
         }
     }
@@ -388,7 +384,6 @@ private class EntityRead(
             },
             pieces = statements(stated, subjects),
             trail = page.trail(cut),
-            people = called.values.filterNotNull().toSet() + subjects.values,
         )
     }
 

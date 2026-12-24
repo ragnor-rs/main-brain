@@ -46,6 +46,16 @@ tdlight-natives = "4.0.558"
 # from the wrapper and taken from here instead, at the version the wrapper's own POM declares.
 tdlight-api = "4.0.528"
 
+# What tells an ordinary word from a name before a text is sent to the model: two dictionaries of the
+# LanguageTool project, read from their unmodified jars by the library they are written for. Only the
+# resource files inside the two are used, so neither brings the tool itself.
+languagetool-ru = "6.8"
+english-pos-dict = "0.6"
+morfologik = "2.1.9"
+
+# Declines a Russian name, so that one put back into an answer stands in the case it was asked for in.
+petrovich = "1.1.3"
+
 # The logging facade's own version, which several libraries already agree on. Only the binding
 # is declared below: the facade arrives transitively, and naming one version in two places is
 # how the two drift apart.
@@ -108,6 +118,11 @@ ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref 
 # of this build would have named arguments and nullables — which is why the adapter reads
 # unlike its neighbours. That shape stops at the port.
 anthropic = { module = "com.anthropic:anthropic-java", version.ref = "anthropic" }
+
+languagetool-ru = { module = "org.languagetool:language-ru", version.ref = "languagetool-ru" }
+english-pos-dict = { module = "org.languagetool:english-pos-dict", version.ref = "english-pos-dict" }
+morfologik-stemming = { module = "org.carrot2:morfologik-stemming", version.ref = "morfologik" }
+petrovich = { module = "com.github.petrovich4j:petrovich4j", version.ref = "petrovich" }
 
 # The Telegram Bot API, which the frontend reaches by long polling. A different system from the
 # user session below: one converses as a bot over the Bot API, the other reads history as a user

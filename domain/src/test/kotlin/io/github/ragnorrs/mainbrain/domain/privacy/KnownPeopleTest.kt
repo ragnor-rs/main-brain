@@ -1,0 +1,54 @@
+package io.github.ragnorrs.mainbrain.domain.privacy
+
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+
+/** Who a mention is of: one person however they are written, and nobody where the store cannot say. */
+class KnownPeopleTest {
+
+    private fun mentions(text: String, vararg people: KnownPerson): List<Mention> = runBlocking {
+        val texts = listOf(PrivacyText[text])
+        KnownPeople(FakeRoster(*people), ListedDeclension, ListedWords()).seenIn(texts).mentionsIn(texts.single())
+    }
+
+    @Test
+    fun `one person in full, by a short name and in the other script is one key`() {
+        val found = mentions("three", FakeRoster.PAVEL, FakeRoster.MARINA)
+
+        assertEquals(listOf("1", "1", "1"), found.map { it.key })
+        assertEquals(listOf(null, NamePart.GIVEN, null), found.map { it.part })
+    }
+
+    @Test
+    fun `two people who share a first name stay two, and the name alone is neither`() {
+        val found = mentions("two", FakeRoster.PAVEL, FakeRoster.OTHER_PAVEL)
+
+        assertEquals(listOf("1", "2", "1|2"), found.map { it.key })
+        assertEquals(listOf("1", "2"), found.last().among)
+    }
+
+    @Test
+    fun `a label of ordinary words is found whole and its words are not`() {
+        val found = mentions("label", FakeRoster.TEAM)
+
+        assertEquals(listOf(PrivacyText["team"]), found.map { PrivacyText["label"].substring(it.range) })
+    }
+
+    @Test
+    fun `a mention carries the case it stands in`() {
+        val found = mentions("cases", FakeRoster.PAVEL, FakeRoster.MARINA)
+
+        assertEquals(listOf("1", "3", "1"), found.map { it.key })
+        assertEquals(listOf(NameCase.GENITIVE, NameCase.ACCUSATIVE), found[0].cases)
+        assertEquals(NameCase.DATIVE, found[1].cases.first())
+        assertEquals(listOf(NameCase.DATIVE), found[2].cases)
+    }
+
+    @Test
+    fun `no given name is listed twice`() {
+        val names = GivenNames.all.map { it.gender to it.full }
+
+        assertEquals(names.distinct(), names)
+    }
+}

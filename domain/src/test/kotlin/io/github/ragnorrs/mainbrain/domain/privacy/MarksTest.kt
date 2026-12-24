@@ -1,0 +1,102 @@
+package io.github.ragnorrs.mainbrain.domain.privacy
+
+import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** What a mark is written as, what it is read back from, and what a reader is never shown. */
+class MarksTest {
+
+    private val marks = Marks(ListedDeclension)
+    private val name = PersonName(
+        listOf(
+            NameWord(PrivacyText.words("pavel")[0], NameRole.GIVEN),
+            NameWord(PrivacyText.words("pavel")[1], NameRole.FAMILY),
+        ),
+        Gender.MASCULINE,
+    )
+
+    private fun issued() {
+        marks.of("1", name, null, emptyList(), PrivacyText["pavel.latin"])
+        marks.of(MarkKind.PHONE, "k", "+79990001122")
+        marks.of(MarkKind.WORD, "w", "Zorvex")
+    }
+
+    @Test
+    fun `a mark comes back as what the request showed`() {
+        issued()
+
+        assertEquals(
+            "${PrivacyText["pavel.latin"]}, +79990001122, Zorvex [1]",
+            marks.restored("[N1], [T1], [W1] [1]"),
+            "A citation in brackets is not a mark and must be left alone.",
+        )
+    }
+
+    @Test
+    fun `a mark with a case comes back declined`() {
+        issued()
+
+        assertEquals(PrivacyText["answer.dative"].substringAfter(' '), marks.restored("[N1:dat]"))
+        assertEquals(PrivacyText["answer.genitive"].substringAfter(' '), marks.restored("[N1 given:gen]"))
+    }
+
+    @Test
+    fun `a mark is read whatever its letter case, spaces and look-alike letters`() {
+        issued()
+
+        listOf("[t1]", "[ T1 ]", "[T 1]", "[\u04221]", "[\u04421]").forEach {
+            assertEquals("+79990001122", marks.restored(it), it)
+        }
+    }
+
+    @Test
+    fun `a lost bracket is forgiven only where a tool is asked`() {
+        issued()
+
+        assertEquals("Zorvex plan", marks.restored("[W1 plan", loose = true))
+        assertEquals("Zorvex plan", marks.restored("W1] plan", loose = true))
+        assertEquals("W1 plan", marks.restored("W1 plan", loose = true))
+    }
+
+    @Test
+    fun `a mark nobody issued is withheld and counted`() {
+        issued()
+
+        val restored = marks.restored("[N7] and [E1]")
+
+        assertEquals("$WITHHELD and $WITHHELD", restored)
+        assertEquals(2, marks.unissued)
+        assertFalse(Mark.PATTERN.containsMatchIn(restored))
+    }
+
+    @Test
+    fun `another instance restores from what was kept`() {
+        issued()
+
+        val later = Marks(ListedDeclension, marks.kept())
+
+        assertEquals(marks.restored("[N1:dat] [T1]"), later.restored("[N1:dat] [T1]"))
+    }
+
+    @Test
+    fun `however a reply is cut into pieces, a reader sees the whole of it and no piece of a mark`() {
+        issued()
+        val reply = "a [N1:dat] b[1] [T1]\u0020[N9][W1] [not a mark] ["
+        val whole = marks.restored(reply)
+
+        for (first in 0..reply.length) {
+            for (second in first..reply.length) {
+                val pieces = mutableListOf<String>()
+                val stream = StreamedMarks(marks) { pieces += it }
+                listOf(reply.take(first), reply.substring(first, second), reply.drop(second)).forEach(stream::feed)
+                stream.flush()
+
+                assertEquals(whole, pieces.joinToString(""), "Cut at $first and $second.")
+                assertTrue(pieces.none(Regex("\\[[NTW]\\d")::containsMatchIn), "Cut at $first and $second: $pieces")
+            }
+        }
+    }
+}

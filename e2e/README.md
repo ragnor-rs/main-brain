@@ -249,13 +249,12 @@ which a person records.
 moves nothing a reader of the bot is shown, so this suite has nothing to observe; the test it
 touches is the check, and CI runs it.
 
-**No case for whether people are named correctly in an answer.** A finished answer is read once more
-for its names, so the composition is covered by every case that asks about somebody: an answer that
-check lost or broke fails there. Whether a name stands in the case its sentence needs is grammar,
-which an assertion could judge only with a library for the language and a fixed name in the
-material, and this suite holds neither. Which corrections may be applied is held in-process by
-`NameCheckTest`, and that a failed check never costs an answer by `RunnerTest`; the rate over real
-replies is read on a running stack for the item.
+**No case for whether people are named correctly in an answer.** The model writes marks and the
+backend puts the names back, so every case that asks about somebody covers the composition: a name
+that was lost fails there. Whether a name stands in the case its sentence needs is grammar, which an
+assertion could judge only with a fixed name in the material, and this suite holds none. How a mark is
+restored is held in-process by `MarksTest`, how a name declines by `PetrovichDeclensionTest`, and that
+nothing sent holds a name by `PrivateProviderTest` and `PrivateAnswerTest`.
 
 **No case for whether an answer corrects itself in front of the reader.** The model does it in about
 one reply in a hundred, so a case could only pass by not meeting it. The days the request prints

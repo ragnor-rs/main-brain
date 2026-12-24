@@ -477,8 +477,8 @@ class ClaudeProvider internal constructor(
         const val ANSWERING = "claude-opus-5"
 
         /**
-         * And the model for the mechanical work: recognition's inference, the classification that
-         * routes free text, and the check of people's names in a finished answer.
+         * And the model for the mechanical work: recognition's inference, and the classification
+         * that routes free text.
          *
          * **The two jobs are opposites, which is the whole argument for two models.** Answering is
          * a dozen calls a day whose quality a person reads; the bulk passes are thousands of calls

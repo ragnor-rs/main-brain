@@ -6,12 +6,14 @@ import io.github.ragnorrs.mainbrain.backend.config.PassConfig
 import io.github.ragnorrs.mainbrain.backend.presentation.Reads
 import io.github.ragnorrs.mainbrain.data.ClaudeProvider
 import io.github.ragnorrs.mainbrain.data.Database
+import io.github.ragnorrs.mainbrain.data.DictionaryWords
 import io.github.ragnorrs.mainbrain.data.JdbcAccessStore
 import io.github.ragnorrs.mainbrain.data.JdbcAdmissionRepository
 import io.github.ragnorrs.mainbrain.data.JdbcClientRepository
 import io.github.ragnorrs.mainbrain.data.JdbcClosureRepository
 import io.github.ragnorrs.mainbrain.data.JdbcCollapseRepository
 import io.github.ragnorrs.mainbrain.data.JdbcCommitmentRepository
+import io.github.ragnorrs.mainbrain.data.JdbcCommonWords
 import io.github.ragnorrs.mainbrain.data.JdbcContactRepository
 import io.github.ragnorrs.mainbrain.data.JdbcConversationRepository
 import io.github.ragnorrs.mainbrain.data.JdbcDerivationStateRepository
@@ -24,11 +26,14 @@ import io.github.ragnorrs.mainbrain.data.JdbcIngestStateRepository
 import io.github.ragnorrs.mainbrain.data.JdbcMessageRepository
 import io.github.ragnorrs.mainbrain.data.JdbcPersonRepository
 import io.github.ragnorrs.mainbrain.data.JdbcRetrieval
+import io.github.ragnorrs.mainbrain.data.JdbcRoster
 import io.github.ragnorrs.mainbrain.data.JdbcSpendLedger
 import io.github.ragnorrs.mainbrain.data.JdbcStatementRepository
 import io.github.ragnorrs.mainbrain.data.JdbcSubjectSearch
 import io.github.ragnorrs.mainbrain.data.JdbcSubmissionRepository
+import io.github.ragnorrs.mainbrain.data.JdbcSubmittedMarks
 import io.github.ragnorrs.mainbrain.data.JdbcUnresolvedPairs
+import io.github.ragnorrs.mainbrain.data.PetrovichDeclension
 import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.data.SidecarEmbeddingProvider
 import io.github.ragnorrs.mainbrain.domain.DerivationStateRepository
@@ -43,7 +48,6 @@ import io.github.ragnorrs.mainbrain.domain.answer.CitationCheck
 import io.github.ragnorrs.mainbrain.domain.answer.Fault
 import io.github.ragnorrs.mainbrain.domain.answer.Lookup
 import io.github.ragnorrs.mainbrain.domain.answer.ModelClassifier
-import io.github.ragnorrs.mainbrain.domain.answer.NameCheck
 import io.github.ragnorrs.mainbrain.domain.answer.Runner
 import io.github.ragnorrs.mainbrain.domain.answer.ScopeResolver
 import io.github.ragnorrs.mainbrain.domain.answer.ShapeId
@@ -54,6 +58,10 @@ import io.github.ragnorrs.mainbrain.domain.entity.ContactRepository
 import io.github.ragnorrs.mainbrain.domain.entity.UnresolvedPair
 import io.github.ragnorrs.mainbrain.domain.entity.UnresolvedPairs
 import io.github.ragnorrs.mainbrain.domain.index.Indexer
+import io.github.ragnorrs.mainbrain.domain.privacy.KnownPeople
+import io.github.ragnorrs.mainbrain.domain.privacy.Masking
+import io.github.ragnorrs.mainbrain.domain.privacy.PrivateProvider
+import io.github.ragnorrs.mainbrain.domain.privacy.SafeWords
 import io.github.ragnorrs.mainbrain.domain.recognition.Admitter
 import io.github.ragnorrs.mainbrain.domain.recognition.Bounds
 import io.github.ragnorrs.mainbrain.domain.recognition.Closer
@@ -66,6 +74,10 @@ import io.github.ragnorrs.mainbrain.domain.recognition.Reconciler
 import io.github.ragnorrs.mainbrain.domain.recognition.Weights
 import io.github.ragnorrs.mainbrain.domain.record.PersonRepository
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Instant
@@ -141,8 +153,11 @@ internal class BackendContainer private constructor(
     )
 
     /**
-     * The model for the request a person is waiting on, or null when this process holds no
-     * credential.
+     * The model provider itself, or null when this process holds no credential.
+     *
+     * **Nothing but [answering] and [bulk] below may reach it**: what those two wrap it in is what
+     * keeps names, addresses and unknown words from being sent, and a caller handed this would send
+     * its request as it stands.
      *
      * **One client for everything that calls a model, and two models over it.** The client holds a
      * connection pool and is never closed, because it is meant to outlive any one call — so a
@@ -154,18 +169,43 @@ internal class BackendContainer private constructor(
      * Here rather than inside either caller, because this is the file whose subject is what the
      * process is made of, and *made once* is part of that.
      */
-    private val answering: ClaudeProvider? = config.modelCredential?.let {
+    private val claude: ClaudeProvider? = config.modelCredential?.let {
         ClaudeProvider.of(it, model = config.models.answering)
     }
 
+    /** What counts the words of the stored messages, off the path of any request. */
+    private val counting = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** What takes people and unknown words out of a request. Read only where there is a model to send to. */
+    private val masking: Masking by lazy {
+        val words = DictionaryWords()
+        Masking(
+            people = KnownPeople(JdbcRoster(database), declension, words),
+            words = SafeWords(
+                words,
+                JdbcCommonWords(database, words, counting) { failure ->
+                    log.warn("The words of the stored messages were not counted, so more is withheld.", failure)
+                },
+            ),
+        )
+    }
+
+    private val declension = PetrovichDeclension()
+
+    /** The model for the request a person is waiting on. */
+    private val answering: ModelProvider? = claude?.let(::masked)
+
     /**
-     * And the model for the mechanical work: recognition's inference, the classification that
-     * routes free text, and the check of people's names in a finished answer.
+     * And the model for the mechanical work: recognition's inference and the classification that
+     * routes free text.
      *
-     * Derived from [answering] rather than built, so the two share the one client. Null exactly
-     * when that one is, because both come from the same credential.
+     * Derived from [claude] rather than built, so the two share the one client. Null exactly when
+     * [answering] is, because both come from the same credential.
      */
-    private val bulk: ModelProvider? = answering?.on(config.models.bulk)
+    private val bulk: ModelProvider? = claude?.on(config.models.bulk)?.let(::masked)
+
+    private fun masked(model: ModelProvider): ModelProvider =
+        PrivateProvider(model, masking, declension, JdbcSubmittedMarks(database)) { log.info("{}", markLine(it)) }
 
     /** The sidecar, once per process, and null without an address. Same reasoning as [answering]. */
     private val embeddings: EmbeddingProvider? = config.embeddingsUrl?.let {
@@ -309,8 +349,6 @@ internal class BackendContainer private constructor(
             // inside the runner and carried on no answer — so a default here would leave the one
             // gate that can detect a retrieval regression with nothing to read.
             trace = LoggedAnswerTrace(),
-            // Named rather than left to its default, which leaves a name as the answering model wrote it.
-            names = NameCheck(bulk),
         )
     }
 
@@ -352,7 +390,10 @@ internal class BackendContainer private constructor(
         false
     }
 
-    override fun close() = database.close()
+    override fun close() {
+        counting.cancel()
+        database.close()
+    }
 
     /**
      * Which passes this process can run, given what it was configured with.
@@ -857,37 +898,23 @@ internal class BackendContainer private constructor(
          * half identically; which fault it is, is already the sentence the label is appended to, so
          * wording them apart only gave a reader two phrasings to learn for one thing.
          *
-         * **Reported apart rather than merged, for the reason `Fault.Ungrounded.unreadable` gives.**
-         * The unreadable half is quoted because a piece is delimited by commas and so may carry spaces;
-         * unquoted it would read as several citations where the model wrote one. It arrives with each
-         * entry cut to a length and the entries deduplicated — `Runner` does both where it builds the
-         * fault — so no single entry can be a model's prose. The number of entries is not bounded,
-         * so a reply that writes a different unreadable citation on every claim line still makes this
-         * a long line; `Runner.CITATION_EXCERPT` records that.
+         * **The unreadable half is a count, apart from the other.** What the model wrote there may be
+         * any words of its reply, and a reply holds people's names by the time it is read.
          */
         private fun offenders(reason: Fault.Ungrounded): String = buildString {
             if (reason.cited.isNotEmpty()) {
                 append(". Mistyped or invented: ${reason.cited.joinToString()}")
             }
-            if (reason.unreadable.isNotEmpty()) {
-                append(". Unreadable, as written: ${reason.unreadable.joinToString { "\"$it\"" }}")
-            }
+            if (reason.unreadable.isNotEmpty()) append(". Unreadable: ${reason.unreadable.size}")
             append(".")
         }
 
         /**
          * What the model did, and the evidence for it.
          *
-         * **The reply is the point of the line.** Unrelated things leave a request with nothing to
-         * show and they render to whoever asked as one of two replies, so the only way to tell which
-         * happened is to see what came back. A refusal and a truncation are legible from the stop
-         * reason alone; a reply the format reader rejected is legible only from the reply, and a line
-         * reporting its length would have the next reader guessing at which rule dropped it.
-         *
-         * **Bounded here, which is the whole reason `:domain` hands the outcome over whole.** A reply is
-         * model output of a size a shape's ceiling sets, and a log line is not the place for several
-         * thousand characters of it. The head rather than a middle: the format markers this build reads
-         * are at the start of a reply and of each block, so the opening is where the disagreement shows.
+         * **The reply itself is not in the line**, because it holds the names of the people the answer
+         * is about. What is left tells the ways a request ends with nothing to show apart: the stop
+         * reason, how long the reply was, and which of this build's own markers it opened with.
          */
         private fun stopped(outcome: ModelOutcome): String = when (outcome) {
             is ModelOutcome.Answered ->
@@ -905,20 +932,15 @@ internal class BackendContainer private constructor(
                 "the turn stopped mid-flight and could not be carried further. ${excerpt(outcome.partial)}"
         }
 
-        /**
-         * [text]'s opening, to the bound a log line can carry, saying how much was left out.
-         *
-         * Not the only model text this file bounds, and not bounded the same way: an unreadable
-         * citation is cut by `Fault.Ungrounded.CITATION_EXCERPT` before it ever arrives here, and
-         * that cut marks neither its length nor the fact of it, because a citation is short enough
-         * that what survives reads as the whole of what the model wrote. This is one payload cut to
-         * a length and says so; that is each entry of a list cut to a length and does not.
-         */
+        /** How much came back, and the marker it opens with where it opens with one, never its words. */
         private fun excerpt(text: String): String = when {
             text.isBlank() -> "It came back empty."
-            text.length <= REPLY_EXCERPT -> "It read: $text"
-            else -> "It opened, of ${text.length} character(s): ${text.take(REPLY_EXCERPT)}…"
+            else ->
+                "It was ${text.length} character(s) long and opened with " +
+                    "${MARKER.find(text)?.value ?: "no marker"}."
         }
+
+        private val MARKER = Regex("^\\s*\\[(?:VARIANT|CLAIM|CLAIM:event|HEADING)]")
 
         /** The pinned session a sweep's exclusion is, and the one its own queries borrow. */
         private const val CONNECTIONS_PER_PASS = 2
@@ -977,15 +999,6 @@ internal class BackendContainer private constructor(
          * thing a per-request ceiling cannot: many questions, each inside its own.
          */
         private const val READING_SHARE = 2
-
-        /**
-         * How much of an unreadable reply one log line carries.
-         *
-         * Enough for the opening of a reply and the first few of its markers, which is where a
-         * format disagreement shows. Larger and a single degraded request writes a wall; smaller and
-         * the line says only that something came back, which is what there was before it.
-         */
-        private const val REPLY_EXCERPT = 600
 
         /** The horizon as an instant, read from the clock once per sweep by the caller. */
         private fun back(cadences: PassConfig): Instant =

@@ -29,6 +29,9 @@ flowchart LR
 - **Capture and recognition are separate.** Records are kept as the source stated them and
   never deleted; a later pass derives contacts, clients, commitments and events from them.
 - **Every derived fact points at its evidence**, a span in the corpus that cannot dangle.
+- **The model is sent marks in place of people**, their addresses and numbers, and [any word that
+  may be a name](docs/architecture.md#the-model-provider-is-sent-marks-in-place-of-people); the real
+  ones are put back in its answer. A `/research` question goes out as typed.
 - **The corpus stays local**; each container reaches only [named
   endpoints](docs/architecture.md#egress), and nothing is sent on the system's own authority.
 
@@ -144,3 +147,9 @@ chosen](docs/architecture.md#deliberately-not-chosen) is recorded with its reaso
 ## Licence
 
 MIT — see [`LICENSE`](LICENSE).
+
+The build fetches two dictionaries of the [LanguageTool](https://languagetool.org) project,
+`org.languagetool:language-ru` and `org.languagetool:english-pos-dict`, unmodified and under the
+LGPL 2.1. Nothing of them is in this repository, but a built backend or ingest jar, and an image of
+either, holds them: whoever passes one on includes that licence. Another version is used by changing it
+in [`gradle/libs.versions.toml`](gradle/libs.versions.toml) and building again.

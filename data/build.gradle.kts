@@ -40,6 +40,14 @@ dependencies {
     implementation(libs.ktor.serialization.json)
     implementation(libs.kotlinx.serialization.json)
 
+    // What decides which words may be sent to the model, and declines a name put back. The two
+    // dictionaries are resource files inside jars of a tool this build does not run, so what those
+    // jars depend on is left out. They reach `ingest.jar` as the model SDK does, and are unused there.
+    implementation(libs.languagetool.ru) { isTransitive = false }
+    implementation(libs.english.pos.dict) { isTransitive = false }
+    implementation(libs.morfologik.stemming)
+    implementation(libs.petrovich)
+
     // Store code is tested against a real Postgres. Mocking it would prove that the mock
     // behaves like the mock.
     //
@@ -52,4 +60,14 @@ dependencies {
     // provider's request shape and its handling of a refusal are both testable without a
     // sidecar — and therefore in CI, which reaches no network.
     testImplementation(libs.ktor.client.mock)
+}
+
+// The domain's own source, which one test reads for the wording this build puts into a prompt. Declared
+// for the reason `:archtest` declares what its rules read: a file opened at run time is not an input
+// Gradle knows of, and an undeclared one leaves the test skipped after its first pass.
+val promptSources = project(":domain").layout.projectDirectory.dir("src/main/kotlin")
+
+tasks.test {
+    inputs.dir(promptSources).withPropertyName("promptSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("mainbrain.promptSources", promptSources.asFile.absolutePath)
 }

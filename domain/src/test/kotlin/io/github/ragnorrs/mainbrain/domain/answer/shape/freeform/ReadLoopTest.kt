@@ -82,13 +82,6 @@ class ReadLoopTest {
     }
 
     @Test
-    fun `whoever a read names is carried out as somebody the store has a name for`(): Unit = runBlocking {
-        val model = FakeModelProvider(listOf(Reply.calling("probe"), Reply.of(DONE)))
-        val settled = loop(model, Reading(reads = listOf(FakeRead(people = setOf("John Smith"))))).settle()
-        assertEquals(setOf("John Smith"), settled.exchange.parties)
-    }
-
-    @Test
     fun `a span the ranking already offered keeps its number`(): Unit = runBlocking {
         // One piece of evidence offered two numbers is cited twice and shown to the reader twice.
         val model = FakeModelProvider(listOf(Reply.calling("probe"), Reply.of(DONE)))
@@ -512,7 +505,6 @@ class ReadLoopTest {
         private val pieces: List<Piece> = emptyList(),
         private val refusing: String? = null,
         private val failing: Exception? = null,
-        private val people: Set<String> = emptySet(),
     ) : CorpusRead {
 
         override val spec = ToolSpec(name, "A read for a test.")
@@ -523,7 +515,7 @@ class ReadLoopTest {
             asked += arguments
             failing?.let { throw it }
             return refusing?.let { Found.Refused(it) }
-                ?: Found.Held("What was read.", pieces, "Nothing further.", people)
+                ?: Found.Held("What was read.", pieces, "Nothing further.")
         }
     }
 

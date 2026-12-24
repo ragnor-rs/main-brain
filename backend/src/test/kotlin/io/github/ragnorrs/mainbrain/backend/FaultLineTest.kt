@@ -33,10 +33,10 @@ class FaultLineTest {
 
         assertTrue(line.contains("not the same as an empty corpus"))
         assertTrue(
-            line.contains("[CLAIM] a finding cited to nothing"),
-            "The reply is not in the line, so which of the format's rules dropped it is a guess. " +
-                "That guess is the whole cost this line exists to remove: $line",
+            line.contains("34 character(s)") && line.contains("opened with [CLAIM]"),
+            "How much came back and the marker it opened with are what is left to tell why: $line",
         )
+        assertFalse(line.contains("a finding"), "A reply names people, so none of its words may be here: $line")
     }
 
     @Test
@@ -63,31 +63,11 @@ class FaultLineTest {
     }
 
     @Test
-    fun `a long reply is cut to the bound and says how much there was`() {
-        // A reply is model output sized by a shape's ceiling. Printed whole, one degraded request
-        // writes thousands of characters into the log for every answer that could not be given.
-        //
-        // Markerless rather than long-with-a-marker: a reply opening on [VARIANT] and continuing into
-        // prose is one the reader accepts, so reporting it as unreadable is a state `Fault.Unreadable`
-        // now refuses to be built in. The fixture has to be a reply that genuinely does not parse.
-        val reply = "x".repeat(5_010)
+    fun `a reply with no marker of this build's says so and is not quoted`() {
+        val line = BackendContainer.fault(SHAPE, 1, Fault.Unreadable(answered("[Zorvex] agreed to pay")))
 
-        val line = BackendContainer.fault(SHAPE, 1, Fault.Unreadable(answered(reply)))
-
-        assertTrue(line.contains("5010 character(s)"), "The line does not say how much was left out: $line")
-        assertTrue(line.contains("x".repeat(600)), "Less than the bound reached the line: $line")
-        assertFalse(
-            line.contains("x".repeat(601)),
-            "More than the bound reached the line, so one degraded request can write a wall of it.",
-        )
-    }
-
-    @Test
-    fun `a reply short enough to read whole is not cut`() {
-        val line = BackendContainer.fault(SHAPE, 1, Fault.Unreadable(answered("no markers at all")))
-
-        assertTrue(line.contains("It read: no markers at all"))
-        assertFalse(line.contains("character(s)"), "A reply given whole should not also be counted: $line")
+        assertTrue(line.contains("no marker"), line)
+        assertFalse(line.contains("Zorvex"), line)
     }
 
     @Test
@@ -124,7 +104,8 @@ class FaultLineTest {
         )
 
         assertTrue(truncated.contains("ran out of room"))
-        assertTrue(truncated.contains("Half an ans"))
+        assertTrue(truncated.contains("[VARIANT]"))
+        assertFalse(truncated.contains("Half an ans"))
         assertTrue(paused.contains("stopped mid-flight"))
         assertTrue(paused.contains("mid-flight"))
     }
@@ -137,10 +118,7 @@ class FaultLineTest {
     }
 
     @Test
-    fun `a citation that could not be read is named as written and apart from the identifiers`() {
-        // Apart for the reason `Fault.Ungrounded.unreadable` gives. Quoted because a citation is a
-        // comma-delimited piece and so may carry spaces: unquoted, one the model wrote as several
-        // words would read as several citations.
+    fun `citations that could not be read are counted, apart from the identifiers and not quoted`() {
         val line = BackendContainer.fault(
             SHAPE,
             1,
@@ -149,19 +127,13 @@ class FaultLineTest {
                 of = 3,
                 claims = 2,
                 dropped = 1,
-                unreadable = listOf("the thread with finance"),
+                unreadable = listOf("the thread with Zorvex", "another"),
             ),
         )
 
-        assertTrue(
-            line.contains("\"the thread with finance\""),
-            "The citation is not quoted, so the words the model wrote read as several: $line",
-        )
-        assertTrue(line.contains("Unreadable"), line)
-        assertTrue(
-            line.indexOf("MESSAGE/TELEGRAM/42#0") < line.indexOf("the thread with finance"),
-            "The unreadable citation is mixed in with the identifiers rather than named apart: $line",
-        )
+        assertTrue(line.contains("Unreadable: 2"), line)
+        assertTrue(line.indexOf("MESSAGE/TELEGRAM/42#0") < line.indexOf("Unreadable"), line)
+        assertFalse(line.contains("Zorvex"), line)
     }
 
     @Test
@@ -221,7 +193,7 @@ class FaultLineTest {
                 line.contains(Regex("\\b0 \\w+\\(s\\)")),
                 "A count of something that never happened was reported: $line",
             )
-            assertTrue(line.contains("\"two\""), "The citation that did fail is not named: $line")
+            assertTrue(line.contains("Unreadable: 1"), "The citation that did fail is not counted: $line")
         }
     }
 
