@@ -61,6 +61,6 @@ private val ACCOUNT_SETTINGS = listOf(
     "TELEGRAM_ONLY_CHATS",
 )
 
-private val QUOTED = Regex("""(["'])(.*)\1(?:\s+#.*)?""")
+private val QUOTED = Regex("""(["'])(.*?)\1(?:\s+#.*)?""")
 
 private val COMMENT = Regex("""(?:^|\s+)#.*$""")

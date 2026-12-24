@@ -174,8 +174,12 @@ esac
 # other account is described: beside others this one may be left out, and what each needs is left to
 # the process, which names the file and the variable it wanted.
 accounts=${TELEGRAM_ACCOUNTS_HOST_PATH:-$(sed -n "s/^TELEGRAM_ACCOUNTS_HOST_PATH=//p" .env | tail -1)}
-# Compose takes quotes off a value, so they are no part of the path.
+# As Compose reads it: a comment after the value and the quotes around it are no part of the path,
+# and a leading `~` is the home directory.
+accounts=${accounts%%[[:space:]]#*}
 accounts=${accounts//[\"\']/}
+accounts=${accounts%"${accounts##*[![:space:]]}"}
+[[ $accounts == "~"* ]] && accounts=$HOME${accounts#"~"}
 if [[ ${#SERVICES[@]} -eq 0 ]] && ! compgen -G "${accounts:-accounts}/*.env" >/dev/null; then
   for variable in TELEGRAM_API_ID TELEGRAM_API_HASH TELEGRAM_PHONE; do
     value=$(sed -n "s/^${variable}=//p" .env | tail -1)

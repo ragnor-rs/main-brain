@@ -3234,6 +3234,7 @@ main-brain/
 ├── config/detekt.yml
 ├── ruff.toml                        # the style; `ci.yml`'s path list decides what is read
 ├── .env.example                     # every variable the stack reads
+├── accounts/                        # a further Telegram account per git-ignored file
 ├── .github/workflows/ci.yml         # jvm · python · docs · compose · shell
 ├── .github/workflows/mjolnir-*.yml  # the toolkit's gates: documents · end-to-end register
 ├── .mjolnir/                        # the checkers those gates run, rendered by the toolkit
@@ -3358,7 +3359,7 @@ main-brain/
 │   ├── Dockerfile                   # the only image to carry TDLib
 │   └── <src>/ingest/
 │       ├── Main.kt · IngestContainer.kt    # composition root for this process
-│       ├── config/IngestConfig.kt   # fromEnv()
+│       ├── config/                  # IngestConfig.fromEnv() · AccountFiles
 │       ├── source/                  # one reader per source; each an adapter but the
 │       │   │                        #   last, which reads an archive on arrival
 │       │   ├── telegram/            # TDLib user session; owns its position and backoff
@@ -3740,10 +3741,13 @@ it.
 
 - Every service reads configuration from the environment through a `fromEnv()`
   factory that fails fast on a missing required value. `.env.example` documents
-  every variable; `.env` is git-ignored.
+  every variable; `.env` is git-ignored. The one thing read from files is each further
+  Telegram account, which `accounts/account.env.example` documents and whose files are
+  git-ignored too.
 - **Every adapter owns its own credential**, with a documented location and a
-  rotation path. Telegram session files and API credentials live outside the project
-  tree and are never committed: they are the highest-value secrets in the system,
+  rotation path. Telegram session files live outside the project tree, API credentials
+  in the git-ignored files above, and neither is ever committed: they are the
+  highest-value secrets in the system,
   because possession of either is possession of a live account.
 - The bot↔backend hop is protected by a shared secret header, and every other route the
   backend serves takes that secret or a session a person signed in to the app with,

@@ -185,7 +185,7 @@ class IngestConfigTest {
     private val second = """
         # The account that reads one group.
         TELEGRAM_API_ID=67890
-        TELEGRAM_API_HASH="another hash"
+        TELEGRAM_API_HASH="another hash" # of the "sales" application, not "main"
 
         TELEGRAM_PHONE=+995555111111   # in international form
         TELEGRAM_ONLY_CHATS=-1001234
