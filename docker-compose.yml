@@ -449,13 +449,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    # Further accounts to read, each with the values of its own, so adding one edits no tracked
-    # file. Absent on an installation that reads one. TELEGRAM_ACCOUNTS is set there and is
-    # deliberately not named below: `environment` wins over this file, so an unset value passed
-    # through empty would hide the list.
-    env_file:
-      - path: .env.accounts
-        required: false
     environment:
       DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-mainbrain}
       DATABASE_USER: ${POSTGRES_USER:-mainbrain}
@@ -491,6 +484,8 @@ services:
       # Where the session lives *inside* the container, which must agree with the mount below.
       # Named in both places so the two cannot drift apart.
       TELEGRAM_SESSION_DIRECTORY: /var/lib/mainbrain/session
+      # The same for the files that describe further accounts, one per account.
+      TELEGRAM_ACCOUNTS_DIRECTORY: /etc/mainbrain/accounts
       # No ANTHROPIC_API_KEY. This container holds live session credentials; capture needs no
       # model access, and putting the key here would put it beside a logged-in account.
     volumes:
@@ -518,6 +513,9 @@ services:
       # logged-in account; and run one ingest container at a time, because the library locks its
       # store and two would fight over it.
       - ${TELEGRAM_SESSION_HOST_PATH:-ingest-session}:/var/lib/mainbrain/session
+      # Further accounts, a file each. The process reads them as it starts, so a changed one is
+      # picked up by a restart; Compose does not see that a mounted file changed.
+      - ${TELEGRAM_ACCOUNTS_HOST_PATH:-./accounts}:/etc/mainbrain/accounts:ro
 
 volumes:
   postgres-data:

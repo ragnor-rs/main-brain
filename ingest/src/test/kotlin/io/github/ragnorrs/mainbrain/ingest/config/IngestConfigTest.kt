@@ -4,8 +4,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.time.Instant
+import kotlin.io.path.writeText
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
@@ -28,7 +30,8 @@ class IngestConfigTest {
         "TELEGRAM_PHONE" to "+995555000000",
     )
 
-    private fun read(environment: Map<String, String?>) = IngestConfig.fromEnv { environment[it] }
+    private fun read(environment: Map<String, String?>, files: Map<String, String> = emptyMap()) =
+        IngestConfig.fromEnv({ environment[it] }, { files })
 
     @Test
     fun `the required values are read, and the rest have defaults`() {
@@ -179,65 +182,110 @@ class IngestConfigTest {
         assertEquals(Instant.parse("2024-01-01T00:00:00Z"), config.limits.reachBackTo)
     }
 
-    private val two = complete + mapOf(
-        "TELEGRAM_ACCOUNTS" to "main, second",
-        "TELEGRAM_EXCLUDED_CHATS" to "900",
-        "TELEGRAM_API_ID_SECOND" to "67890",
-        "TELEGRAM_API_HASH_SECOND" to "another hash",
-        "TELEGRAM_PHONE_SECOND" to "+995555111111",
-        "TELEGRAM_ONLY_CHATS_SECOND" to "-1001234",
-    )
+    private val second = """
+        # The account that reads one group.
+        TELEGRAM_API_ID=67890
+        TELEGRAM_API_HASH="another hash"
+
+        TELEGRAM_PHONE=+995555111111   # in international form
+        TELEGRAM_ONLY_CHATS=-1001234
+    """.trimIndent()
+
+    private val excluding = complete + ("TELEGRAM_EXCLUDED_CHATS" to "900")
+
+    private fun refusal(files: Map<String, String>, environment: Map<String, String?> = complete): String =
+        assertFailsWith<IllegalStateException>("$files was accepted") { read(environment, files) }.message.orEmpty()
 
     /** Everything that differs per account differs, and the first is exactly what it was alone. */
     @Test
     fun `each account has its own application, session and scope`() {
-        val (main, second) = read(two).accounts
+        val (main, other) = read(excluding, mapOf("sales" to second)).accounts
 
-        assertEquals(read(two - "TELEGRAM_ACCOUNTS").accounts.single(), main)
-        assertEquals("second", second.account.name)
-        assertEquals(67_890, second.session.apiId)
-        assertEquals("another hash", second.session.apiHash)
-        assertEquals("+995555111111", second.session.phoneNumber)
-        assertEquals(Path.of("/var/lib/mainbrain/session/accounts/second"), second.session.directory)
-        assertEquals(emptySet<Long>(), second.excludedChats)
-        assertEquals(setOf(-1_001_234L), second.onlyChats)
+        assertEquals(read(excluding).accounts.single(), main)
+        assertEquals("sales", other.account.name)
+        assertEquals(67_890, other.session.apiId)
+        assertEquals("another hash", other.session.apiHash)
+        assertEquals("+995555111111", other.session.phoneNumber)
+        assertEquals(Path.of("/var/lib/mainbrain/session/accounts/sales"), other.session.directory)
+        assertEquals(emptySet<Long>(), other.excludedChats)
+        assertEquals(setOf(-1_001_234L), other.onlyChats)
+    }
+
+    @Test
+    fun `ten further accounts are ten files`() {
+        val files = (1..10).associate { "team$it" to second.replace("67890", "6789$it") }
+
+        assertEquals(listOf("main") + files.keys, read(complete, files).accounts.map { it.account.name })
     }
 
     /** One of its values missing must not borrow the first account's, which would read as working. */
     @Test
-    fun `an account's own credential is required, by its own name`() {
-        listOf("TELEGRAM_API_ID_SECOND", "TELEGRAM_API_HASH_SECOND", "TELEGRAM_PHONE_SECOND").forEach { name ->
-            val failure = assertFailsWith<IllegalStateException>("$name was not required") { read(two - name) }
-            assertTrue(name in failure.message.orEmpty()) { "Did not name $name: ${failure.message}" }
+    fun `an account's own credential is required, and the file is named`() {
+        listOf("TELEGRAM_API_ID", "TELEGRAM_API_HASH", "TELEGRAM_PHONE").forEach { name ->
+            val without = second.lines().filterNot { it.startsWith(name) }.joinToString("\n")
+            listOf(without, "$without\n$name=", "$without\n$name=  # to fill in").forEach { text ->
+                val said = refusal(mapOf("sales" to text))
+                assertTrue("sales.env" in said && name in said) { "Did not name the file and $name: $said" }
+            }
         }
     }
 
     @Test
     fun `two accounts given one application are refused`() {
-        val failure = assertFailsWith<IllegalStateException> { read(two + ("TELEGRAM_API_ID_SECOND" to "12345")) }
+        val said = refusal(mapOf("sales" to second.replace("67890", "12345")))
 
-        assertTrue("TELEGRAM_API_ID" in failure.message.orEmpty())
-        assertTrue("second" in failure.message.orEmpty())
+        assertTrue("TELEGRAM_API_ID" in said && "sales" in said) { said }
     }
 
     @Test
-    fun `a list that names no account, one twice or one badly stops the process`() {
-        listOf(",", "main,main", "main,2nd", "main,Second").forEach { list ->
-            val failure = assertFailsWith<IllegalStateException>("'$list' was accepted") {
-                read(two + ("TELEGRAM_ACCOUNTS" to list))
-            }
-            assertTrue("TELEGRAM_ACCOUNTS" in failure.message.orEmpty())
+    fun `a file whose name cannot be an account's stops the process`() {
+        listOf("2nd", "Sales", "sales team", "main").forEach { label ->
+            val said = refusal(mapOf(label to second))
+            assertTrue("$label.env" in said) { "Did not name $label.env: $said" }
         }
+    }
+
+    /**
+     * A misspelt exclusion read leniently is a chat that is no longer excluded, and a line may hold a
+     * credential, so what is refused is told by its number.
+     */
+    @Test
+    fun `a line that is no setting of an account is refused by number, without its text`() {
+        listOf("TELEGRAM_EXCLUDED_CHAT=900", "a secret pasted alone", "=900", "TELEGRAM_PHONE=900").forEach { line ->
+            val said = refusal(mapOf("sales" to "$second\n$line"))
+            assertTrue("sales.env: line 7" in said) { "Did not name the line: $said" }
+            assertTrue("900" !in said && "secret" !in said) { "Repeated the line: $said" }
+        }
+    }
+
+    @Test
+    fun `the first account is left out by leaving its values empty, and never by leaving out one`() {
+        val names = listOf("TELEGRAM_API_ID", "TELEGRAM_API_HASH", "TELEGRAM_PHONE")
+        val files = mapOf("sales" to second)
+
+        assertEquals("sales", read(complete + names.map { it to "" }, files).accounts.single().account.name)
+        names.forEach { name -> assertTrue(name in refusal(files, complete + (name to ""))) }
+    }
+
+    @Test
+    fun `the directory is the list of accounts, and one that is not there lists none`(@TempDir directory: Path) {
+        listOf("sales.env", "ops.env", "account.env.example", "sales.env~", ".env").forEach { name ->
+            directory.resolve(name).writeText(second)
+        }
+
+        assertEquals(mapOf("ops" to second, "sales" to second), accountFiles(directory))
+        assertEquals(emptyMap<String, String>(), accountFiles(directory.resolve("missing")))
     }
 
     /** A sign-in for a guessed account spends an attempt on the wrong one. */
     @Test
     fun `the account is named where there are several, and need not be where there is one`() {
         assertEquals("main", read(complete).account(null).account.name)
-        assertEquals("second", read(two).account("second").account.name)
+        val two = read(complete, mapOf("sales" to second))
+        assertEquals("sales", two.account("sales").account.name)
         listOf(null, "third").forEach { name ->
-            val failure = assertFailsWith<IllegalStateException> { read(two).account(name) }
-            assertTrue("main, second" in failure.message.orEmpty()) { "Did not list them: ${failure.message}" }
+            val failure = assertFailsWith<IllegalStateException> { two.account(name) }
+            assertTrue("main, sales" in failure.message.orEmpty()) { "Did not list them: ${failure.message}" }
         }
     }
 }

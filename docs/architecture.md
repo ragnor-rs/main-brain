@@ -352,8 +352,8 @@ one batch at a time, since two accounts in one conversation carry the same rows.
 account is a label in configuration with the values it needs: its application, its
 number, its conversation scope. The label is not a number or a handle, it outlives a
 sign-in, and it belongs to one account for good, because state and some identifiers are
-kept under it. The first is `main`. An account taken out of the list is no longer read,
-and what it captured stays.
+kept under it. The first is `main`, and each other one is a file called after it. An
+account whose file is removed is no longer read, and what it captured stays.
 
 ### The port
 

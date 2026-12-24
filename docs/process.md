@@ -347,9 +347,12 @@ stack it leaves.
   containers reading one session directory cannot run together. Repeated sign-ins can soft-lock the
   account for about a day, so the service never initiates one, a session file is never copied
   between machines, and where the session lives is settled in `.env` before signing in.
-- **A further account is a label and its values in `.env.accounts`**, copied from
-  `.env.accounts.example`, then a deploy of `ingest` and a sign-in. Taking one out is removing its
-  label from the list, and what it captured stays. How each account stands is read from the store:
+- **A further account is a file in `accounts/`**, called after it and copied from
+  `accounts/account.env.example`: `accounts/sales.env` is the account `sales`. `docker compose
+  restart ingest` reads it, and then it is signed in. Taking one out is removing its file and
+  restarting, and what it captured stays. The files are git-ignored, and
+  `TELEGRAM_ACCOUNTS_HOST_PATH` in `.env` points every checkout at one set of them. How each
+  account stands is read from the store:
 
   ```bash
   docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT source, account, complete_through, last_success_at, last_failure_at, last_failure_kind, last_failure_note, backfill_complete, backfill_reached FROM ingest_state"'

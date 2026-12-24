@@ -170,14 +170,13 @@ esac
 # would bring the whole stack up and leave one container restarting — and the stack check
 # asserts all five are running, so it reads as a broken deploy rather than an unset variable.
 # Read out of `.env` rather than the environment, because that is the file Compose will read.
-# Only on a full deploy: a selective one may legitimately not touch ingest at all. And only while
-# the account they describe is read: `.env.accounts` may list others and leave it out. What those
-# need is left to the process, which names the variable it wanted.
-accounts=
-[[ -f .env.accounts ]] && accounts=$(sed -n "s/^TELEGRAM_ACCOUNTS=//p" .env.accounts | tail -1)
-# Compose takes quotes off a value, so they are no part of the list.
-accounts=${accounts//[[:space:]\"\']/}
-if [[ ${#SERVICES[@]} -eq 0 && ( -z $accounts || ,$accounts, == *,main,* ) ]]; then
+# Only on a full deploy: a selective one may legitimately not touch ingest at all. And only where no
+# other account is described: beside others this one may be left out, and what each needs is left to
+# the process, which names the file and the variable it wanted.
+accounts=${TELEGRAM_ACCOUNTS_HOST_PATH:-$(sed -n "s/^TELEGRAM_ACCOUNTS_HOST_PATH=//p" .env | tail -1)}
+# Compose takes quotes off a value, so they are no part of the path.
+accounts=${accounts//[\"\']/}
+if [[ ${#SERVICES[@]} -eq 0 ]] && ! compgen -G "${accounts:-accounts}/*.env" >/dev/null; then
   for variable in TELEGRAM_API_ID TELEGRAM_API_HASH TELEGRAM_PHONE; do
     value=$(sed -n "s/^${variable}=//p" .env | tail -1)
     [[ -n ${value//[[:space:]]/} ]] || die "$variable is empty in .env, and the ingest process

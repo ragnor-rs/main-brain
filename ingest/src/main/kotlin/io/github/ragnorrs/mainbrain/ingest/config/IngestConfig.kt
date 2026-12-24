@@ -45,7 +45,7 @@ internal data class IngestConfig(
             accounts.singleOrNull() ?: error("Several accounts are configured, so name one of them: $labels.")
         } else {
             accounts.firstOrNull { it.account.name == name }
-                ?: error("No account is called '$name' in TELEGRAM_ACCOUNTS. Configured: $labels.")
+                ?: error("No account is called '$name'. Configured: $labels.")
         }
     }
 
@@ -54,10 +54,13 @@ internal data class IngestConfig(
         /**
          * Read the configuration, or say what is missing.
          *
-         * The reader is a parameter so that this can be exercised without an environment, which
-         * is also why nothing here calls `System.getenv` directly.
+         * The readers are parameters so that this can be exercised without an environment or a
+         * directory, which is also why nothing here calls `System.getenv` directly.
          */
-        fun fromEnv(env: (String) -> String? = System::getenv) = IngestConfig(
+        fun fromEnv(
+            env: (String) -> String? = System::getenv,
+            files: (Path) -> Map<String, String> = ::accountFiles,
+        ) = IngestConfig(
             store = StoreConfig(
                 url = env.required("DATABASE_URL"),
                 user = env.required("DATABASE_USER"),
@@ -74,7 +77,7 @@ internal data class IngestConfig(
             // which is a budget rather than a lock. Either way the second stack is the one that
             // does not need to read.
             ingesting = env.flag("INGEST_ENABLED") ?: DEFAULT_INGESTING,
-            accounts = env.accounts(),
+            accounts = env.accounts(files(Path.of(env.optional(ACCOUNTS) ?: DEFAULT_ACCOUNTS_DIRECTORY))),
             limits = TelegramLimits(
                 betweenPages = env.seconds("TELEGRAM_SECONDS_BETWEEN_PAGES") ?: DEFAULT_BETWEEN_PAGES,
                 // A source time, in the form a source time is written everywhere else. Absent
@@ -86,22 +89,23 @@ internal data class IngestConfig(
         )
 
         /**
-         * The accounts this deployment reads, which is a list of labels and a set of values each.
+         * The accounts this deployment reads: the one its own variables describe, and one per file.
          *
-         * An installation that names none reads one, from the unlabelled variables. Any other
-         * account reads the same variables with its label behind them, so adding one is a line in
-         * the list and its own values, and taking one out is removing it from the list.
+         * A file is called after its account and sets the same variables, so adding an account is
+         * adding a file and taking one out is removing it. The first is read unless there are
+         * others and none of its three values is given, which is how it is taken out.
          *
          * **One application per account.** The registration belongs to the account that made it,
          * and accounts sharing one share its standing with the platform — so a repeated
          * identifier is refused here rather than found out about there.
          */
-        private fun ((String) -> String?).accounts(): List<TelegramAccount> {
-            val labels = optional(ACCOUNTS)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
-                ?: listOf(SourceAccount.MAIN)
-            if (labels.isEmpty()) error("$ACCOUNTS names no account.")
-            if (labels.distinct().size != labels.size) error("$ACCOUNTS names an account twice: $labels.")
-            val accounts = labels.map { account(it) }
+        private fun ((String) -> String?).accounts(files: Map<String, String>): List<TelegramAccount> {
+            val main = if (files.isEmpty() || CREDENTIAL.any { optional(it) != null }) {
+                listOf(account(SourceAccount.MAIN))
+            } else {
+                emptyList()
+            }
+            val accounts = main + files.map { (label, text) -> filed(label, text) }
             accounts.groupBy { it.session.apiId }.values.firstOrNull { it.size > 1 }?.let { sharing ->
                 error(
                     "Accounts ${sharing.map { it.account.name }} are given one TELEGRAM_API_ID. " +
@@ -111,25 +115,35 @@ internal data class IngestConfig(
             return accounts
         }
 
-        private fun ((String) -> String?).account(label: String): TelegramAccount {
+        /** The account one file describes. Every complaint about it names the file. */
+        private fun ((String) -> String?).filed(label: String, text: String): TelegramAccount = try {
+            if (label == SourceAccount.MAIN) error("this name is the account's whose values are in the environment.")
+            account(label, accountSettings(text)::get)
+        } catch (refused: IllegalStateException) {
+            throw IllegalStateException("$label$ACCOUNT_FILE: ${refused.message}", refused)
+        }
+
+        private fun ((String) -> String?).account(
+            label: String,
+            own: (String) -> String? = this,
+        ): TelegramAccount {
             val account = runCatching { SourceAccount(Source.TELEGRAM, label) }
-                .getOrElse { error("$ACCOUNTS: '$label' cannot be an account's name. ${it.message}") }
+                .getOrElse { error("'$label' cannot be an account's name. ${it.message}") }
             val isMain = label == SourceAccount.MAIN
-            fun named(variable: String) = if (isMain) variable else "${variable}_${label.uppercase()}"
             val directory = Path.of(optional("TELEGRAM_SESSION_DIRECTORY") ?: DEFAULT_SESSION_DIRECTORY)
             return TelegramAccount(
                 account = account,
                 session = TelegramSession(
-                    apiId = required(named("TELEGRAM_API_ID")).toIntOrNull()
-                        ?: error("${named("TELEGRAM_API_ID")} must be the number from the application registration."),
-                    apiHash = required(named("TELEGRAM_API_HASH")),
+                    apiId = own.required("TELEGRAM_API_ID").toIntOrNull()
+                        ?: error("TELEGRAM_API_ID must be the number from the application registration."),
+                    apiHash = own.required("TELEGRAM_API_HASH"),
                     // The account, read by the sign-in mode and by nothing else. The service is
                     // deliberately given no number: handing one to the client library is what makes
                     // it submit one, and submitting one is what makes the platform send a code — so
                     // a service that did it would spend a sign-in attempt every time it started, on
                     // a code nobody can type. Required all the same, because it names which account
                     // the session must be, and the mode that needs it is the one that matters.
-                    phoneNumber = required(named("TELEGRAM_PHONE")),
+                    phoneNumber = own.required("TELEGRAM_PHONE"),
                     // Below the directory the deployment mounts, so another account needs no
                     // volume of its own. The library locks one directory per session, so the two
                     // are as separate as two volumes would make them.
@@ -139,11 +153,11 @@ internal data class IngestConfig(
                 // both of which hold this system's output rather than anyone's business. They are
                 // identifiers rather than titles because a title is renameable by anyone in the
                 // group, and the exclusion that matters most is the one that must not lapse quietly.
-                excludedChats = chats(named("TELEGRAM_EXCLUDED_CHATS")),
+                excludedChats = own.chats("TELEGRAM_EXCLUDED_CHATS"),
                 // The inverse, and empty almost always: naming conversations here reads those and
                 // nothing else, which is how a first run is kept to a handful of them rather than an
                 // archive. An exclusion still wins, so the two need not know about each other.
-                onlyChats = chats(named("TELEGRAM_ONLY_CHATS")),
+                onlyChats = own.chats("TELEGRAM_ONLY_CHATS"),
             )
         }
 
@@ -212,8 +226,14 @@ internal data class IngestConfig(
                 ?: error("$name must be an instant such as 2024-01-01T00:00:00Z; '$value' is not one.")
         }
 
-        /** The labels of the accounts to read, separated by commas. Unset reads the one account. */
-        private const val ACCOUNTS = "TELEGRAM_ACCOUNTS"
+        /** Where the further accounts' files are, one per account. */
+        private const val ACCOUNTS = "TELEGRAM_ACCOUNTS_DIRECTORY"
+
+        /** A property of the image, as the session directory below is: the path Compose mounts them at. */
+        private const val DEFAULT_ACCOUNTS_DIRECTORY = "/etc/mainbrain/accounts"
+
+        /** What an account cannot be read without. */
+        private val CREDENTIAL = listOf("TELEGRAM_API_ID", "TELEGRAM_API_HASH", "TELEGRAM_PHONE")
 
         /**
          * Where the client library keeps its own store.
