@@ -2241,6 +2241,7 @@ class ApiTest {
             turns.filterKeys { it in messages }
 
         override suspend fun conversationsOf(subject: Subject, threads: Int) = refuse()
+        override suspend fun silentIn(subject: Subject, conversations: List<ExternalId>) = refuse()
 
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int) = refuse()
         override suspend fun textShare(conversation: ExternalId) = refuse()

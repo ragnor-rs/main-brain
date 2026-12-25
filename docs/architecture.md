@@ -508,13 +508,16 @@ conversation are each told their own list.
 |---|---|
 | A member is named by record identifier, never by name | a displayed name is not identity, and the person record may arrive later |
 | Each stay is a period, with when it was first and last seen, and when it ended | nothing is deleted; somebody who comes back opens a new period |
-| Only a complete list ends a period, and only for the account that stated it | a short or refused list says nothing about whoever it leaves out |
+| A complete list ends the period of whoever it leaves out, and only for the account that stated it | a short or refused list says nothing about whoever it leaves out |
+| A number given with no list ends every period that account had open | the source has stopped reporting who is there, and a list no longer given can never say who left |
 | The count is the source's number, never a count of the rows held | a list can be shorter than the conversation, and authorship measures who spoke |
 | A reading of members never moves the conversation's content time | its name has not changed, so nothing read from the name is owed again |
 
 **A person a list names becomes a person record**, by the same profile read an author gets,
 so somebody who has never written is a contact like any other and can be asked about by
-name. The people one pass asks about are bounded, and the rest follow on later passes.
+name. The people one pass asks about are bounded, and the rest follow on later passes. A
+refused lookup is asked again in smaller parts, until the one profile that is refused stands
+alone and waits a day.
 
 **For Telegram, a direct chat costs no request**: its identifier is the other person's, and
 the second member is the account the session reads through. A group or a channel is read at
@@ -1752,7 +1755,7 @@ did, then the threads they are in and have not written in by when anybody last d
 somebody only reads moves because others write in it, so ranked by recency alone it would
 displace the threads the subject took part in, and a question their own words answer would be
 answered from somebody else's. A membership that has ended reaches nothing, and neither does
-a conversation holding no message that may be shown.
+membership of a conversation holding no message that may be shown.
 
 | Shape | Subject it accepts |
 |---|---|
@@ -2427,7 +2430,8 @@ about what followed what. A rule reading the material forward would find its una
 a quieter thread or behind the window and answer something settled long ago; one sending the model to
 the instant on each block instead asks it to order every heading in the prompt to find a single turn,
 which was measured answering a request the thread had already moved past. So the retrieval picks the
-thread holding the newest turn and, within it, the turns from after the sender's own turn that
+thread holding the newest turn, passing over a room the person is in and has never written in unless
+there is nothing else, and, within it, the turns from after the sender's own turn that
 precedes the newest one not theirs — everything they have not answered — and renders a clause saying
 so. The turns a blank body keeps out of the material still count towards that boundary, a sender who
 replies with a file having replied. What the mark bounds is where the reply is aimed rather than what

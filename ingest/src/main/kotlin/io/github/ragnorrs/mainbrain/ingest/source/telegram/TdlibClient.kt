@@ -231,7 +231,7 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
             return group.memberCount.takeIf { it > 0 }?.let { TelegramMembership(people = it) }
         }
         val listed = request(TdApi.GetSupergroupMembers(supergroupId, TdApi.SupergroupMembersFilterRecent(), 0, limit))
-        return listed.members.orEmpty().toShape(counted = listed.totalCount)
+        return listed.members?.takeIf { it.isNotEmpty() }?.toShape(counted = listed.totalCount)
     }
 
     override suspend fun people(userIds: Set<Long>): List<TelegramPerson> {

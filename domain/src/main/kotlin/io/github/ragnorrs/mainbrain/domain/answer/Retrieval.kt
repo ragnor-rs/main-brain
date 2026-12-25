@@ -68,6 +68,8 @@ interface Retrieval {
      */
     suspend fun conversationsOf(subject: Subject, threads: Int): List<ExternalId>
 
+    suspend fun silentIn(subject: Subject, conversations: List<ExternalId>): Set<ExternalId>
+
     /**
      * The last [perConversation] messages of each of [conversations], in conversation order within
      * each.

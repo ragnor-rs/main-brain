@@ -18,6 +18,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import java.sql.Connection
 import java.sql.ResultSet
 import java.util.UUID
 
@@ -60,10 +61,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             val ofClients = if (clients.isEmpty()) {
                 emptyList()
             } else {
-                connection.prepareStatement(CLIENT_CONVERSATIONS).use { statement ->
-                    statement.bind { strings(clients.map { it.value.toString() }) }
-                    statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
-                }
+                connection.conversationsOfClients(clients)
             }
             val reached = if (contacts.isEmpty()) {
                 emptyList()
@@ -85,6 +83,31 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             (named + ofClients + reached).distinct()
         }
     }
+
+    override suspend fun silentIn(subject: Subject, conversations: List<ExternalId>): Set<ExternalId> {
+        val referents = (listOf(subject.focus) + subject.context).map { it.referent }
+        val contacts = referents.filterIsInstance<Referent.OfContact>().map { it.contact }
+        if (contacts.isEmpty() || conversations.isEmpty()) return emptySet()
+        val named = referents.filterIsInstance<Referent.OfConversation>().map { it.conversation }
+        val clients = referents.filterIsInstance<Referent.OfClient>().map { it.client }
+        return database.query { connection ->
+            val silent = connection.prepareStatement(SILENT_CONVERSATIONS).use { statement ->
+                statement.bind {
+                    strings(conversations.map { it.source.name })
+                    strings(conversations.map { it.nativeId })
+                    strings(connection.clustersOf(contacts).keys.map { it.value.toString() })
+                }
+                statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
+            }
+            silent.toSet() - named.toSet() - connection.conversationsOfClients(clients).toSet()
+        }
+    }
+
+    private fun Connection.conversationsOfClients(clients: List<EntityId>): List<ExternalId> =
+        prepareStatement(CLIENT_CONVERSATIONS).use { statement ->
+            statement.bind { strings(clients.map { it.value.toString() }) }
+            statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
+        }
 
     override suspend fun recentMessages(
         conversations: List<ExternalId>,
@@ -667,6 +690,25 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             ) ranked
             WHERE rank <= ?
             ORDER BY rank
+        """.trimIndent()
+
+        val SILENT_CONVERSATIONS = """
+            SELECT cv.source, cv.native_id
+            FROM unnest(?::text[], ?::text[]) AS asked (source, native_id)
+            JOIN conversation cv ON cv.source = asked.source AND cv.native_id = asked.native_id
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM unnest(?::uuid[]) AS cluster (member)
+                JOIN contact c ON c.id = cluster.member
+                WHERE (cv.source = c.record_source AND split_part(cv.native_id, '/', 1) = c.record_native_id)
+                   OR EXISTS (
+                       SELECT 1
+                       FROM message m
+                       WHERE m.conversation_id = cv.id
+                         AND m.author_source = c.record_source
+                         AND m.author_native_id = c.record_native_id
+                   )
+            )
         """.trimIndent()
 
         /**

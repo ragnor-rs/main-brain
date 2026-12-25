@@ -103,7 +103,7 @@ internal class TelegramSource(
      */
     private var signedInAs: Long? = null
 
-    private val memberships = Memberships(limits.membersEvery)
+    private val memberships = Memberships(limits.membersEvery, limits.profilePage)
 
     /** Work units this process has already registered with the plan, for the same reason. */
     private val planned = mutableSetOf<WorkUnitId>()
@@ -988,8 +988,12 @@ internal class TelegramSource(
     }
 
     private suspend fun membersProfiles(known: Set<Long>, self: Long?): Profiles {
-        val met = memberships.unprofiled(known, limits.profilePage)
-        return profiles(met, self).also { if (it.asked.isEmpty()) memberships.giveUpOn(met) }
+        val now = timing.clock.instant()
+        val met = memberships.unprofiled(known, now)
+        if (met.isEmpty()) return Profiles()
+        return profiles(met, self).also {
+            if (it.asked.isEmpty()) memberships.refused(met, now) else memberships.answered()
+        }
     }
 
     /**

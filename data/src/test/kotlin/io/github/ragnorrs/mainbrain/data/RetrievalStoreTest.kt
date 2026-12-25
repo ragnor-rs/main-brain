@@ -248,6 +248,7 @@ class RetrievalStoreTest {
         val subject = subjectOf(Referent.OfContact(aContact(author)))
         assertEquals(listOf(wrote), retrieval.conversationsOf(subject, threads = 1))
         assertEquals(listOf(wrote, sits), retrieval.conversationsOf(subject, threads = 5))
+        assertEquals(setOf(sits), retrieval.silentIn(subject, listOf(wrote, sits)))
     }
 
     @Test
@@ -274,7 +275,9 @@ class RetrievalStoreTest {
         val room = aConversation("a room they wrote in")
         write(room, listOf(message(room, "in a room", author = counterpart, at = LATEST)))
 
-        assertEquals(listOf(direct, room), reachedBy(counterpart, threads = 5))
+        val subject = subjectOf(Referent.OfContact(aContact(counterpart)))
+        assertEquals(listOf(direct, room), retrieval.conversationsOf(subject, threads = 5))
+        assertEquals(emptySet<ExternalId>(), retrieval.silentIn(subject, listOf(direct, room)))
     }
 
     @Test

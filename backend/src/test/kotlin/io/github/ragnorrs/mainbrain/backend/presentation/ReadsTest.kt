@@ -700,6 +700,9 @@ class ReadsTest {
 
         override suspend fun conversationsOf(subject: Subject, threads: Int) =
             error("Nothing here starts from a subject.")
+
+        override suspend fun silentIn(subject: Subject, conversations: List<ExternalId>) =
+            error("Nothing here starts from a subject.")
     }
 
     private companion object {

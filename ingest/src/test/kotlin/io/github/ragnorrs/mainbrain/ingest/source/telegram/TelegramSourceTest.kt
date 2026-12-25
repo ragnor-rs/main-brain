@@ -20,6 +20,7 @@ import java.time.Instant
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -1064,6 +1065,24 @@ class TelegramSourceTest {
         val met = (1..3).flatMap { telegram.next()!!.persons.map { person -> person.externalId.nativeId } }
 
         assertEquals((1..5).map { "$it" }, met)
+    }
+
+    @Test
+    fun `one refused profile costs nobody else met theirs, and is asked for again a day later`(): Unit = runBlocking {
+        client.chats = (1L..5L).map { chat(it) }
+        client.profiles = (1L..5L).associateWith { TelegramPerson(it, displayName = "person $it") }
+        client.faultOnPeopleIncluding = 3
+        val telegram = source()
+
+        val met = (1..12).flatMap { telegram.next()?.persons.orEmpty() }.map { it.externalId.nativeId }
+        assertEquals(setOf("1", "2", "4", "5"), met.toSet())
+        val asks = client.peopleAsks.size
+        telegram.next()
+        assertEquals(asks, client.peopleAsks.size)
+
+        client.faultOnPeopleIncluding = null
+        clock.advance(25.hours)
+        assertEquals(listOf(person(3)), telegram.next()!!.persons.map { it.externalId })
     }
 
     @Test

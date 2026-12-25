@@ -452,8 +452,8 @@ class DraftShape(
             carries they all carry.
 
             A message is marked with who sent it, as "Sent by". The material spans several threads,
-            some of them rooms the subject writes in alongside others, so attribute a message to the
-            person marked on it and to nobody else. A message carrying no "Sent by" was written by
+            some of them rooms the subject shares with others and may have written nothing in, so
+            attribute a message to the person marked on it and to nobody else. A message carrying no "Sent by" was written by
             somebody the corpus does not name: do not attribute it to the subject, and do not invent
             a name for it.
 
@@ -681,7 +681,13 @@ private class RetrieveDraft(
         val subject = exchange.subject ?: return Progress.Carried(exchange)
 
         val conversations = retrieval.conversationsOf(subject, THREADS)
-        val recent = retrieval.recentMessages(conversations, MESSAGES)
+        val (silent, spoken) = retrieval.silentIn(subject, conversations).let { quiet ->
+            conversations.partition { it in quiet }
+        }
+        val exchanged = retrieval.recentMessages(spoken, MESSAGES)
+        val overheard = if (silent.isEmpty()) emptyList() else retrieval.recentMessages(silent, MESSAGES)
+        val recent = exchanged + overheard
+        val answerable = exchanged.ifEmpty { overheard }
 
         // Comparable replies, asked for with the subject's own recent words rather than with the
         // request's. What was said to this person is what a comparable exchange resembles; the request
@@ -696,7 +702,7 @@ private class RetrieveDraft(
         // not the labels this layer puts around it: embedded with them, the index would be ranking
         // the corpus against a list of names, which finds whoever is mentioned most rather than the
         // exchanges this one resembles.
-        val latest = recent
+        val latest = answerable
             .filter { !it.text.isNullOrBlank() }
             .sortedByDescending { it.sourceTime }
             .take(SAMPLE)
@@ -739,7 +745,7 @@ private class RetrieveDraft(
         // the first of a repeated identifier and the thread comes first, so for the window itself
         // the live body wins and the index's copy of it is dropped.
         val threads = conversations.toSet()
-        val inLatest = latestExchange(recent, turns)
+        val inLatest = latestExchange(answerable, turns)
         return Progress.Carried(
             exchange.copy(
                 retrieved = Material.distinct(
@@ -821,8 +827,9 @@ private class RetrieveDraft(
      * **One thread, which is the thread holding the newest turn, and that is a narrower claim than
      * the mark's wording would bear.** A draft is one message sent to one place, so the exchange it
      * answers is in one conversation — the same conversation the channel rule composes for, reached
-     * here by the same route, which is what keeps the two from naming different threads. What
-     * decides which thread is recency alone, and recency across threads is not the same question as
+     * here by the same route, which is what keeps the two from naming different threads. A thread
+     * this person is in and has never written in is considered only where there is no other. What
+     * decides among the rest is recency alone, and recency across threads is not the same question as
      * which thread is *with* this person: the read deliberately ranks a one-to-one thread above a
      * room however quiet it has been, and this does not. So on a subject whose rooms are busier
      * than their own thread, the mark can land on a stretch of a room in which this person said

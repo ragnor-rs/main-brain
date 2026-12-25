@@ -15,16 +15,17 @@ internal fun Connection.recordMembership(conversationId: Long, membership: Membe
         }
         statement.executeUpdate()
     }
-    if (membership.members.isEmpty()) return
-    prepareStatement(SEEN).use { statement ->
-        statement.bind {
-            long(conversationId)
-            string(membership.account.name)
-            people(membership.members)
+    if (membership.members.isNotEmpty()) {
+        prepareStatement(SEEN).use { statement ->
+            statement.bind {
+                long(conversationId)
+                string(membership.account.name)
+                people(membership.members)
+            }
+            statement.executeUpdate()
         }
-        statement.executeUpdate()
+        if (!membership.complete) return
     }
-    if (!membership.complete) return
     prepareStatement(LEFT).use { statement ->
         statement.bind {
             long(conversationId)

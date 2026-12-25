@@ -92,11 +92,24 @@ class MembershipStoreTest {
         conversations.recordMembership(room, whole(known))
 
         conversations.recordMembership(room, Membership(MAIN, people = 40, members = setOf(met)))
-        conversations.recordMembership(room, Membership(MAIN, people = 41))
 
         assertEquals(setOf(known, met), conversations.membershipOf(room).map { it.person }.toSet())
         assertTrue(conversations.membershipOf(room).all { it.endedAt == null })
-        assertEquals(41, conversations.peopleIn(room))
+        assertEquals(40, conversations.peopleIn(room))
+    }
+
+    @Test
+    fun `a number given with no list ends the stays the account had recorded`(): Unit = runBlocking {
+        val room = aRoom()
+        val (listed) = people(1)
+        conversations.recordMembership(room, whole(listed))
+        conversations.recordMembership(room, whole(listed).copy(account = SECOND))
+
+        conversations.recordMembership(room, Membership(MAIN, people = 250))
+
+        val ended = conversations.membershipOf(room).associate { it.account to (it.endedAt != null) }
+        assertEquals(mapOf(MAIN to true, SECOND to false), ended)
+        assertEquals(250, conversations.peopleIn(room))
     }
 
     @Test
