@@ -1,0 +1,4 @@
+# The Russian words that say a telephone number follows after a colon.
+тел
+телефон
+моб

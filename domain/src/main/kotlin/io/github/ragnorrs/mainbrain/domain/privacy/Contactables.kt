@@ -1,5 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
+import io.github.ragnorrs.mainbrain.domain.language.LanguageName
+
 /** Something found in a text at [range], and the [key] two ways of writing it share. */
 internal class Reached(val range: IntRange, val kind: MarkKind, val key: String)
 
@@ -47,13 +49,15 @@ internal class Contactables(numbers: Collection<String> = emptyList()) {
             RegexOption.IGNORE_CASE,
         )
 
+        val PHONE_WORDS = LanguageName.entries.flatMap { it.lines("phone-words") }.joinToString("|")
+
         /**
          * Nothing before a number that would make it part of something longer. A colon after a Latin
          * word is a source's identifier unless the word says a number follows, and after any other it
          * only introduces the number. A comma after a digit is an amount's, unless a whole number ends there.
          */
-        const val ALONE = "(?<![\\p{L}\\p{N}/#-])(?:(?<!\\d[.,])|(?<=\\d{10},))" +
-            "(?:(?<![A-Za-z\\d]:)|(?<=(?:tel|phone|mobile|whatsapp):))"
+        val ALONE = "(?<![\\p{L}\\p{N}/#-])(?:(?<!\\d[.,])|(?<=\\d{10},))" +
+            "(?:(?<![A-Za-z\\d]:)|(?<=(?:$PHONE_WORDS):))"
         const val ENDS = "(?![\\p{N}/#]|[.:-]\\d|,\\d(?!\\d{9}))"
         const val APART = "[ \u00A0-]?"
         const val GAP = "[ \u00A0().-]{0,2}"

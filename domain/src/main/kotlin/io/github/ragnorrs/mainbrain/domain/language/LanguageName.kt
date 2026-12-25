@@ -3,8 +3,9 @@ package io.github.ragnorrs.mainbrain.domain.language
 /**
  * The languages this build reads, each told by the [script] it is written in.
  *
- * **A language is added here, in a folder of lists of its own and in one [Language] of its own**, and
- * nowhere else. The lists are in `language/<name>/` among this module's resources, whichever module
+ * **A language is a name here, a folder of lists of its own and one [Language] of its own.** The folder
+ * holds `secret-words` and `phone-words` for every language, and beside them what its [Language] asks
+ * for. The lists are in `language/<name>/` among this module's resources, whichever module
  * reads them, because Kotlin here holds no Russian and no Georgian.
  */
 enum class LanguageName(val script: Character.UnicodeScript) {

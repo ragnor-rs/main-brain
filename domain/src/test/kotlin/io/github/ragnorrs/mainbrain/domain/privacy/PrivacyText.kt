@@ -55,6 +55,7 @@ private class ListedLanguage(override val name: LanguageName, private val ordina
     override val capitalsTell = name != LanguageName.GEORGIAN
     override val declines = russian
     override val contractions = if (name == LanguageName.ENGLISH) setOf("s", "t") else emptySet()
+    override val monthsAlsoNames = if (name == LanguageName.ENGLISH) setOf("May", "June") else emptySet()
     override val givenNames = if (russian) name.givenNames() else emptyList()
     override val nameEndings = if (russian) name.nameEndings() else NameEndings()
 

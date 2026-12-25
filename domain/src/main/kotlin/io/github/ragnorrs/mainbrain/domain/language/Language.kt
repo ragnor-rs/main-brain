@@ -14,6 +14,9 @@ interface Language {
     /** What may follow an apostrophe without being a word. */
     val contractions: Set<String> get() = emptySet()
 
+    /** The months that are first names too, so that only a number beside one says which it is. */
+    val monthsAlsoNames: Set<String> get() = emptySet()
+
     val givenNames: List<GivenName> get() = emptyList()
 
     val nameEndings: NameEndings get() = NameEndings()
@@ -38,6 +41,10 @@ class Languages(private val all: List<Language>) {
 
     /** The language of [word], or null where it mixes scripts or is in one no language here has. */
     fun of(word: String): Language? = all.firstOrNull { it.name.writes(word) }
+
+    /** Whether [word] ends in one of [those] some language lists, whatever scripts it mixes. */
+    fun ends(word: String, those: NameEndings.() -> List<String>): Boolean =
+        all.any { language -> language.nameEndings.those().any(word::endsWith) }
 
     fun about(word: String): WordFacts = of(word)?.about(word) ?: WordFacts.UNKNOWN
 

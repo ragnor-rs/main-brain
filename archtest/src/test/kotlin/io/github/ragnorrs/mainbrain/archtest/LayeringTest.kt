@@ -304,11 +304,12 @@ class LayeringTest {
     }
 
     @Test
-    fun `what is particular to one language stays in the language packages`() {
+    fun `no language, its script or its library is named outside the language packages`() {
         // A rule for one language written where every language passes through has to be edited for the
-        // next one, and nothing in its name says whose it is. So a script is named only beside the
-        // languages, and the libraries that know one language only by the class for that language.
-        val script = Regex("UnicodeScript\\.[A-Z]")
+        // next one, and nothing in its name says whose it is. So a script and a
+        // language are named only beside the languages, and a library that knows one only by its class.
+        // A word list written out in Kotlin is not seen by this, and a reviewer covers it.
+        val script = Regex("(UnicodeScript|LanguageName)\\.(?!entries)[A-Z]")
         val offenders = Source.everything().filter { file ->
             "/language/" !in file.repoPath &&
                 (script.containsMatchIn(file.text) || file.reaching(languageLibraries).isNotEmpty())

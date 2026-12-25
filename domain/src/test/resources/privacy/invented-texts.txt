@@ -50,3 +50,5 @@ answer.read = Марина Осокина позвонил от +7 999 000-11-22
 answer.reply = [CLAIM] напиши [N1 given:dat] << 1 || [CLAIM] от [N2 given:gen], не от [W1] << 2
 answer.first = напиши Павлу
 answer.second = от Марины, не от Кожемяков
+patronymic.mixed = Павел Петpович Грушин
+patronymic.surname = Договор обещал Грушин.

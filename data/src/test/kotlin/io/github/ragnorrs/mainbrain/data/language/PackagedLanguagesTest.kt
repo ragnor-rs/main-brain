@@ -59,6 +59,27 @@ class PackagedLanguagesTest {
         }
     }
 
+    @Test
+    fun `messages that write a word small never let out a Georgian word or a surname's ending`() {
+        val everything = object : CommonWords {
+            override fun allows(word: String) = true
+            override fun mostlySmall(word: String) = true
+        }
+        val rule = SafeWords(words, everything)
+        fun hidden(text: String) = rule.hiddenIn(text, emptyList()).map { text.substring(it) }
+
+        listed("allowed").forEach { assertEquals(emptyList(), hidden(it), it) }
+        listed("never").forEach { assertEquals(listOf(it), hidden(it), it) }
+    }
+
+    @Test
+    fun `a month that is a name passes only beside a number`() {
+        val rule = SafeWords(words)
+
+        assertEquals(emptyList(), rule.hiddenIn("sent on 3 June", emptyList()))
+        assertEquals(1, rule.hiddenIn("we met June", emptyList()).size)
+    }
+
     /** The lines of `words-and-names.txt` under [kind], a line of single words being split into them. */
     private fun listed(kind: String): List<String> =
         requireNotNull(javaClass.getResourceAsStream("/language/words-and-names.txt")).bufferedReader().readLines()

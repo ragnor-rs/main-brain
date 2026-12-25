@@ -4,7 +4,12 @@ enum class Gender { MASCULINE, FEMININE }
 
 enum class NameRole { GIVEN, PATRONYMIC, FAMILY }
 
-/** The grammatical cases a name can be put in, by what a mark writes for each. A language uses those it has. */
+/**
+ * The grammatical cases a name can be put in, by what a mark writes for each.
+ *
+ * They are the six of Russian, the one language here whose names decline. One that has others adds them
+ * here and to what the model is told of marks.
+ */
 enum class NameCase(val written: String) {
     NOMINATIVE("nom"),
     GENITIVE("gen"),

@@ -13,6 +13,8 @@ internal class English : Language {
 
     override val contractions = name.lines("contractions").toSet()
 
+    override val monthsAlsoNames = name.lines("months-also-names").toSet()
+
     override val nameEndings = name.nameEndings()
 
     /**

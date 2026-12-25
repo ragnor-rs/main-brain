@@ -4,7 +4,6 @@ import io.github.ragnorrs.mainbrain.domain.language.Gender
 import io.github.ragnorrs.mainbrain.domain.language.GivenName
 import io.github.ragnorrs.mainbrain.domain.language.Languages
 import io.github.ragnorrs.mainbrain.domain.language.NameCase
-import io.github.ragnorrs.mainbrain.domain.language.NameEndings
 import io.github.ragnorrs.mainbrain.domain.language.NameRole
 
 /** Tells the parts of a stored name apart, and lists every word its bearer may be mentioned by. */
@@ -65,16 +64,12 @@ internal class NameReader(
             }
         }
 
-    private fun patronymic(word: String) = ends(word) { patronymic }
-
-    /** Whether [word] ends in one of [those] its language lists. */
-    private fun ends(word: String, those: NameEndings.() -> List<String>): Boolean =
-        languages.of(word)?.nameEndings?.those().orEmpty().any(small(word)::endsWith)
+    private fun patronymic(word: String) = languages.ends(small(word)) { patronymic }
 
     /** What a surname says of a given name both men and women carry. */
     private fun genderOf(surname: String): Gender? = when {
-        ends(surname) { woman } -> Gender.FEMININE
-        ends(surname) { man } -> Gender.MASCULINE
+        languages.ends(small(surname)) { woman } -> Gender.FEMININE
+        languages.ends(small(surname)) { man } -> Gender.MASCULINE
         else -> null
     }
 }

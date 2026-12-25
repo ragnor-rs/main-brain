@@ -67,6 +67,13 @@ class KnownPeopleTest {
     }
 
     @Test
+    fun `a patronymic with a letter of another script is still told from the surname`() {
+        val person = KnownPerson("8", listOf(PrivacyText["patronymic.mixed"]))
+
+        assertEquals(listOf("8"), mentions("patronymic.surname", person).map { it.key })
+    }
+
+    @Test
     fun `no given name is listed twice`() {
         val names = LanguageName.RUSSIAN.givenNames().map { it.gender to it.full }
 

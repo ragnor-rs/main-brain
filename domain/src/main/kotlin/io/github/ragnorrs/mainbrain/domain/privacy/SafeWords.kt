@@ -1,7 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
-import io.github.ragnorrs.mainbrain.domain.language.LanguageName
 import io.github.ragnorrs.mainbrain.domain.language.Languages
+import io.github.ragnorrs.mainbrain.domain.language.PromptWords
 import io.github.ragnorrs.mainbrain.domain.language.WordFacts
 
 /**
@@ -55,7 +55,7 @@ class SafeWords(private val languages: Languages, private val common: CommonWord
         val facts = languages.about(word.folded)
         return when {
             word.written.length == 1 || word.written in PromptWords.exact -> true
-            word.dated && word.written in PromptWords.monthsAlsoNames -> true
+            word.dated && word.written in languages.of(word.folded)?.monthsAlsoNames.orEmpty() -> true
             facts == WordFacts.UNKNOWN -> allowed(word)
             !facts.ordinary -> false
             word.style == Style.SMALL -> true
@@ -83,14 +83,4 @@ class SafeWords(private val languages: Languages, private val common: CommonWord
         /** An identifier of this build's own, which holds letters and says nothing. */
         val IDENTIFIER = Regex("(?i)\\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\b")
     }
-}
-
-/** What this build itself writes in a prompt, which is in English whatever language the messages are in. */
-internal object PromptWords {
-
-    /** What no dictionary has, in the exact spelling. */
-    val exact: Set<String> = LanguageName.ENGLISH.lines("prompt-words").toSet()
-
-    /** The months that are first names too, so that only a number beside one says which it is. */
-    val monthsAlsoNames: Set<String> = LanguageName.ENGLISH.lines("months-also-names").toSet()
 }
