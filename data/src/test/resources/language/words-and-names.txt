@@ -1,0 +1,24 @@
+# What the dictionaries are asked in their test. Every person and firm here is invented.
+ordinary: договор подписали завтра позвоню счёт понедельник оплатить встреча привет спасибо ребята
+ordinary: contract signed tomorrow invoice meeting please thanks the and before
+ordinary: გამარჯობა ხვალ ხელშეკრულება
+names: павел паша злата гурам нино грушин грушину беридзе шевчук кожемяков дубравина
+names: дима диме катя костя юля владимир роман маринку
+names: pavel maria john zorvex mikheil beridze grushin
+names: გიორგი ნინო ბერიძე ზურაბი
+man: тихон аскар
+woman: глафира эльвира
+both: вера надежда слава мороз
+both: mark will bill grace
+unknown: zorvex kvarnel дедлайнчик зорвекс აბრაკადაბრა
+message: ну скинь договор павлу, он завтра подпишет => павлу
+message: Встреча с Кожемяковым в среду. Позвони ему до обеда! => Кожемяковым
+message: оплата от Зорвекс пришла, счёт закрыт => Зорвекс
+message: Вчера говорил с Верой, она согласна => Верой
+message: we met Grushin in the office, he will send the invoice tomorrow => Grushin
+message: гурам обещал договор, а нино молчит => гурам,нино
+message: ხვალ გიორგი => გიორგი
+message: дима, скинь кате договор и напиши юле => дима,кате,юле
+message: слава богу, тема закрыта. нет надежды на свет => 
+allowed: zorvex зорвекс
+never: აბრაკადაბრა zorvexov зорвексов

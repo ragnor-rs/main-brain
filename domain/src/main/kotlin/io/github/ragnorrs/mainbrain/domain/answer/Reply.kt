@@ -922,8 +922,8 @@ internal object Reply {
         Start each heading with a line containing exactly:
         [HEADING] the name it is headed by
 
-        A heading is not a claim and carries no citations. Mark every one of them: a heading you
-        write as a plain line is read as part of the answer's prose, and if everything under it is
+        A heading is not a claim and carries no citations. Write every one of them so: a heading
+        written as a plain line is read as part of the answer's prose, and if everything under it is
         later set aside it is left standing on its own with nothing beneath it.
 
         Do not section by topic. A heading that gathers one topic across several bodies of work

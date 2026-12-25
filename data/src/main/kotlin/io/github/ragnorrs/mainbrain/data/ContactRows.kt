@@ -6,6 +6,7 @@ import io.github.ragnorrs.mainbrain.domain.entity.Contact
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.entity.MergeLink
 import io.github.ragnorrs.mainbrain.domain.entity.Signal
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import java.sql.ResultSet
 import java.util.UUID
 
@@ -23,7 +24,7 @@ internal fun ResultSet.toContact() = Contact(
 internal fun ResultSet.toClient() = Client(
     id = requireNotNull(entityId("id")),
     conversation = requireNotNull(externalId("record_source", "record_native_id")),
-    name = getString("name"),
+    name = getString("name").withSecretsWithheld(),
 )
 
 internal fun ResultSet.toLink() = MergeLink(

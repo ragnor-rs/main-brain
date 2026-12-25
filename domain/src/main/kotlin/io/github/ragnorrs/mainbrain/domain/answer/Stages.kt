@@ -110,12 +110,14 @@ class Assemble(
         val material = Material.gathered(exchange.retrieved)
         val offer = Offer(material.map { it.id })
         val keys = keys(material)
+        val opening = opening(exchange)
         return Progress.Carried(
             exchange.copy(
                 assembled = Assembled(
                     system = "$instruction\n\n${Reply.format(variants, sections, asserts)}",
-                    prompt = prompt(exchange, material, offer, keys),
+                    prompt = opening + exchange.request.text + "\n" + rest(material, offer, keys),
                     offer = offer,
+                    typedAt = opening.length until opening.length + exchange.request.text.length,
                 ),
             ),
         )
@@ -148,23 +150,14 @@ class Assemble(
     }
 
     /**
-     * What this request is about, what was asked, and the material to answer from.
+     * What this request is about, as far as the question itself, which stands right after it.
      *
-     * The present where a shape states it, then the subject and the losing alternatives, and the
-     * material last, so that the longest part of the prompt is also the part nothing reads back —
-     * a model asked to cite its material does better with the question in front of it than buried
-     * under the evidence. The present leads because everything under it is read against it.
-     *
-     * [material] and [offer] are passed in rather than derived here, because they are the two
-     * halves of one assignment: a label is a position in the list this walks, so deriving either
-     * one separately would make them agree only for as long as nobody sorts one of them.
+     * The present where a shape states it, then the subject and the losing alternatives, and [rest]
+     * last, so that the longest part of the prompt is also the part nothing reads back — a model
+     * asked to cite its material does better with the question in front of it than buried under the
+     * evidence. The present leads because everything under it is read against it.
      */
-    private fun prompt(
-        exchange: Exchange,
-        material: List<Span>,
-        offer: Offer,
-        keys: Map<ExternalId, GroupingKey>,
-    ): String = buildString {
+    private fun opening(exchange: Exchange): String = buildString {
         // The present, where the shape asked for it, and first because what follows is read
         // against it. The weekday is printed for the reason a block's heading prints one: it is
         // the operand, and inferring it from a date is where an archive read went a day wrong.
@@ -206,7 +199,20 @@ class Assemble(
         }
         appendLine()
         appendLine("Asked:")
-        appendLine(exchange.request.text)
+    }
+
+    /**
+     * The material to answer from, which follows the question.
+     *
+     * [material] and [offer] are passed in rather than derived here, because they are the two
+     * halves of one assignment: a label is a position in the list this walks, so deriving either
+     * one separately would make them agree only for as long as nobody sorts one of them.
+     */
+    private fun rest(
+        material: List<Span>,
+        offer: Offer,
+        keys: Map<ExternalId, GroupingKey>,
+    ): String = buildString {
         if (keys.isNotEmpty()) {
             // Ahead of the material, because it is what the labels below are for. In the prompt
             // rather than in the system block for a harder reason: it is true of this request and
@@ -364,6 +370,7 @@ class Generate(
             maxTokens = minOf(sizing.ceiling, exchange.budget.remaining),
             effort = sizing.effort,
             openWeb = openWeb,
+            typedAt = assembled.typedAt,
         )
         // Watched only where somebody asked to watch, so a caller that did not is asked exactly as
         // before. A draft is read against the same offer the finished reply is read against below,

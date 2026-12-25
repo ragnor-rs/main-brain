@@ -341,6 +341,13 @@ data class ModelRequest(
      * access being opened for the rest of the system.
      */
     val openWeb: Boolean = false,
+    /**
+     * Where in [prompt] the text a person typed stands, for a request that searches the open web.
+     *
+     * What names somebody is sent only here, because nobody can be searched for by a mark. Without
+     * [openWeb] it changes nothing.
+     */
+    val typedAt: IntRange? = null,
 ) {
     init {
         require(maxTokens > 0) { "maxTokens must be positive." }

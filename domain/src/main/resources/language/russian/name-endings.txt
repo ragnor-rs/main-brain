@@ -1,0 +1,33 @@
+# How patronymics and surnames end in Cyrillic, Georgian surnames among them: kind|ending.
+# `woman` and `man` also say whose surname it is.
+patronymic|ович
+patronymic|евич
+patronymic|ьич
+patronymic|мич
+patronymic|кич
+patronymic|овна
+patronymic|евна
+patronymic|ична
+patronymic|инична
+woman|ова
+woman|ева
+woman|ёва
+woman|ина
+woman|ына
+woman|ская
+woman|цкая
+man|ов
+man|ев
+man|ёв
+man|ин
+man|ын
+man|ский
+man|цкий
+either|швили
+either|дзе
+either|енко
+either|чук
+either|юк
+either|ян
+either|янц
+either|ович

@@ -1,0 +1,5 @@
+# The English words that say a telephone number follows after a colon.
+tel
+phone
+mobile
+whatsapp

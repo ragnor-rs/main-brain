@@ -1,0 +1,11 @@
+# role|gender|nominative genitive dative accusative instrumental prepositional
+GIVEN|MASCULINE|Павел Павла Павлу Павла Павлом Павле
+GIVEN|MASCULINE|Паша Паши Паше Пашу Пашей Паше
+GIVEN|FEMININE|Марина Марины Марине Марину Мариной Марине
+PATRONYMIC|MASCULINE|Петрович Петровича Петровичу Петровича Петровичем Петровиче
+FAMILY|MASCULINE|Грушин Грушина Грушину Грушина Грушиным Грушине
+FAMILY|FEMININE|Грушина Грушиной Грушиной Грушину Грушиной Грушиной
+FAMILY|MASCULINE|Зорвенский Зорвенского Зорвенскому Зорвенского Зорвенским Зорвенском
+FAMILY|FEMININE|Беридзе Беридзе Беридзе Беридзе Беридзе Беридзе
+FAMILY|MASCULINE|Шевчук Шевчука Шевчуку Шевчука Шевчуком Шевчуке
+FAMILY|FEMININE|Шевчук Шевчук Шевчук Шевчук Шевчук Шевчук

@@ -121,6 +121,13 @@ import io.github.ragnorrs.mainbrain.domain.answer.SubjectKind as DomainSubjectKi
 class ApiTest {
 
     @Test
+    fun `a secret typed into a question is withheld before anything reads it`() {
+        val asked = AnswerRequest(text = "is this still right? password:\nZima2024").toDomain()
+
+        assertEquals("is this still right? password:\n[•••]", asked?.text)
+    }
+
+    @Test
     fun `a request with no secret is refused`(): Unit = testApplication {
         serving(runner = runnerSettling(Answer.InsufficientEvidence()))
 

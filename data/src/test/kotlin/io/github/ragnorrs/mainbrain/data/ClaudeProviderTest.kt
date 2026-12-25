@@ -50,6 +50,7 @@ import io.github.ragnorrs.mainbrain.domain.ToolParameter
 import io.github.ragnorrs.mainbrain.domain.ToolResult
 import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.ToolTurn
+import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -128,6 +129,29 @@ class ClaudeProviderTest {
         )
 
     // ---- the stop reason, and what it means ------------------------------------------------
+
+    @Test
+    fun `no request carries a secret, whichever way it is sent`() {
+        val secret = "Tr0ub4dor"
+        val asked = ModelRequest(
+            system = "instructions, password: $secret",
+            shared = "a conversation, password: $secret",
+            prompt = "what is it? password: $secret",
+            maxTokens = 4096,
+        )
+        val alone = asked.copy(shared = null)
+        val sent = listOf(
+            paramsFor(ClaudeProvider.ANSWERING, asked),
+            paramsFor(ClaudeProvider.ANSWERING, alone),
+            batchParams(ClaudeProvider.BULK, mapOf("w1" to asked, "w2" to alone)),
+            listOf(ToolResult(call = "c1", text = "password: $secret")).answering(note = null, breakpoint = false),
+        ).map { it.toString() }
+
+        sent.forEach {
+            assertFalse(secret in it) { "A secret reached the provider: $it" }
+            assertTrue(WITHHELD in it) { "Nothing was withheld, so the text was not read: $it" }
+        }
+    }
 
     @Test
     fun `a finished turn is an answer`() {

@@ -188,8 +188,6 @@ data class Exchange(
      * of which is why it holds spans rather than their identifiers.
      */
     val retrieved: List<Span> = emptyList(),
-    /** What the material calls the people its findings are about, who may have written none of it. */
-    val parties: Set<String> = emptySet(),
     /** The prompt built from [retrieved], once a shape's assembly stage has built it. */
     val assembled: Assembled? = null,
     /**
@@ -250,6 +248,8 @@ data class Assembled(
      * [Offer.NONE] is a caller that has decided.
      */
     val offer: Offer,
+    /** Where in [prompt] the text the person typed stands. See [ModelRequest.typedAt]. */
+    val typedAt: IntRange? = null,
 ) {
     init {
         require(prompt.isNotBlank()) { "An assembled request carries a prompt." }

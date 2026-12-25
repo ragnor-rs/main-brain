@@ -1,0 +1,31 @@
+# Words this build writes in a prompt, or a date holds, that no dictionary calls ordinary, each in
+# the one spelling that is sent. No name may stand here.
+Mon
+Tue
+Wed
+Thu
+Fri
+Sat
+Sun
+Monday
+Tuesday
+Wednesday
+Thursday
+Friday
+Saturday
+Sunday
+January
+February
+July
+September
+October
+November
+December
+Ask
+Head
+Other
+Rank
+Say
+Section
+Strand
+Thread

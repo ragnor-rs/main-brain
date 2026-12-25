@@ -267,14 +267,13 @@ class ReadLoop(
         private var current: Exchange = entry
         private val spans = assembled.offer.spans.toMutableList()
         private val retrieved = entry.retrieved.toMutableList()
-        private val people = entry.parties.toMutableSet()
         private val bodies = mutableSetOf<GroupingKey>()
         private var sectioned = false
         private var withdrawn = false
         private var opened = false
 
         /** The exchange as it stands, carrying everything read so far. */
-        val ended: Exchange get() = current.copy(retrieved = retrieved.toList(), parties = people.toSet())
+        val ended: Exchange get() = current.copy(retrieved = retrieved.toList())
 
         /** Every number offered so far, the ranked read's and each read's after it. */
         val offer: Offer get() = Offer(spans.toList())
@@ -421,7 +420,6 @@ class ReadLoop(
          * whether the ranking or a read brought it.
          */
         private suspend fun shown(found: Found.Held): String {
-            people += found.people
             val keys = if (found.pieces.isEmpty()) {
                 emptyMap()
             } else {

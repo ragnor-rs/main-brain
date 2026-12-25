@@ -22,8 +22,7 @@ Five things are easy to get wrong and worth stating here:
 
 - **Two models, no date suffix on either.** `claude-opus-5` answers a question;
   `claude-sonnet-5` does the bulk work — recognition's inference, the classification
-  that routes free text, the judgement of which named conversations are bodies of work, and the
-  check of people's names in a finished answer —
+  that routes free text, and the judgement of which named conversations are bodies of work —
   over one credential and one connection. Thinking is on by
   default and counts against `max_tokens`; `temperature`, `top_p`, `top_k` and
   `budget_tokens` all return 400. Check `stop_reason` before reading content. Effort is
@@ -83,8 +82,7 @@ Five things are easy to get wrong and worth stating here:
   states what a run costs — against a budget that is finite and already once exhausted. Ask for it when a
   change could have moved retrieval, answering or what recognition reads, which is a judgement; everything else here is
   not. The end-to-end suite spends as well, a model call per question it puts to the stack and a
-  further one for each round a free-text question reads on by, beside two cheap ones that check the
-  names in each answer not offered as a draft: the
+  further one for each round a free-text question reads on by: the
   cases that drive the commanded shapes are what read the rendered message, and the ones asked
   about somebody run only where a subject to ask about is configured, which is most of what bounds
   an ordinary deploy's cost. What sets its floor is the exception — the shape that reads the open

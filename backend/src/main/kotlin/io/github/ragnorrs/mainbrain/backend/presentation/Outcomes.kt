@@ -22,6 +22,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.Request
 import io.github.ragnorrs.mainbrain.domain.answer.Variant
 import io.github.ragnorrs.mainbrain.domain.entity.FindingKind
 import io.github.ragnorrs.mainbrain.domain.index.SpanId
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import io.github.ragnorrs.mainbrain.domain.answer.SubjectKind as DomainSubjectKind
 
 /**
@@ -375,7 +376,8 @@ internal fun AnswerRequest.toDomain(): Request? =
         null
     } else {
         Request(
-            text = text,
+            // A secret typed into a question is withheld as one read from the store is.
+            text = text.withSecretsWithheld(),
             // Emptied is the same as omitted here too, which is the reading the domain already
             // takes of a blank command. Normalised here so that the check refusing a word naming
             // no shape is not handed a blank one to refuse.

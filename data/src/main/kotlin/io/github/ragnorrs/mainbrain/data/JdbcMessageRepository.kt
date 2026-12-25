@@ -9,6 +9,7 @@ import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.ObservedIdentifier
 import io.github.ragnorrs.mainbrain.domain.record.RecordTimes
 import io.github.ragnorrs.mainbrain.domain.record.UnknownConversation
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import java.sql.Connection
 import java.sql.ResultSet
 
@@ -286,7 +287,7 @@ private fun ResultSet.toMessages(): List<Message> {
                 externalId = externalId,
                 sourceTime = requireNotNull(instant("source_time")),
                 author = externalId("author_source", "author_native_id"),
-                text = getString("body"),
+                text = getString("body")?.withSecretsWithheld(),
                 kind = contentKind(getString("content_kind")),
             )
         }

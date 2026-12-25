@@ -6,6 +6,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
 import io.github.ragnorrs.mainbrain.domain.record.ObservedIdentifier
 import io.github.ragnorrs.mainbrain.domain.record.RecordTimes
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import java.sql.Connection
 import java.sql.ResultSet
 
@@ -98,9 +99,9 @@ private fun ResultSet.toDocument(externalId: ExternalId): Document? {
         if (document == null) {
             document = Document(
                 externalId = externalId,
-                name = getString("name"),
+                name = getString("name")?.withSecretsWithheld(),
                 mediaType = getString("media_type"),
-                text = getString("body"),
+                text = getString("body")?.withSecretsWithheld(),
                 messageRef = externalId("message_source", "message_native_id"),
                 sourceTime = instant("source_time"),
             )
