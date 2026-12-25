@@ -253,8 +253,8 @@ def _is_trace(line: str) -> bool:
     **The marker alone is not enough**, because the stream is the backend's whole log. A line that
     happened to mention the marker would be selected here and then fail `json.loads` — taking down a
     run with a parse error that says nothing about the answer being scored. The payload is a JSON
-    object, so requiring one is the cheap half of the contract to check, and it is the half a sentence
-    of prose cannot satisfy by accident.
+    object, so requiring one is the cheap half of the contract to check, and it is the half a
+    sentence of prose cannot satisfy by accident.
     """
     return MARKER in line and line.split(MARKER, 1)[1].lstrip().startswith("{")
 
