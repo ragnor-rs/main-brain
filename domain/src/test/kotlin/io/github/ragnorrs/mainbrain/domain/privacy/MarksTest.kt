@@ -73,6 +73,36 @@ class MarksTest {
     }
 
     @Test
+    fun `a mark written with more than a mark holds is still put back`() {
+        issued()
+        marks.of(MarkKind.LINK, "l", "example.org")
+        val full = PrivacyText["pavel.latin"]
+
+        assertEquals(marks.restored("[N1:loc]"), marks.restored("[N1:prep]"))
+        assertEquals(marks.restored("[N1:gen]"), marks.restored("[N1:genitive]"))
+        assertEquals("$full, Zorvex and example.org", marks.restored("[N1, W1] and [L1, a link]"))
+        assertEquals(0, marks.unissued)
+    }
+
+    @Test
+    fun `a reply cut off inside a mark shows nothing of it`() {
+        issued()
+
+        listOf("[N1 giv", "[N1:", "[N1", "[N").forEach { assertEquals("to ", marks.restoredReply("to $it"), it) }
+        assertEquals("a list [", marks.restoredReply("a list ["))
+    }
+
+    @Test
+    fun `of two spellings the stored one is put back, whichever came first`() {
+        val (full, short) = PrivacyText.words("forms.given")[0] to PrivacyText.words("forms.short")[0]
+        val stored = PersonName(listOf(NameWord(short, NameRole.GIVEN)), Gender.MASCULINE)
+        marks.of("1", stored, NamePart.GIVEN, emptyList(), full)
+        marks.of("1", stored, NamePart.GIVEN, emptyList(), short)
+
+        assertEquals(short, marks.restored("[N1 given]"))
+    }
+
+    @Test
     fun `another instance restores from what was kept`() {
         issued()
 

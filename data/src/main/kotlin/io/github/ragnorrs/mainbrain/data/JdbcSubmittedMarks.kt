@@ -9,6 +9,7 @@ import io.github.ragnorrs.mainbrain.domain.privacy.PersonName
 import io.github.ragnorrs.mainbrain.domain.privacy.SubmittedMarks
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.sql.SQLException
 
 /**
  * What the marks of each submission stand for, one row to a request.
@@ -18,7 +19,20 @@ import kotlinx.serialization.json.Json
  */
 class JdbcSubmittedMarks(private val database: Database) : SubmittedMarks {
 
+    /**
+     * A failure is told by its code alone, because the driver writes the row it could not keep into its
+     * message, and that row says who every mark stands for.
+     */
     override suspend fun keep(submission: SubmissionId, marks: Map<String, KeptMarks>) {
+        try {
+            write(submission, marks)
+        } catch (failure: SQLException) {
+            @Suppress("SwallowedException")
+            error("The marks of a submission could not be kept: SQL state ${failure.sqlState}.")
+        }
+    }
+
+    private suspend fun write(submission: SubmissionId, marks: Map<String, KeptMarks>) {
         database.transaction { connection ->
             connection.prepareStatement(CLEAR).use { it.executeUpdate() }
             connection.prepareStatement(KEEP).use { statement ->

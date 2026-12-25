@@ -15,9 +15,6 @@ class Marks(private val declension: Declension, kept: KeptMarks = KeptMarks()) {
     private val people = LinkedHashMap(kept.people)
     private val used = mutableMapOf<MarkKind, Int>()
 
-    /** How many marks of each kind were put in place of something, for a count that says nothing else. */
-    val counts: Map<MarkKind, Int> get() = used.toMap()
-
     /** How many marks came back that were never issued, each of them withheld. */
     var unissued: Int = 0
         private set
@@ -25,19 +22,41 @@ class Marks(private val declension: Declension, kept: KeptMarks = KeptMarks()) {
     /** The mark for [text], which is [key] whoever writes it and however. */
     fun of(kind: MarkKind, key: String, text: String): String = issue(Mark(kind, number(kind, key)), text)
 
-    /** The mark for a mention of somebody, written [text] and stored as [name]. */
+    /**
+     * The mark for a mention of somebody, written [text] and stored as [name].
+     *
+     * Of several spellings one mark stands for, the stored one is put back, since that is the label a
+     * reply is asked to copy.
+     */
     fun of(key: String, name: PersonName, part: NamePart?, cases: List<NameCase>, text: String): String {
         val number = number(MarkKind.PERSON, key)
         people.putIfAbsent(number, name)
-        return issue(Mark(MarkKind.PERSON, number, part, cases), text)
+        val mark = Mark(MarkKind.PERSON, number, part, cases)
+        if (cases.isEmpty() && text == name.written(part, NameCase.NOMINATIVE, declension)) shown[mark.written] = text
+        return issue(mark, text)
     }
 
     /** The mark [key] was given, or null where nothing here has mentioned them. */
     fun given(key: String): String? = numbers[MarkKind.PERSON to key]?.let { Mark(MarkKind.PERSON, it).written }
 
-    /** [text] with every mark replaced by what it stands for; [loose] forgives a lost bracket. */
-    fun restored(text: String, loose: Boolean = false): String =
-        (if (loose) Mark.LOOSE else Mark.PATTERN).replace(text) { found -> standsFor(Mark.of(found)) }
+    /**
+     * [text] with every mark replaced by what it stands for. [loose] forgives a lost bracket, and what is
+     * not [final] is seen again whole, so a mark nobody issued is not counted in it.
+     */
+    fun restored(text: String, loose: Boolean = false, final: Boolean = true): String {
+        val before = unissued
+        val apart = Mark.JOINED.replace(text) { it.value.replace(Regex("\\s*[,;]\\s*"), "], [") }
+        return (if (loose) Mark.LOOSE else Mark.PATTERN).replace(apart) { found -> standsFor(Mark.of(found)) }
+            .also { if (!final) unissued = before }
+    }
+
+    /** What was replaced and what came back unissued since this was last asked. */
+    fun counted(): Counted {
+        val counted = Counted(MarkKind.entries.associateWith { used[it] ?: 0 }, unissued)
+        used.clear()
+        unissued = 0
+        return counted
+    }
 
     /** What has to outlive this process for a reply to be restored by another. */
     fun kept(): KeptMarks = KeptMarks(shown.toMap(), people.toMap())
@@ -73,6 +92,9 @@ class Marks(private val declension: Declension, kept: KeptMarks = KeptMarks()) {
     }
 }
 
+/** The whole of a reply restored, without what is left of a mark it was cut off inside. */
+internal fun Marks.restoredReply(text: String): String = restored(text.replace(Mark.CUT, ""))
+
 /** What a set of marks stands for, in a shape a store can hold. */
 data class KeptMarks(
     val shown: Map<String, String> = emptyMap(),
@@ -95,13 +117,13 @@ class StreamedMarks(private val marks: Marks, private val written: (String) -> U
         send(text.dropLast(held.length))
     }
 
-    /** Send what is held, once nothing more is coming. */
+    /** Send what is held, once nothing more is coming, but never what is left of a mark. */
     fun flush() {
-        send(held)
+        send(held.replace(Mark.CUT, ""))
         held = ""
     }
 
     private fun send(text: String) {
-        if (text.isNotEmpty()) written(marks.restored(text))
+        if (text.isNotEmpty()) written(marks.restored(text, final = false))
     }
 }

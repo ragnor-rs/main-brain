@@ -11,6 +11,7 @@ import io.github.ragnorrs.mainbrain.domain.SubmissionId
 import io.github.ragnorrs.mainbrain.domain.ToolResult
 import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.ToolTurn
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheldByLine
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContains
@@ -70,7 +71,7 @@ class PrivateProviderTest {
             "$toMarina ${PrivacyText["pavel"]} ${PrivacyText["stranger"]} +7 999 000-11-22",
             assertIs<ModelOutcome.Answered>(outcome).text,
         )
-        assertEquals(listOf(2, 0, 1, 2), counts.single().replaced.values.toList())
+        assertEquals(listOf(2, 0, 1, 0, 2), counts.single().replaced.values.toList())
         assertEquals(0, counts.single().unissued)
     }
 
@@ -79,15 +80,16 @@ class PrivateProviderTest {
         val model = object : ModelProvider by answering("") {
             override suspend fun respond(request: ModelRequest, written: (String) -> Unit): ModelOutcome {
                 listOf("a [N", "1", "] b [T1").forEach(written)
-                return ModelOutcome.Answered("a [N1] b [T1]", FakeModelProvider.Reply.SAMPLE_USAGE)
+                return ModelOutcome.Answered("a [N1] b [T9]", FakeModelProvider.Reply.SAMPLE_USAGE)
             }
         }
         val shown = mutableListOf<String>()
 
         over(model).respond(request(), shown::add)
 
-        assertEquals("a ${PrivacyText["pavel"]} b [T1", shown.joinToString(""))
-        assertFalse(shown.dropLast(1).any { '[' in it }, shown.toString())
+        assertEquals("a ${PrivacyText["pavel"]} b ", shown.joinToString(""))
+        assertFalse(shown.any { '[' in it }, shown.toString())
+        assertEquals(1, counts.single().unissued)
     }
 
     @Test
@@ -106,10 +108,43 @@ class PrivateProviderTest {
 
         assertEquals(PrivacyText.words("search").last().dropLast(1), turn.calls.single().arguments["who"])
         assertNobodyIn(model.resumed.single().results.single().text)
+        assertEquals(listOf(1, 2), counts.map { it.replaced[MarkKind.PERSON] }, "Each turn counts its own.")
         assertEquals(
             PrivacyText["marina"],
             assertIs<ModelOutcome.Answered>(assertIs<ToolTurn.Finished>(answered).outcome).text,
         )
+    }
+
+    @Test
+    fun `an email address is sent as a mark in every way there is of asking`(): Unit = runBlocking {
+        val text = PrivacyText["phone.message"]
+        val address = text.substringAfterLast(' ')
+        val model = FakeModelProvider(
+            listOf(
+                FakeModelProvider.Reply.of("[E1]"),
+                FakeModelProvider.Reply.calling("search", mapOf("who" to "[E1]")),
+            ),
+        ).apply { answering = { FakeModelProvider.Batched.of("[E1]") } }
+        val private = over(model)
+
+        val answered = private.respond(request(text))
+        val asked = private.converse(request(text), listOf(ToolSpec("search", "Reads.")), {})
+        val turn = assertIs<ToolTurn.Calling>(asked)
+        private.submit(mapOf("a" to request(text)))
+
+        assertEquals(address, assertIs<ModelOutcome.Answered>(answered).text)
+        assertEquals(address, turn.calls.single().arguments["who"])
+        val sent = model.requests + model.submissions.single().requests.values
+        assertTrue(sent.none { address in it.prompt || "999" in it.prompt }, sent.toString())
+    }
+
+    @Test
+    fun `a mark after a word for a password is not taken for one`(): Unit = runBlocking {
+        val forms = listOf("[N1:gen/acc]", "[N12 given:gen/acc]", "[T1]", "[L1]", "[W12]")
+
+        forms.map { "password for $it, password $it" }.forEach { sent ->
+            assertEquals(sent, sent.withSecretsWithheldByLine())
+        }
     }
 
     @Test

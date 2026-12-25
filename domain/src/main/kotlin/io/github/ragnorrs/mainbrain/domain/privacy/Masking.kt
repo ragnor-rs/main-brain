@@ -113,7 +113,8 @@ internal object MarkRules {
 
     val TEXT = """
         Some words in what you are given are replaced by marks in square brackets that open with a
-        letter: [N1] is a person, [E1] an email address, [T1] a telephone number, and [W1] a word
+        letter: [N1] is a person, [E1] an email address, [T1] a telephone number, [L1] a link or
+        somebody's handle, which counts as a link wherever you are told about links, and [W1] a word
         withheld because it may be a name: a person, a company, a place, or only a rare word. One mark
         is one and the same thing wherever it stands. [N1 given] and [N1 family] are the given name and
         the surname of the person [N1]. The real words are put back into your answer before anybody

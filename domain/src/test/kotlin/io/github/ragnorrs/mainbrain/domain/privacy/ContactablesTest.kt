@@ -32,6 +32,19 @@ class ContactablesTest {
     }
 
     @Test
+    fun `a number is found whatever punctuation touches it`() {
+        val national = "89990001122"
+        listOf("tel.$national", "tel:$national", "$national: call after six").forEach { text ->
+            assertEquals(listOf(MarkKind.PHONE to national), found(text), text)
+        }
+        assertEquals(listOf(national, "89120003344"), found("$national,89120003344").map { it.second })
+        listOf("x-$national", "id:$national/7", "#$national", "$national/1").forEach { text ->
+            assertEquals(listOf(MarkKind.PHONE to national), found(text, "+79990001122"), text)
+            assertEquals(emptyList(), found(text), text)
+        }
+    }
+
+    @Test
     fun `identifiers, dates, times and amounts are not telephone numbers`() {
         listOf(
             "TELEGRAM:-1001234567890/4521",
@@ -52,7 +65,7 @@ class ContactablesTest {
     @Test
     fun `links, bare domains and handles are found whole`() {
         listOf("https://example.org/a?b=c", "docs.example.com/x", "@some_handle").forEach { text ->
-            assertEquals(listOf(MarkKind.WORD to text), found("see $text, ok"), text)
+            assertEquals(listOf(MarkKind.LINK to text), found("see $text, ok"), text)
         }
         assertEquals(emptyList(), found("e.g. this. And that"))
     }

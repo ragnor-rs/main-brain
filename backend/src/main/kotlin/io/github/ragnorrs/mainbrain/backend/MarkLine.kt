@@ -17,5 +17,6 @@ private val NAMES = mapOf(
     MarkKind.PERSON to "people",
     MarkKind.EMAIL to "emails",
     MarkKind.PHONE to "phones",
+    MarkKind.LINK to "links",
     MarkKind.WORD to "unknown words",
 )

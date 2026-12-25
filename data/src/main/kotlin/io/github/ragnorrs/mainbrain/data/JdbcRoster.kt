@@ -58,20 +58,23 @@ class JdbcRoster(private val database: Database) : Roster {
                     SELECT 1 FROM contact c WHERE c.record_source = p.source AND c.record_native_id = p.native_id
                 )
             ),
-            known AS (
-                SELECT a.person AS id,
-                       coalesce(array_agg(a.name ORDER BY a.at, a.native_id)
-                           FILTER (WHERE a.name IS NOT NULL), '{}') AS names,
-                       ARRAY(
-                           SELECT DISTINCT i.value
-                           FROM account own
-                           JOIN person p ON p.source = own.source AND p.native_id = own.native_id
-                           JOIN identifier i ON i.record_kind = 'person' AND i.record_id = p.id
-                           WHERE own.person = a.person AND i.type = 'PHONE'
-                           ORDER BY i.value
-                       ) AS phones
+            named AS (
+                SELECT person AS id,
+                       coalesce(array_agg(name ORDER BY at, native_id) FILTER (WHERE name IS NOT NULL), '{}') AS names
+                FROM account
+                GROUP BY person
+            ),
+            reached AS (
+                SELECT a.person AS id, array_agg(DISTINCT i.value ORDER BY i.value) AS phones
                 FROM account a
+                JOIN person p ON p.source = a.source AND p.native_id = a.native_id
+                JOIN identifier i ON i.record_kind = 'person' AND i.record_id = p.id AND i.type = 'PHONE'
                 GROUP BY a.person
+            ),
+            known AS (
+                SELECT named.id, names, coalesce(phones, '{}') AS phones
+                FROM named
+                LEFT JOIN reached ON reached.id = named.id
             )
             SELECT id, names, phones
             FROM known

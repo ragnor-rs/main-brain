@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -93,10 +94,50 @@ class PrivacyStoreTest {
     }
 
     @Test
+    fun `a failure to keep marks says nothing of what they stand for`(): Unit = runBlocking {
+        val id = SubmissionId(StoreRig.externalId("marks-twice").nativeId)
+        val stored = mapOf("m1" to KeptMarks(mapOf("[N1]" to "Somebody Named")))
+        marks.keep(id, stored)
+
+        val failure = assertFailsWith<IllegalStateException> { marks.keep(id, stored) }
+
+        assertFalse("Somebody" in failure.stackTraceToString(), failure.stackTraceToString())
+    }
+
+    @Test
+    fun `a word many people write small in many conversations is allowed once counted`(): Unit = runBlocking {
+        val word = "zorvexing"
+        val chat = StoreRig.externalId("common").nativeId
+        StoreRig.database.transaction { connection ->
+            connection.createStatement().use { it.execute(said(chat, word)) }
+        }
+        val common = JdbcCommonWords(StoreRig.database, { WordFacts.UNKNOWN }, CoroutineScope(Dispatchers.Default))
+
+        common.refresh()
+
+        assertTrue(common.allows(word))
+        assertFalse(common.allows("neverwritten"))
+    }
+
+    @Test
     fun `nothing is allowed before a count has finished`() {
         val common: CommonWords =
             JdbcCommonWords(StoreRig.database, { WordFacts.UNKNOWN }, CoroutineScope(Dispatchers.Default))
 
         assertFalse(common.allows("anything"))
     }
+
+    /** [word] written small in five conversations by five people, each message indexed. */
+    private fun said(chat: String, word: String) = """
+        INSERT INTO conversation (source, native_id, kind)
+        SELECT 'TELEGRAM', '$chat-' || n, 'GROUP' FROM generate_series(1, 5) n;
+        INSERT INTO message (source, native_id, conversation_id, author_source, author_native_id, body, source_time)
+        SELECT source, native_id || ':1', id, 'TELEGRAM', native_id || ':author', 'we are $word today', now()
+        FROM conversation WHERE native_id LIKE '$chat-%';
+        INSERT INTO span (record_kind, record_source, record_native_id, body, source_time, dense, sparse)
+        SELECT 'message', source, native_id, body, source_time,
+               array_fill(0::real, ARRAY[(SELECT atttypmod FROM pg_attribute
+                   WHERE attrelid = 'span'::regclass AND attname = 'dense')])::vector, '{}/250002'
+        FROM message WHERE native_id LIKE '$chat-%';
+    """.trimIndent()
 }

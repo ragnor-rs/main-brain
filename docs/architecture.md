@@ -790,7 +790,8 @@ every request is rewritten as it leaves the backend, and every reply as it comes
 |---|---|
 | Somebody the store knows, by any name an account of theirs carries, by either part of it, by a short form, in any grammatical case and in Russian or Latin letters | `[N1]`, `[N1 given]`, `[N1 family:gen]`: one number for one person in one request |
 | An email address, a telephone number | `[E1]`, `[T1]` |
-| A link, a handle, and any word not shown to be ordinary | `[W1]`, put back exactly as it was written |
+| A link, a handle | `[L1]`, so that an instruction about links can be kept |
+| Any word not shown to be ordinary | `[W1]`, put back exactly as it was written |
 
 **It is done in one place, around the provider.** Both models are wrapped in the composition root, so
 a single call, a batch, a streamed reply and a turn of the read loop are all covered, and no caller
@@ -820,7 +821,8 @@ mark, the person asked about included. The model is not told that the two are on
 offer somebody the store knows as a new find.
 
 **A restored name stands in the case its sentence needs.** The model writes the case into the mark and
-the backend declines the stored name; a mark returned as it was sent gives the spelling that was sent.
+the backend declines the stored name; a mark returned as it was sent gives the spelling that was sent, and the stored one where one mark stood
+for several.
 A name two people share is a mark of its own, with a line saying whose it may be, and is put back as
 that name alone. What tells a given name from a surname, and so lets a name decline, is a list of
 common names with their short forms and after it the dictionary: a name neither holds is put back as

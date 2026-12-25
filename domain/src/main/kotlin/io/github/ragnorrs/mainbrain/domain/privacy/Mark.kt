@@ -6,7 +6,10 @@ enum class MarkKind(val letter: Char) {
     EMAIL('E'),
     PHONE('T'),
 
-    /** A word nothing shows to be ordinary, which may be a name. A link and a handle are these too. */
+    /** A link or a handle, told apart so that a model can keep to what it is asked about links. */
+    LINK('L'),
+
+    /** A word nothing shows to be ordinary, which may be a name. */
     WORD('W'),
 }
 
@@ -44,15 +47,24 @@ data class Mark(
 
     companion object {
 
-        /** A mark as a model may write one back: any letter case, spaces inside, a look-alike letter. */
-        val PATTERN = Regex("\\[$INSIDE\\s*]", RegexOption.IGNORE_CASE)
+        /**
+         * A mark as a model may write one back: any letter case, spaces inside, a look-alike letter, and
+         * anything after its number that is not part of a mark, which is passed over.
+         */
+        val PATTERN = Regex("\\[$INSIDE(?:[\\s:,/]$TAIL)?]", RegexOption.IGNORE_CASE)
+
+        /** Several marks in one pair of brackets, which stand for each of them. */
+        val JOINED = Regex("\\[$INSIDE(?:\\s*[,;]\\s*$INSIDE)+\\s*]", RegexOption.IGNORE_CASE)
+
+        /** What is left of a mark where a reply was cut off inside one. */
+        val CUT = Regex("\\[\\s*[$LETTERS]\\s*(?:\\d{1,$DIGITS}(?:[\\s:,/]$TAIL)?)?$", RegexOption.IGNORE_CASE)
 
         /** The same with a bracket lost, which is forgiven only in what a tool is asked with. */
         val LOOSE = Regex("\\[$INSIDE(?:\\s*])?|(?<![\\p{L}\\p{N}])$INSIDE\\s*]", RegexOption.IGNORE_CASE)
 
         /** The start of a mark that the next piece of a streamed reply may finish. */
         val OPENING = Regex(
-            "\\[\\s*(?:[$LETTERS]\\s*(?:\\d{1,$DIGITS}[\\s\\p{L}:/]{0,$LONGEST_TAIL})?)?$",
+            "\\[\\s*(?:[$LETTERS]\\s*(?:\\d{1,$DIGITS}(?:[\\s:,/]$TAIL)?)?)?$",
             RegexOption.IGNORE_CASE,
         )
 
@@ -64,7 +76,8 @@ data class Mark(
                 number = number.toInt(),
                 part = NamePart.entries.firstOrNull { it.written.equals(part, ignoreCase = true) },
                 cases = said.last().lowercase().split('/').mapNotNull { case ->
-                    NameCase.entries.firstOrNull { it.written == case.trim() }
+                    NameCase.entries.firstOrNull { case.trim().startsWith(it.written) }
+                        ?: NameCase.PREPOSITIONAL.takeIf { case.trim().startsWith("pre") }
                 },
             )
         }
@@ -77,7 +90,8 @@ private val LOOKALIKES = MarkKind.entries.associate { it.letter to it.letter } +
 private val LETTERS = LOOKALIKES.keys.joinToString("")
 private const val DIGITS = 5
 private const val GROUPS = 4
-private const val LONGEST_TAIL = 24
+private const val LONGEST_TAIL = 40
+private const val TAIL = "[^\\[\\]\\n]{0,$LONGEST_TAIL}"
 
 private val INSIDE = "\\s*([$LETTERS])\\s*(\\d{1,$DIGITS})(?:\\s+(given|family))?" +
-    "(?:\\s*:\\s*([a-z]{3}(?:\\s*/\\s*[a-z]{3})*))?"
+    "(?:\\s*:\\s*([a-z]{3,13}(?:\\s*/\\s*[a-z]{3,13})*))?"

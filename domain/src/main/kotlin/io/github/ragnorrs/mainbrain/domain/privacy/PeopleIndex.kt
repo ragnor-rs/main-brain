@@ -64,11 +64,17 @@ internal class PeopleIndex private constructor(
             val folds = foldedBy(roster, forms.map { it.first }.toSet())
             return PeopleIndex(
                 people = people,
-                names = told.map { it.firstOrNull() ?: PersonName(emptyList()) },
+                names = told.map(::putBack),
                 words = forms.groupBy({ folds.getValue(it.first) }, { it.second }).mapValues { merged(it.value) },
                 labels = labelsOf(told, reader),
             )
         }
+
+        /** The name of [names] a person is put back by: one that declines, else the first with a word in it. */
+        private fun putBack(names: List<PersonName>): PersonName =
+            names.firstOrNull { name ->
+                name.gender != null && name.words.all { WordRuns.isIn(it.text, Character.UnicodeScript.CYRILLIC) }
+            } ?: names.firstOrNull { it.words.isNotEmpty() } ?: PersonName(emptyList())
 
         private fun nameOf(label: String) = PersonName(WordRuns.of(label).map { NameWord(it.written) }.toList())
 

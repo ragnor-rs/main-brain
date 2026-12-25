@@ -88,7 +88,7 @@ class PrivateProvider(
         }
         val id = model.submit(marked.mapValues { (_, sent) -> sent.first })
         held { submitted.keep(id, marked.mapValues { (_, sent) -> sent.second.kept() }) }
-        counted(Counted.of(marked.values.map { it.second }))
+        counted(marked.values.map { it.second.counted() }.reduceOrNull(Counted::plus) ?: Counted(emptyMap(), 0))
         return id
     }
 
@@ -108,7 +108,7 @@ class PrivateProvider(
         )
     }
 
-    private fun count(marks: Marks) = counted(Counted.of(listOf(marks)))
+    private fun count(marks: Marks) = counted(marks.counted())
 
     private fun ToolTurn.restored(marks: Marks): ToolTurn = when (this) {
         is ToolTurn.Finished -> ToolTurn.Finished(outcome.restored(marks))
@@ -135,20 +135,18 @@ class PrivateProvider(
 private class PrivateThread(val thread: ToolThread, val marks: Marks) : ToolThread
 
 private fun ModelOutcome.restored(marks: Marks): ModelOutcome = when (this) {
-    is ModelOutcome.Answered -> copy(text = marks.restored(text))
-    is ModelOutcome.Truncated -> copy(partial = marks.restored(partial))
-    is ModelOutcome.Paused -> copy(partial = marks.restored(partial))
+    is ModelOutcome.Answered -> copy(text = marks.restoredReply(text))
+    is ModelOutcome.Truncated -> copy(partial = marks.restoredReply(partial))
+    is ModelOutcome.Paused -> copy(partial = marks.restoredReply(partial))
     is ModelOutcome.Refused -> this
 }
 
 /** How much was replaced in what was sent, by kind, and how many marks came back that nobody issued. */
 data class Counted(val replaced: Map<MarkKind, Int>, val unissued: Int) {
-    companion object {
-        fun of(marks: List<Marks>) = Counted(
-            replaced = MarkKind.entries.associateWith { kind -> marks.sumOf { it.counts[kind] ?: 0 } },
-            unissued = marks.sumOf { it.unissued },
-        )
-    }
+    operator fun plus(other: Counted) = Counted(
+        replaced = MarkKind.entries.associateWith { (replaced[it] ?: 0) + (other.replaced[it] ?: 0) },
+        unissued = unissued + other.unissued,
+    )
 }
 
 /**

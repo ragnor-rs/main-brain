@@ -58,6 +58,13 @@ class KnownPeopleTest {
     }
 
     @Test
+    fun `somebody is put back by the account that names them`() {
+        val merged = KnownPerson("6", listOf("7", PrivacyText["pavel.latin"], PrivacyText["pavel"]))
+
+        assertEquals(PrivacyText["pavel"], mentions("three", merged).first().name.words.joinToString(" ") { it.text })
+    }
+
+    @Test
     fun `no given name is listed twice`() {
         val names = GivenNames.all.map { it.gender to it.full }
 

@@ -13,7 +13,7 @@ class MarkLineTest {
         val counted = Counted(mapOf(MarkKind.PERSON to 3, MarkKind.WORD to 12), unissued = 1)
 
         assertEquals(
-            "Replaced before the model was asked: people 3, emails 0, phones 0, unknown words 12. " +
+            "Replaced before the model was asked: people 3, emails 0, phones 0, links 0, unknown words 12. " +
                 "Marks it returned that were never issued: 1.",
             markLine(counted),
         )

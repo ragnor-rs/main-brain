@@ -182,7 +182,11 @@ private fun pieceOf(raw: String, at: Int): Piece? {
     return if (trimmed.isEmpty()) null else Piece(raw, at + start until at + start + trimmed.length, trimmed)
 }
 
-private fun String.couldBeSecret() = length >= SHORTEST_PASSWORD && "://" !in this && HIDDEN !in this
+private fun String.couldBeSecret() =
+    length >= SHORTEST_PASSWORD && "://" !in this && HIDDEN !in this && !STANDS_IN.containsMatchIn(this)
+
+/** What a request holds in place of a person or a number, which is masked before this is asked again. */
+private val STANDS_IN = Regex("^\\[?[NETLW]\\d{1,5}(?::[a-z/]+)?]?$")
 
 /** A site or a mailbox, which a sentence about a password names beside it. */
 private fun String.isAddress() = ADDRESS.matches(this)
