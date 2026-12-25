@@ -190,16 +190,17 @@ internal data class IngestConfig(
          * excluded, which is a state this build is in today. A list with a typo in it would,
          * taken leniently, mean *this chat is no longer excluded* — and three separate comments
          * in this codebase say the exclusion that matters most is the one that must not lapse
-         * quietly. So an entry that is not an identifier stops the process, naming both the
-         * variable and the entry.
+         * quietly. So an entry that is not an identifier stops the process, naming the variable and
+         * which entry it is. Never its text: it is out of an account's file, where what was pasted
+         * on the wrong line may be a credential.
          */
         private fun ((String) -> String?).chats(name: String): Set<Long> = optional(name)
             ?.split(',')
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
-            ?.map { entry ->
+            ?.mapIndexed { index, entry ->
                 entry.toLongOrNull()
-                    ?: error("$name must be chat identifiers separated by commas; '$entry' is not one.")
+                    ?: error("$name must be chat identifiers separated by commas; entry ${index + 1} is not one.")
             }
             ?.toSet()
             .orEmpty()

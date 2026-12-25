@@ -279,8 +279,9 @@ stack it leaves.
 
 - **What a full deploy needs before it builds.** A `.env` in the root it runs from — a tree holds
   the main checkout's as a link, made by `scripts/tree-setup.sh` when the tree is cut, beside a
-  link to `e2e/.env.local`, without which the suite skips every case that drives Telegram — and the
-  suites' client libraries: `pip install -r e2e/requirements.txt` and the evaluation set's
+  link to `e2e/.env.local`, without which the suite skips every case that drives Telegram. At least
+  one account's file: a tree is cut without any, so `ACCOUNTS_HOST_PATH` in `.env` names a directory
+  every checkout shares. And the suites' client libraries: `pip install -r e2e/requirements.txt` and the evaluation set's
   requirements file, into a virtual environment at the main checkout's `.venv`, which the script
   runs the suites under wherever it exists, or else into whichever `python3` comes first on the
   path. A deploy is run by a person's shell and by the deploy role alike, and only the first of
@@ -363,8 +364,8 @@ stack it leaves.
   request and exits, opening no session. The service is stopped first because the beliefs a
   re-read clears are the running process's own memory, and started again afterwards, which is what
   spends the request.
-- **A restarting `ingest` is a missing source credential**, most of the time; its log names the
-  variable.
+- **A restarting `ingest` is an account's file missing, misplaced or incomplete**, most of the time;
+  its log names the file, and the variable where one is wanted.
 - **Volumes persist, and nothing in a deploy removes one.** The store holds years of re-ingested
   history, which costs days of rate-limited backfill to rebuild. The model weights are one
   external volume, `mainbrain-embeddings-models`, shared by every tree; removing it costs every

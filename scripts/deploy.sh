@@ -181,7 +181,8 @@ accounts=${accounts%"${accounts##*[![:space:]]}"}
 if [[ ${#SERVICES[@]} -eq 0 ]] && ! compgen -G "${accounts:-accounts}/*/*.env" >/dev/null; then
   die "no account is described in ${accounts:-accounts}/, and the ingest process stops at startup
        without one. Copy accounts/telegram/account.env.example to
-       ${accounts:-accounts}/telegram/main.env and fill it in."
+       ${accounts:-accounts}/telegram/main.env and fill it in. A worktree has none of the main
+       checkout's files, so set ACCOUNTS_HOST_PATH in .env to share one set of them."
 fi
 
 # The shared secret on the one hop between the bot and the backend, checked for the same reason

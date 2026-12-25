@@ -159,11 +159,12 @@ class IngestConfigTest {
     @Test
     fun `an excluded chat that is not an identifier stops the process`() {
         val failure = assertFailsWith<IllegalStateException> {
-            reading("TELEGRAM_EXCLUDED_CHATS" to "900, a title")
+            reading("TELEGRAM_EXCLUDED_CHATS" to "900, a secret")
         }
 
         assertTrue("TELEGRAM_EXCLUDED_CHATS" in failure.message.orEmpty())
-        assertTrue("a title" in failure.message.orEmpty())
+        assertTrue("entry 2" in failure.message.orEmpty()) { "Did not say which: ${failure.message}" }
+        assertTrue("secret" !in failure.message.orEmpty()) { "Repeated the entry: ${failure.message}" }
     }
 
     /** An unreadable pace must not read as an unset one, or the default hides the mistake. */
@@ -287,7 +288,7 @@ class IngestConfigTest {
     /** Passed over, either would be an account somebody configured and nothing reads. */
     @Test
     fun `a file outside the directory of a source read here stops the process, naming it`() {
-        listOf("sales.env", "post/sales.env").forEach { path ->
+        listOf("sales.env", "post/sales.env", "telegram/team/sales.env").forEach { path ->
             val failure = assertFailsWith<IllegalStateException>("$path was accepted") {
                 listed(environment, mapOf("telegram/main.env" to main, path to second))
             }
@@ -298,14 +299,22 @@ class IngestConfigTest {
     @Test
     fun `the directories are the list of accounts, and one that is not there lists none`(@TempDir directory: Path) {
         val names = listOf("sales.env", "ops.env", "account.env.example", "sales.env~", ".env")
-        listOf("telegram", "post", ".hidden").forEach { source ->
+        listOf("telegram", "post", ".hidden", "telegram/team").forEach { source ->
             directory.resolve(source).createDirectory()
             names.forEach { directory.resolve(source).resolve(it).writeText(second) }
         }
         directory.resolve("stray.env").writeText(second)
 
         assertEquals(
-            listOf("post/ops.env", "post/sales.env", "stray.env", "telegram/ops.env", "telegram/sales.env"),
+            listOf(
+                "post/ops.env",
+                "post/sales.env",
+                "stray.env",
+                "telegram/ops.env",
+                "telegram/sales.env",
+                "telegram/team/ops.env",
+                "telegram/team/sales.env",
+            ),
             accountFiles(directory).keys.toList(),
         )
         assertEquals(setOf(second), accountFiles(directory).values.toSet())
