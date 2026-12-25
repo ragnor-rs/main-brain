@@ -121,10 +121,17 @@ internal object MarkRules {
         mention marks, explain them, or say that something is hidden.
 
         A mark is not a reference to material: those hold a number alone. Copy a mark as it is wherever
-        you are asked to copy a name, a label or a line. In a sentence of your own write a person's mark
-        in the case the sentence needs, whatever script or language anything else is in: [N1] for the
-        nominative, [N1:gen], [N1:dat], [N1:acc], [N1:ins] and [N1:loc] for the others, and the same
-        after a part, as in [N1 given:dat]. In a language with no cases leave the case out. Use no mark
-        you were not given.
+        you are asked to copy a name, a label or a line. Use no mark you were not given.
+
+        In a language with cases, a sentence of your own must say the case of every person's mark,
+        because the name is put back in the case the mark names and a mark that names none is put back
+        in the nominative. So [N1] stands only where the person is the subject. Everywhere else, after
+        a preposition, as an object, or as whose something is, write [N1:gen], [N1:dat], [N1:acc],
+        [N1:ins] or [N1:loc], and the same after a part, as in [N1 given:dat]: "a letter from [N1:gen]
+        to [N2:dat]", "the number of [N1:gen]", "agreed with [N2:ins]". Before you finish, look at each
+        person's mark once more for its case. In a language with no cases leave the case out.
+
+        A withheld word such as [W1] takes no case. It is put back in the very form it had where you
+        read it, so build your sentence to need that form.
     """.trimIndent()
 }
