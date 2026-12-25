@@ -97,7 +97,7 @@ Rendered from the last run kept in [`eval/results.jsonl`](eval/results.jsonl); w
 reading means is in [`eval/README.md`](eval/README.md).
 
 <!-- eval-results:start -->
-The last run kept, at `9717a0685247` on 2026-12-21, over 41 case(s):
+The last run kept, at `cd2f226539fe` on 2026-12-25, over 41 case(s):
 
 | Reading | Value | Taken over |
 | --- | --- | --- |
@@ -105,9 +105,9 @@ The last run kept, at `9717a0685247` on 2026-12-21, over 41 case(s):
 | citations | 1.00 | 35 case(s) |
 | retrieval en | 1.00 | 6 case(s) |
 | retrieval ru | 1.00 | 21 case(s) |
-| recognition, missed | 2 (allowed 2) | 8 turn(s) that state one |
-| recognition, invented | 1 (allowed 1) | 20 turn(s) that state none |
-| cost | $5.25 | 52 call(s), 6 batch(es), 43 web search(es) |
+| recognition, missed | 0 (allowed 2) | 8 turn(s) that state one |
+| recognition, invented | 0 (allowed 1) | 21 turn(s) that state none |
+| cost | $5.77 | 51 call(s), 6 batch(es), 55 web search(es) |
 <!-- eval-results:end -->
 
 ## Scope
