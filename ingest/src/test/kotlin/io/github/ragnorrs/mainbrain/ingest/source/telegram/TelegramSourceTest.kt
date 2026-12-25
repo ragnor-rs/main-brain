@@ -977,12 +977,6 @@ class TelegramSourceTest {
         assertEquals(true, marked.isSelf)
     }
 
-    /**
-     * A counterparty who has written nothing is still a person the corpus holds.
-     *
-     * Read off the chat's own identifier, so it costs no request: the only question asked is for
-     * the profile.
-     */
     @Test
     fun `a direct chat states both people in it, whoever has written`(): Unit = runBlocking {
         client.chats = listOf(chat(100))
@@ -1016,7 +1010,6 @@ class TelegramSourceTest {
         assertEquals(setOf(person(77), person(78)), batch.persons.map { it.externalId }.toSet())
     }
 
-    /** One a pass, once each, and again only when the list is old enough to have changed. */
     @Test
     fun `each group's members are read once and again after a day`(): Unit = runBlocking {
         client.chats = listOf(group(-500), group(-600))
@@ -1033,7 +1026,6 @@ class TelegramSourceTest {
         assertEquals(listOf(-500L, -600L, -500L, -600L), client.memberAsks)
     }
 
-    /** A batch the corpus has not acknowledged is one a crash can lose, so nothing is settled by it. */
     @Test
     fun `a wait stated over the members costs the pass and leaves the group owed`(): Unit = runBlocking {
         client.chats = listOf(group(-500))
@@ -1063,7 +1055,6 @@ class TelegramSourceTest {
         assertEquals("-600", telegram.next()!!.conversations.single().conversation.externalId.nativeId)
     }
 
-    /** One pass can meet everybody an account has ever written to. */
     @Test
     fun `profiles of people met are asked for a page at a time until none is left`(): Unit = runBlocking {
         client.chats = (1L..5L).map { chat(it) }

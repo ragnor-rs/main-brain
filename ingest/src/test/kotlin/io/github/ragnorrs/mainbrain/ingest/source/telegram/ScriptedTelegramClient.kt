@@ -32,7 +32,6 @@ internal class ScriptedTelegramClient(
      * [faultOnAccount], because that is the state the adapter has to leave a mark unset for.
      */
     var account: Long = SIGNED_IN_AS,
-    /** Who is in each group, for the ones the platform will say anything about. */
     var members: Map<Long, TelegramMembership> = emptyMap(),
 ) : TelegramClient {
 
@@ -54,10 +53,8 @@ internal class ScriptedTelegramClient(
 
     val peopleAsks = mutableListOf<Set<Long>>()
 
-    /** Every chat whose members were asked for, in order. */
     val memberAsks = mutableListOf<Long>()
 
-    /** Thrown by the next question about a chat's members, once. */
     var faultOnMembers: Exception? = null
 
     /** Every time the adapter asked which account the session reads through. */
@@ -82,7 +79,6 @@ internal class ScriptedTelegramClient(
     /** Thrown by the next profile lookup, once. */
     var faultOnPeople: Exception? = null
 
-    /** Refuse every profile lookup naming this person, as one the platform will not give does. */
     var faultOnPeopleIncluding: Long? = null
 
     /** Thrown by every chat-list request while set, as a session that is not signed in does. */

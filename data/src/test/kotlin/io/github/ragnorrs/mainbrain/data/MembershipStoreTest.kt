@@ -17,7 +17,6 @@ import java.time.Instant
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 
-/** Who is in a conversation, against a real Postgres. */
 class MembershipStoreTest {
 
     private val conversations = JdbcConversationRepository(StoreRig.database)
@@ -114,11 +113,6 @@ class MembershipStoreTest {
         assertEquals(listOf(MAIN), periods.filter { it.person == seenByOne }.map { it.account })
     }
 
-    /**
-     * Content time is what the derived layer reads a change off, so moving it here would put every
-     * conversation back in front of recognition, and in front of the model that admits a client,
-     * each time a list was read.
-     */
     @Test
     fun `who is in a conversation is no change to the conversation`(): Unit = runBlocking {
         val room = aRoom()

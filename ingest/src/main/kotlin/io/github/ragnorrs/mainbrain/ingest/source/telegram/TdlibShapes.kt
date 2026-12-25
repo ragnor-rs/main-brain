@@ -122,13 +122,6 @@ private fun TdApi.MessageContent.kind(): ContentKind? = when (this) {
     else -> null
 }
 
-/**
- * A list of members as the seam sees it, against [counted], the number the protocol gives, or
- * `null` where it gives a list that is always whole and no number beside it.
- *
- * A chat can be a member of a group, posting as itself. It counts towards the list being whole and
- * names nobody. Somebody who left or was banned can still be listed, and is not in it.
- */
 internal fun Array<out TdApi.ChatMember>.toShape(counted: Int?): TelegramMembership {
     val present = filterNot { member ->
         when (val status = member.status) {

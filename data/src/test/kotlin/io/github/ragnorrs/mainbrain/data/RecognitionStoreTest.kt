@@ -703,7 +703,6 @@ class RecognitionStoreTest {
 
     @Test
     fun `an account that replaced another in a room is no forbidden pair with it`(): Unit = runBlocking {
-        // One person who moved to a new account: the two were never there at once.
         val before = writePerson("moved", "A Display Name", emptyList())
         val after = writePerson("moved", "A Display Name", emptyList())
         val room = writeRoom(emptyList())

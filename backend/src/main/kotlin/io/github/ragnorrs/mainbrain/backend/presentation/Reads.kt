@@ -54,8 +54,7 @@ internal const val SEARCH = "/index/search"
  *
  * [conversation] is the record a conversation identifier names, or `null` where the corpus holds
  * none — a function rather than the record port, which also writes. It is what tells a conversation
- * nobody holds from one holding no message this surface may show. [people] is how many are in one,
- * or `null` where its source has not said, and is a function for the same reason.
+ * nobody holds from one holding no message this surface may show.
  *
  * [clock] places the event windows. A parameter so the suite can stand at a fixed instant.
  */

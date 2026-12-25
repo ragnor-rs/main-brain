@@ -96,9 +96,6 @@ internal fun Connection.readNameFrequency(names: List<String>): Map<String, Int>
  * against each other, because a pair who exchanged a thousand messages would otherwise be a
  * million rows on the way to one answer. The row-value comparison yields each pair once, in one
  * order, and drops the self-pairs the join produces.
- *
- * Members count as a pair only where their periods overlap: one person who left an account behind
- * and came back under another was never in the room twice at once.
  */
 internal fun Connection.readSharedConversations(people: List<ExternalId>): List<Pair<ExternalId, ExternalId>> =
     prepareStatement(SHARED_CONVERSATIONS).use { statement ->

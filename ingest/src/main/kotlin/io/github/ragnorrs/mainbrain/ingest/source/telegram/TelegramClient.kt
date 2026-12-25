@@ -81,12 +81,6 @@ internal interface TelegramClient : AutoCloseable {
      */
     suspend fun positionAt(chatId: Long, reached: Instant): Long?
 
-    /**
-     * Who is in the group or channel [chatId], or `null` when the platform will not say anything.
-     *
-     * Everybody by name only where there are at most [limit] of them: past that the answer is the
-     * number alone, as it is where the platform gives the number and keeps the list to itself.
-     */
     suspend fun members(chatId: Long, limit: Int): TelegramMembership?
 
     /** The profiles behind [userIds], omitting any the session cannot see. */
@@ -173,12 +167,6 @@ internal data class TelegramMessage(
     val kind: ContentKind? = null,
 )
 
-/**
- * Who is in a chat, as the platform gave it to this session.
- *
- * [people] is the platform's own number, and [complete] is whether [userIds] is everybody it
- * counts. A list can come back short, and then it says who is there and not who has left.
- */
 internal data class TelegramMembership(
     val people: Int,
     val userIds: Set<Long> = emptySet(),

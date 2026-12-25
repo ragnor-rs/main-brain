@@ -53,8 +53,6 @@ class BatchWriter(
                 messages.upsert(update.conversation.externalId, update.messages)
             }
         }
-        // Before the persons, so that nobody a batch introduces can be read as a person while the
-        // conversation they share with somebody else of their name is still unrecorded.
         batch.conversations.forEach { update ->
             update.membership?.let { conversations.recordMembership(update.conversation.externalId, it) }
         }

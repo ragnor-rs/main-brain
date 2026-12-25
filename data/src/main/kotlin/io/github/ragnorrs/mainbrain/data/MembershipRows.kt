@@ -6,10 +6,6 @@ import io.github.ragnorrs.mainbrain.domain.record.MembershipPeriod
 import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import java.sql.Connection
 
-// Who is in a conversation, as SQL. Beside the conversation repository rather than inside it, as
-// the matching reads are beside the person repository.
-
-/** Record what [membership] says of the conversation behind [conversationId]. */
 internal fun Connection.recordMembership(conversationId: Long, membership: Membership) {
     prepareStatement(SIZE).use { statement ->
         statement.bind {
@@ -39,7 +35,6 @@ internal fun Connection.recordMembership(conversationId: Long, membership: Membe
     }
 }
 
-/** Every period anybody was in [conversation], the earliest seen first. */
 internal fun Connection.membershipOf(conversation: ExternalId): List<MembershipPeriod> =
     prepareStatement(PERIODS).use { statement ->
         statement.bind { externalId(conversation) }
@@ -56,7 +51,6 @@ internal fun Connection.membershipOf(conversation: ExternalId): List<MembershipP
         }
     }
 
-/** How many people [conversation] holds, or `null` where its source has not said. */
 internal fun Connection.peopleIn(conversation: ExternalId): Int? =
     prepareStatement(PEOPLE).use { statement ->
         statement.bind { externalId(conversation) }
@@ -83,7 +77,6 @@ private val SEEN = """
     DO UPDATE SET last_seen_at = now()
 """.trimIndent()
 
-/** Closes the open periods this account recorded for anybody its whole list no longer names. */
 private val LEFT = """
     UPDATE conversation_member
     SET ended_at = now()
@@ -102,7 +95,6 @@ private val PERIODS = """
     ORDER BY cm.first_seen_at, cm.person_source, cm.person_native_id, cm.account
 """.trimIndent()
 
-/** The latest statement wins: two accounts reading one group are told the same number at different times. */
 private val PEOPLE = """
     SELECT cs.people
     FROM conversation_size cs

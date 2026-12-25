@@ -38,10 +38,8 @@ internal class CorpusLog {
     val persons = mutableListOf<Person>()
     val documents = mutableListOf<Document>()
 
-    /** Who was said to be in each conversation, in the order the calls arrived. */
     val memberships = mutableListOf<Pair<ExternalId, Membership>>()
 
-    /** How many persons had been written when each of those arrived. */
     val personsBeforeMembership = mutableListOf<Int>()
 
     /** Identifiers recorded as withdrawn, flattened in the order the calls arrived. */
@@ -71,7 +69,6 @@ internal class LoggingConversationRepository(private val log: CorpusLog) : Conve
         log.conversations += conversation
     }
 
-    /** Refuses a conversation it has not seen written, as the store does. */
     override suspend fun recordMembership(conversation: ExternalId, membership: Membership) {
         if (log.conversations.none { it.externalId == conversation }) throw UnknownConversation(conversation)
         log.memberships += conversation to membership

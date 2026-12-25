@@ -103,7 +103,6 @@ internal class TelegramSource(
      */
     private var signedInAs: Long? = null
 
-    /** Whose members are due to be read, and who has been met there and not yet asked about. */
     private val memberships = Memberships(limits.membersEvery)
 
     /** Work units this process has already registered with the plan, for the same reason. */
@@ -339,8 +338,6 @@ internal class TelegramSource(
         // Before either walk and after the enumeration, which is the only moment both halves of
         // the comparison are in hand and nothing has been consumed yet.
         findFrontGaps(listed)
-        // Before the walks too, for the reason they come before the drain: a wait stated here costs a
-        // pass with nothing consumed in it.
         val stated = readMembers(listed)
         // A gap first, when there is one. It is the bounded work and the material an answer reads.
         val gap = catchUp()
@@ -421,12 +418,6 @@ internal class TelegramSource(
         }
     }
 
-    /**
-     * The conversations this pass has something to say about, each with its messages and its members.
-     *
-     * One is carried for its messages, for a header the store has not been handed, or for being the
-     * chat whose members this pass read ([stated]).
-     */
     private fun updatesOf(
         listed: Collection<TelegramConversation>,
         carried: Map<ConversationKey, List<TelegramMessage>>,
@@ -980,13 +971,6 @@ internal class TelegramSource(
         }
     }
 
-    /**
-     * Who is in one group or channel, for the first whose list is owed a reading.
-     *
-     * One a pass and at the pace of a history page, because it is a request to the same platform
-     * against the same limits. A chat it will not describe is settled as though it had been read:
-     * the answer is about that chat, and asking again every pass would hold up the others.
-     */
     private suspend fun readMembers(
         listed: Map<ConversationKey, TelegramConversation>,
     ): Pair<ConversationKey, TelegramMembership>? {
@@ -1003,12 +987,6 @@ internal class TelegramSource(
         return membership?.let { ConversationKey(chatId, topicId = null) to it }
     }
 
-    /**
-     * The profiles behind people met in a list, a page of them a pass.
-     *
-     * Asked apart from the authors', so that a refusal over somebody who has written nothing does
-     * not cost the profile of somebody who has.
-     */
     private suspend fun membersProfiles(known: Set<Long>, self: Long?): Profiles {
         val met = memberships.unprofiled(known, limits.profilePage)
         return profiles(met, self).also { if (it.asked.isEmpty()) memberships.giveUpOn(met) }
@@ -1292,11 +1270,6 @@ internal data class Timing(
  * @property heldCeiling how many messages may wait on chats the platform will not answer about.
  *   A bound rather than a policy: the material is worth keeping while a refusal might be
  *   transient, and worth dropping loudly rather than accumulating for the life of the process.
- * @property membersListed the largest chat whose members are read by name. Past it only the number is
- *   kept: a room of thousands is an audience, and a contact for each of them would make every name
- *   they share harder to resolve. It is also the most one request returns.
- * @property membersEvery how long a chat's list is believed before it is read again.
- * @property profilePage how many profiles of people met in a list one pass asks for.
  * @property reachBackTo the source time to stop walking at, or `null` for as far as the archive
  *   allows. **This is depth, not the recency horizon**: what it bounds is request budget, because
  *   indexing whatever a walk returns is local compute while fetching it is not. The horizon

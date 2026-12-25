@@ -590,7 +590,6 @@ class ReadsTest {
             }
         }
 
-        /** More than ever wrote in the room, and unknown for the quiet one. */
         suspend fun peopleIn(id: ExternalId): Int? {
             reads++
             return 5.takeIf { id == ROOM }

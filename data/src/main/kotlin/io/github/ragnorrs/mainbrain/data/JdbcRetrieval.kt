@@ -621,17 +621,6 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                                AND c.record_native_id = m.author_native_id
         """.trimIndent()
 
-        /**
-         * The threads each human reaches, the ones they wrote in ahead of the ones they only sit in.
-         *
-         * **Written in first, whatever the recency**, after the conversation that is theirs. A
-         * silent room moves because other people write in it, so ordered by recency alone it would
-         * push out threads the subject took part in, and a question their own words answer would be
-         * answered from somebody else's.
-         *
-         * Only a membership that has not ended reaches a thread, and only a thread holding a message
-         * a reader may be shown: an empty one would spend a place under the bound on nothing.
-         */
         val CONTACT_CONVERSATIONS = """
             SELECT source, native_id FROM (
                 SELECT reached.source,

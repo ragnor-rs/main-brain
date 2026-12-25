@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** When a list may say who has left, which is the one reading of it that can lose somebody. */
 class MembershipShapeTest {
 
     @Test

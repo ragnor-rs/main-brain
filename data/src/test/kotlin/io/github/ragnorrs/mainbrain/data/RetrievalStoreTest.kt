@@ -237,8 +237,6 @@ class RetrievalStoreTest {
 
     @Test
     fun `a thread somebody wrote in is read ahead of a busier one they only sit in`(): Unit = runBlocking {
-        // What keeps a question their own words answer reading what it read before: under a bound of
-        // one, the room that moved this week would otherwise take the place.
         val author = aPerson("wrote-once")
         val wrote = aConversation("wrote-in")
         val sits = aConversation("sits-in")
@@ -1540,7 +1538,6 @@ class RetrievalStoreTest {
         assertEquals(emptyList<Closed>(), retrieval.closuresOf(listOf(commitment.id)))
     }
 
-    /** Records these as everybody in [conversation], as one whole list from its source. */
     private suspend fun listed(conversation: ExternalId, vararg members: ExternalId) =
         conversations.recordMembership(
             conversation,
