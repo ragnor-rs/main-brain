@@ -55,6 +55,7 @@ import io.github.ragnorrs.mainbrain.domain.ToolResult
 import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.ToolThread
 import io.github.ragnorrs.mainbrain.domain.ToolTurn
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheldByLine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -476,8 +477,8 @@ class ClaudeProvider internal constructor(
         const val ANSWERING = "claude-opus-5"
 
         /**
-         * And the model for the mechanical work: recognition's inference, the classification that
-         * routes free text, and the check of people's names in a finished answer.
+         * And the model for the mechanical work: recognition's inference, and the classification
+         * that routes free text.
          *
          * **The two jobs are opposites, which is the whole argument for two models.** Answering is
          * a dozen calls a day whose quality a person reads; the bulk passes are thousands of calls
@@ -702,7 +703,7 @@ private const val FIRST_SERVER_ERROR = 500
 private const val LAST_SERVER_ERROR = 599
 
 /**
- * What goes on the wire for [request].
+ * What goes on the wire for [asked].
  *
  * What is absent matters as much as what is present: no `temperature`, no `top_p`, no `top_k`,
  * and no thinking budget. All four are rejected by both models, and none is reachable from
@@ -720,14 +721,19 @@ private const val LAST_SERVER_ERROR = 599
  * silently not cached at all, whatever the breakpoint says. And an entry belongs to the model
  * that wrote it, so the two models in this build share nothing here either.
  *
+ * **Every text put on the wire here, in a batch or in a tool's result has its secrets withheld.**
+ * What is read from the store arrives masked already; this covers what does not come from there, a
+ * question somebody typed and a claim a pass reads by its own words.
+ *
  * [model] is a parameter rather than read from a constant, because which model a provider asks is
  * a deployment decision — see [ClaudeProvider.on].
  */
 internal fun paramsFor(
     model: String,
-    request: ModelRequest,
+    asked: ModelRequest,
     tools: List<ToolSpec> = emptyList(),
 ): MessageCreateParams {
+    val request = asked.withSecretsWithheldByLine()
     val builder = MessageCreateParams.builder()
         .model(model)
         .maxTokens(request.maxTokens.toLong())
@@ -747,6 +753,13 @@ internal fun paramsFor(
     tools.forEach { builder.addTool(it.declared()) }
     return builder.build()
 }
+
+/** This request with every text in it masked, which is the only form [paramsFor] and [batchParams] send. */
+private fun ModelRequest.withSecretsWithheldByLine() = copy(
+    system = system.withSecretsWithheldByLine(),
+    shared = shared?.withSecretsWithheldByLine(),
+    prompt = prompt.withSecretsWithheldByLine(),
+)
 
 /**
  * An exchange with this system's tools on offer, as far as it has got.
@@ -863,7 +876,7 @@ internal fun List<ToolResult>.answering(note: String?, breakpoint: Boolean): Lis
         ContentBlockParam.ofToolResult(
             ToolResultBlockParam.builder()
                 .toolUseId(result.call)
-                .content(result.text)
+                .content(result.text.withSecretsWithheldByLine())
                 .isError(result.failed)
                 .apply { if (breakpoint && index == lastIndex) cacheControl(soon) }
                 .build(),
@@ -969,7 +982,7 @@ private const val MAX_KEY_BYTES = ModelProvider.MAX_KEY_BYTES
  */
 internal fun batchParams(model: String, requests: Map<String, ModelRequest>): BatchCreateParams {
     val builder = BatchCreateParams.builder()
-    requests.forEach { (key, request) ->
+    requests.mapValues { (_, asked) -> asked.withSecretsWithheldByLine() }.forEach { (key, request) ->
         val params = BatchCreateParams.Request.Params.builder()
             .model(model)
             .maxTokens(request.maxTokens.toLong())

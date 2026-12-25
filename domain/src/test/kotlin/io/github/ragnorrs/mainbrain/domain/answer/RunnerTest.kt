@@ -6,9 +6,6 @@ import io.github.ragnorrs.mainbrain.domain.Freshness
 import io.github.ragnorrs.mainbrain.domain.Health
 import io.github.ragnorrs.mainbrain.domain.IngestStateRepository
 import io.github.ragnorrs.mainbrain.domain.ModelOutcome
-import io.github.ragnorrs.mainbrain.domain.ModelProvider
-import io.github.ragnorrs.mainbrain.domain.ModelRequest
-import io.github.ragnorrs.mainbrain.domain.ModelUnavailable
 import io.github.ragnorrs.mainbrain.domain.Pass
 import io.github.ragnorrs.mainbrain.domain.TokenUsage
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
@@ -19,10 +16,6 @@ import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -2575,94 +2568,6 @@ class RunnerTest {
         )
     }
 
-    // --- names ----------------------------------------------------------------------------
-
-    @Test
-    fun `a finished answer has its names corrected, and a draft to send does not`(): Unit = runBlocking {
-        val one = NameCheckModel()
-        assertEquals(CORRECTED, prose(named(1..1, one.provider)))
-        assertTrue("- $AUTHOR" in one.provider.requests.first().prompt)
-
-        val drafts = NameCheckModel()
-        assertEquals(MISNAMED, prose(named(1..2, drafts.provider)))
-        assertEquals(0, drafts.provider.callCount)
-    }
-
-    @Test
-    fun `a name check that fails costs the correction and not the answer`(): Unit = runBlocking {
-        val failing = FakeModelProvider(listOf(FakeModelProvider.Reply.Fails(ModelUnavailable("down"))))
-        assertEquals(MISNAMED, prose(named(1..1, failing)))
-
-        val unread = FakeRetrieval(turnsFault = IllegalStateException("the store went away"))
-        assertEquals(MISNAMED, prose(named(1..1, NameCheckModel().provider, unread)))
-    }
-
-    @Test
-    fun `a request with nothing left to spend is answered with its names as written`(): Unit = runBlocking {
-        val model = NameCheckModel().provider
-        val spent = TokenUsage(inputTokens = 0, outputTokens = Budget.DEFAULT_CEILING.toLong())
-        assertEquals(MISNAMED, prose(named(1..1, model, usage = spent)))
-        assertEquals(0, model.callCount)
-    }
-
-    @Test
-    fun `a request abandoned while its names are checked is abandoned`(): Unit = runBlocking {
-        val asked = CompletableDeferred<Unit>()
-        val hanging = object : ModelProvider by FakeModelProvider() {
-            override suspend fun respond(request: ModelRequest): ModelOutcome {
-                asked.complete(Unit)
-                awaitCancellation()
-            }
-        }
-        val answering = async { named(1..1, hanging) }
-        asked.await()
-        answering.cancel()
-        assertFailsWith<CancellationException> { answering.await() }
-    }
-
-    @Test
-    fun `an answer the corpus held nothing for has its names corrected too`(): Unit = runBlocking {
-        val generate = stage(spendsModel = true) { Progress.Settled(composed(MISNAMED), it) }
-        val open = shape(stages = listOf(generate), readsCorpus = false)
-        val names = NameCheck(NameCheckModel().provider)
-        assertEquals(CORRECTED, prose(runner(open, names = names).answer(ask())))
-    }
-
-    @Test
-    fun `a party who wrote nothing retrieved is still a stored name`(): Unit = runBlocking {
-        val model = NameCheckModel().provider
-        named(1..1, model, parties = setOf("John Smith"))
-        assertTrue("- John Smith" in model.requests.first().prompt)
-    }
-
-    private class NameCheckModel {
-        val provider = FakeModelProvider(
-            listOf(FakeModelProvider.Reply.of("100: Γιώργος Παππάς | - | accusative | Γιώργο Παππά")),
-        )
-    }
-
-    private suspend fun named(
-        variants: IntRange,
-        model: ModelProvider,
-        retrieval: Retrieval = FakeRetrieval(
-            turns = mapOf(span("a message").record to Turn(span("a room").record, Channel.OneToOne, AUTHOR)),
-        ),
-        usage: TokenUsage = TokenUsage.NONE,
-        parties: Set<String> = emptySet(),
-    ): Answer {
-        val retrieve = stage {
-            Progress.Carried(it.copy(retrieved = listOf(span(span("a message"))), parties = parties))
-        }
-        val generate = stage(spendsModel = true) { Progress.Settled(composed(MISNAMED), it.spending(usage)) }
-        return runner(
-            shape(variants = variants, stages = listOf(retrieve, generate)),
-            retrieval = retrieval,
-            names = NameCheck(model),
-        ).answer(ask())
-    }
-
-    private fun prose(answer: Answer): String = assertIs<Answer.Composed>(answer).variants.single().prose
-
     // --- doubles and fixtures -------------------------------------------------------------
 
     /** The answer to a request whose first attempt reads [first], and whose second reads [second] or finds nothing. */
@@ -2685,7 +2590,6 @@ class RunnerTest {
         faults: Faults = Faults.SILENT,
         trace: AnswerTrace = AnswerTrace.UNTRACED,
         retrieval: Retrieval = FakeRetrieval(),
-        names: NameCheck? = null,
     ) = Runner(
         shapes = ShapeRegistry(shapes = emptyList(), fallback = shape, classifier = classifier),
         scope = ScopeResolver(search),
@@ -2695,7 +2599,6 @@ class RunnerTest {
         ceiling = ceiling,
         faults = faults,
         trace = trace,
-        names = names,
     )
 
     /** Every attempt the runner reported, in the order it reported them. */

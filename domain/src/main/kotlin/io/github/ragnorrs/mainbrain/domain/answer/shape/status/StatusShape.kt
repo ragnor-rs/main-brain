@@ -915,7 +915,6 @@ private class RetrieveStatus(
 
         return Progress.Carried(
             exchange.copy(
-                parties = names.values.toSet(),
                 retrieved = turnsAndFindings(
                     recent = recent,
                     around = around,

@@ -412,7 +412,7 @@ repository carries no handles.
 **Next.** Version 0.2 — no source; the MCP server and the mobile app as
 interfaces, over the corpus this build already holds, and that corpus read better: answers
 correct in Russian and readable as rendered, messages that record what they carried,
-conversation membership, a favour told apart from a work commitment, hosted embeddings, and
+conversation membership, a favour told apart from a work commitment, secrets withheld, and
 bounded containers.
 
 **Deferred.** Version 1.0 — LinkedIn, email and call recordings via

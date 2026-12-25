@@ -249,19 +249,25 @@ which a person records.
 moves nothing a reader of the bot is shown, so this suite has nothing to observe; the test it
 touches is the check, and CI runs it.
 
-**No case for whether people are named correctly in an answer.** A finished answer is read once more
-for its names, so the composition is covered by every case that asks about somebody: an answer that
-check lost or broke fails there. Whether a name stands in the case its sentence needs is grammar,
-which an assertion could judge only with a library for the language and a fixed name in the
-material, and this suite holds neither. Which corrections may be applied is held in-process by
-`NameCheckTest`, and that a failed check never costs an answer by `RunnerTest`; the rate over real
-replies is read on a running stack for the item.
+**No case for whether people are named correctly in an answer.** The model writes marks and the
+backend puts the names back, so every case that asks about somebody covers the composition: a name
+that was lost fails there. Whether a name stands in the case its sentence needs is grammar, which an
+assertion could judge only with a fixed name in the material, and this suite holds none. How a mark is
+restored is held in-process by `MarksTest`, how a name declines by `RussianTest`, and that
+nothing sent holds a name by `PrivateProviderTest` and `PrivateAnswerTest`.
 
 **No case for whether an answer corrects itself in front of the reader.** The model does it in about
 one reply in a hundred, so a case could only pass by not meeting it. The days the request prints
 around the present are held by `StagesTest`, and that a reply carrying a correction is asked for once
 more and never lost by `RunnerTest`; the rate over real replies is read on a running stack for the
 item.
+
+**No case for a secret withheld from an answer.** It would need a message holding one, which this
+suite cannot plant without the closed loop above, and a real one is not a thing to go looking for.
+What counts as a secret, and what only looks like one, are held in-process by `SecretsTest`; that the
+stored message stays whole while every read of it is masked by `RetrievalStoreTest`; and that no
+request to the model provider carries one by `ClaudeProviderTest`. Every case here still reads an
+answer composed from the masked text.
 
 **No case for a finding a later reading no longer makes.** What moves is that an answer stops
 carrying a commitment or an event once recognition's version has moved and its messages have been

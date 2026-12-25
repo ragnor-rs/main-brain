@@ -18,6 +18,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import java.sql.ResultSet
 import java.util.UUID
 
@@ -123,7 +124,9 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
     }
 
     override suspend fun commitmentsOf(reach: Reach, limit: Int, offset: Int): List<Commitment> =
-        read(reach, COMMITMENTS, Page(limit, offset)) { it.toCommitments() }
+        read(reach, COMMITMENTS, Page(limit, offset)) { rows ->
+            rows.toCommitments().map { it.copy(claim = it.claim.withSecretsWithheld()) }
+        }
 
     override suspend fun eventsAhead(reach: Reach, horizon: Horizon, limit: Int, offset: Int): List<Event> =
         events(reach, horizon, limit, offset, ahead = true)
@@ -132,10 +135,12 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
         events(reach, horizon, limit, offset, ahead = false)
 
     override suspend fun eventsUndated(reach: Reach, limit: Int, offset: Int): List<Event> =
-        read(reach, EVENTS_UNDATED, Page(limit, offset)) { it.toEvents() }
+        read(reach, EVENTS_UNDATED, Page(limit, offset)) { it.toReadEvents() }
 
     override suspend fun statementsOf(reach: Reach, limit: Int, offset: Int): List<Statement> =
-        read(reach, STATEMENTS, Page(limit, offset)) { it.toStatements() }
+        read(reach, STATEMENTS, Page(limit, offset)) { rows ->
+            rows.toStatements().map { it.copy(value = it.value.withSecretsWithheld()) }
+        }
 
     /**
      * The closing message of every one of [commitments] the corpus records as discharged.
@@ -377,7 +382,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
      */
     private suspend fun events(reach: Reach, horizon: Horizon, limit: Int, offset: Int, ahead: Boolean): List<Event> {
         val direction = if (ahead) EVENTS_SOONEST else EVENTS_LATEST
-        return read(reach, eventStatements(direction), Page(limit, offset), horizon) { it.toEvents() }
+        return read(reach, eventStatements(direction), Page(limit, offset), horizon) { it.toReadEvents() }
     }
 
     /**
@@ -907,6 +912,14 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
     }
 }
 
+/**
+ * Events as a reader gets them. A claim derived before secrets were withheld can hold one, and the
+ * derived rows are not rewritten, so what leaves here is masked as a message's text is. The passes
+ * read the same rows unmasked, because a statement is keyed by its own words.
+ */
+private fun ResultSet.toReadEvents(): List<Event> =
+    toEvents().map { it.copy(claim = it.claim.withSecretsWithheld()) }
+
 private fun ResultSet.toExternalId(): ExternalId =
     ExternalId(Source.valueOf(getString("source")), getString("native_id"))
 
@@ -920,6 +933,6 @@ internal fun ResultSet.toMessage(): Message = Message(
     externalId = toExternalId(),
     sourceTime = requireNotNull(instant("source_time")),
     author = externalId("author_source", "author_native_id"),
-    text = getString("body"),
+    text = getString("body")?.withSecretsWithheld(),
     kind = contentKind(getString("content_kind")),
 )

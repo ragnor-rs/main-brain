@@ -66,8 +66,8 @@ def test_a_line_that_does_not_parse_is_passed_over():
 
 
 def test_a_line_that_only_mentions_the_mark_is_not_a_sweep():
-    """The backend logs an unreadable model reply verbatim, and one can carry the mark's text."""
-    quoted = "x - the reply read: pass-state is what the sweep ends on"
+    """The log is the backend's, and any line of it can carry the mark's text."""
+    quoted = "x - note: pass-state is what the sweep ends on"
     assert passes.standing([quoted])[0] == passes.UNSEEN
 
 

@@ -11,6 +11,7 @@ import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.MessageInAnotherConversation
 import io.github.ragnorrs.mainbrain.domain.record.Person
 import io.github.ragnorrs.mainbrain.domain.record.UnknownConversation
+import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -248,6 +249,24 @@ class CorpusStoreTest {
             document.copy(identifiers = listOf(Identifier(IdentifierType.CONTENT_HASH, "abcdef0123"))),
             documents.find(externalId),
         )
+    }
+
+    @Test
+    fun `a secret in a name or a document is withheld where it is read`(): Unit = runBlocking {
+        val named = StoreRig.externalId("named")
+        val attached = StoreRig.externalId("attached")
+        conversations.upsert(
+            Conversation(externalId = named, kind = ConversationKind.GROUP, name = "Guests, password: Zima2024"),
+        )
+        documents.upsert(Document(externalId = attached, name = "pin: 4821", text = "password: Zima2024"))
+
+        assertEquals("Guests, password: $WITHHELD", conversations.find(named)?.name)
+        assertEquals(
+            listOf("Guests, password: $WITHHELD"),
+            conversations.conversations(listOf(named)).map { it.name },
+        )
+        val read = assertNotNull(documents.find(attached))
+        assertEquals("pin: $WITHHELD" to "password: $WITHHELD", read.name to read.text)
     }
 
     @Test

@@ -303,6 +303,29 @@ class LayeringTest {
         }
     }
 
+    @Test
+    fun `no language, its script or its library is named outside the language packages`() {
+        // A rule for one language written where every language passes through has to be edited for the
+        // next one, and nothing in its name says whose it is. So a script and a
+        // language are named only beside the languages, and a library that knows one only by its class.
+        // A word list written out in Kotlin is not seen by this, and a reviewer covers it.
+        val script = Regex("(UnicodeScript|LanguageName)\\.(?!entries)[A-Z]")
+        val offenders = Source.everything().filter { file ->
+            "/language/" !in file.repoPath &&
+                (script.containsMatchIn(file.text) || file.reaching(languageLibraries).isNotEmpty())
+        }
+        assertTrue(offenders.isEmpty()) {
+            "${offenders.map { it.repoPath }} hold what is particular to one language. It belongs in that " +
+                "language's class under `:data`'s `language/`, or in its folder of lists."
+        }
+        assertTrue(Source.everything().any { it.reaching(languageLibraries).isNotEmpty() }) {
+            "No file reaches $languageLibraries, so this rule has stopped checking anything."
+        }
+    }
+
+    /** What reads a dictionary of one language, and what declines names in one. */
+    private val languageLibraries = listOf("morfologik.", "com.github.petrovich4j.")
+
     /**
      * Postgres packages, the pool and the migrator.
      *
@@ -428,17 +451,16 @@ class LayeringTest {
      * And what `bulk` has to be bound to, because the calls below name only an identifier.
      *
      * A rule checking the call sites alone passes over
-     * `val bulk = answering?.on(config.models.answering)`: both literals still present, the
+     * `val bulk = claude?.on(config.models.answering)`: both literals still present, the
      * identifier still spelled `bulk`, and the dearer model back on the pass that runs thousands
      * of times. That is precisely the defect the rule exists for, reachable without touching a
      * line it reads — the shape earlier reviews in this repository named, a rule anchored on
      * whichever form its author happened to write.
      */
-    private val bulkBinding = "answering?.on(config.models.bulk)"
+    private val bulkBinding = "claude?.on(config.models.bulk)"
 
     private val bulkCallers = mapOf(
         "ModelClassifier(bulk)" to "routing free text to a shape",
-        "NameCheck(bulk)" to "the check of people's names in a finished answer",
         "recognition(bulk," to "recognition's inference over the corpus",
         // The third bulk pass: one short classification per named conversation. Listed here for
         // the reason the two above are — the dearer model answers it just as well, so the only
@@ -482,6 +504,31 @@ class LayeringTest {
             }
         }
     }
+
+    @Test
+    fun `no caller is handed a model provider that sends names`() {
+        // A call site cannot tell the wrapped provider from the bare one: both are `ModelProvider`,
+        // both answer, and what the bare one sends is seen by nobody here. So the bare one is named
+        // once in the composition root and reached only where it is wrapped.
+        val sources = Source.required("backend")
+        val root = sources.single { it.repoPath.endsWith(backendRootPath) }
+
+        val uses = root.text.lines().filter { line ->
+            Regex("\\bclaude\\b").containsMatchIn(line) && !line.trimStart().startsWith("*")
+        }
+        assertTrue(uses.size == bareUses) { "The bare provider is named on ${uses.size} lines: $uses" }
+        val bare = uses.filterNot { "val claude:" in it || it.trimEnd().endsWith("?.let(::masked)") }
+        assertTrue(bare.isEmpty()) { "`${root.repoPath}` hands on a provider that is not wrapped: $bare" }
+        assertTrue("PrivateProvider(model," in root.text) { "`masked` no longer wraps what it is given." }
+
+        // Its constants name the two models, which is all the configuration reads.
+        val made = Regex("ClaudeProvider\\.of|[a-z]: ClaudeProvider")
+        val others = sources.filter { it !== root && made.containsMatchIn(it.text) }
+        assertTrue(others.isEmpty()) { "${others.map { it.repoPath }} name the provider the root wraps." }
+    }
+
+    /** Where it is made, and the two providers derived from it. */
+    private val bareUses = 3
 
     /**
      * The one adapter allowed to name the client table itself, by repository-relative path.

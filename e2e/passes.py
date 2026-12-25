@@ -51,11 +51,10 @@ EXITS = {DRAINED: 0, OWED: 10, UNSEEN: 11, STOPPED: 12}
 def sweeps(lines) -> list[list[dict]]:
     """The stages each sweep of recognition ended on, oldest first.
 
-    **A line that merely contains the mark is not one**, for the reason the evaluation set's own
-    reader gives: the backend logs an unreadable model reply verbatim, and a reply carrying the
-    mark's text must not be parsed. Nor is a payload that does not parse raised on — the log is
-    the backend's, and one truncated line must not turn a wait into a failure. A stage that is not
-    an object is dropped for the same reason.
+    **A line that merely contains the mark is not one**: the log is the backend's, and any line of
+    it may mention the mark. Nor is a payload that does not parse raised on, because one truncated
+    line must not turn a wait into a failure. A stage that is not an object is dropped for the same
+    reason.
     """
     found = []
     for line in lines:

@@ -13,6 +13,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ObservedIdentifier
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.github.ragnorrs.mainbrain.domain.record.RecordTimes
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import kotlin.test.Test
@@ -38,7 +39,7 @@ class IndexerTest {
 
         val written = world.indexer().indexBatch()
 
-        assertEquals(1, written)
+        assertEquals(1, written.spans)
         assertEquals(listOf("a line of text"), world.index.written.map { it.span.text })
         assertEquals(SpanId(RecordKind.MESSAGE, record), world.index.written.single().span.id)
         assertEquals(listOf(record), world.derivations.marked)
@@ -52,6 +53,18 @@ class IndexerTest {
     }
 
     @Test
+    fun `a batch says how many of its spans had a secret withheld`(): Unit = runBlocking {
+        val told = id("told")
+        val plain = id("plain")
+        val world = World(
+            pending = listOf(told, plain),
+            stored = listOf(message(told, "password: $WITHHELD"), message(plain, "nothing to hide")),
+        )
+
+        assertEquals(Indexed(spans = 2, withheld = 1), world.indexer().indexBatch())
+    }
+
+    @Test
     fun `a message with nothing to embed is still marked, or the pass never advances`(): Unit = runBlocking {
         // A sticker, or an image with no caption. There is nothing to index and never will
         // be; leaving it unmarked hands it back on every pass for ever.
@@ -60,7 +73,7 @@ class IndexerTest {
 
         val written = world.indexer().indexBatch()
 
-        assertEquals(0, written)
+        assertEquals(0, written.spans)
         assertTrue(world.index.written.isEmpty())
         assertEquals(listOf(quiet), world.derivations.marked)
     }
@@ -98,7 +111,7 @@ class IndexerTest {
     fun `nothing pending does no work at all`(): Unit = runBlocking {
         val world = World(pending = emptyList(), stored = emptyList())
 
-        assertEquals(0, world.indexer().indexBatch())
+        assertEquals(0, world.indexer().indexBatch().spans)
         assertTrue(world.embeddings.asked.isEmpty(), "An empty batch still called the model.")
         assertTrue(world.order.isEmpty())
     }

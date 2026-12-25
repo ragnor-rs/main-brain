@@ -2273,20 +2273,6 @@ class StatusShapeTest {
     }
 
     @Test
-    fun `the names a finished answer is checked against carry no mark`(): Unit = runBlocking {
-        // The mark is for the prompt. Passed on as part of the stored name it is a name the check
-        // may write into the answer, parenthesis included.
-        val reader = EntityId.mint()
-        val retrieval = FakeRetrieval(
-            commitments = listOf(FakeRetrieval.commitment("send the invoice", "2", statedBy = reader)),
-            names = mapOf(reader to "The Reader"),
-            own = setOf(reader),
-        )
-
-        assertEquals(setOf("The Reader"), retrievedExchange(retrieval, FakeRetrieval.aContact()).parties)
-    }
-
-    @Test
     fun `a widened turn the reader wrote carries the asker's mark`(): Unit = runBlocking {
         val commitment = FakeRetrieval.commitment("the parties will meet on Saturday", evidencedBy = "2")
         val index = FakeIndex(

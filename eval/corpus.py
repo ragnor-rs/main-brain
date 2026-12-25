@@ -87,6 +87,7 @@ TABLES = (
     "model_charge",
     "model_submission_record",
     "model_submission_request",
+    "model_submission_marks",
     "model_submission",
 )
 
@@ -545,9 +546,9 @@ def _state(line: str) -> dict | None:
     """
     [line]'s pass-state payload, or None where it is not one.
 
-    **A line that merely contains the marker is not one.** The backend logs an unreadable model
-    reply verbatim, bounded, so a reply carrying the marker's text would otherwise be parsed here
-    and take the wait down with a parse error — the case `ask._is_trace` guards for its own marker.
+    **A line that merely contains the marker is not one.** The stream is the backend's whole log, so
+    a line mentioning the marker would otherwise be parsed here and take the wait down with a parse
+    error — the case `ask._is_trace` guards for its own marker.
     """
     if PASS_STATE not in line:
         return None

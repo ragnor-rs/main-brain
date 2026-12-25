@@ -96,6 +96,14 @@ head AS (
 )
 """
 
+#: A message holding one link, compared whole: a site a message links into is not itself held.
+_LINK_HELD = """
+SELECT 1 AS held
+FROM message m, regexp_matches(m.body, 'https?://\\S+', 'g') AS found
+WHERE rtrim(found[1], '.,;:!?)]}"''»') = :'subj'
+LIMIT 1
+"""
+
 #: What `psql` is asked for, per commitment the brief reads.
 #:
 #: **The narrowing is the port's, not an approximation of it.** `COMMITMENTS_BY_CONTACT` reads
@@ -323,6 +331,11 @@ def placed_on(subject: str) -> Placed:
         ),
         humans=humans,
     )
+
+
+def holds_link(link: str) -> bool:
+    """Whether some stored message carries exactly `link`, whatever punctuation follows it there."""
+    return bool(_query(_LINK_HELD, link))
 
 
 def _query(sql: str, subject: str) -> list[dict[str, str]]:

@@ -30,6 +30,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Person
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
+import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -103,6 +104,55 @@ class RetrievalStoreTest {
         val read = retrieval.recentMessages(listOf(second, first), perConversation = 5)
 
         assertEquals(listOf("from the second", "from the first"), read.map { it.text })
+    }
+
+    @Test
+    fun `a secret stays in the record and leaves no read of it`(): Unit = runBlocking {
+        val conversation = aConversation("secret")
+        val told = message(conversation, "it is up, password: Tr0ub4dor, check it", at = EARLIEST)
+        write(conversation, listOf(told))
+        val expected = listOf("it is up, password: $WITHHELD, check it")
+
+        assertEquals(expected, retrieval.recentMessages(listOf(conversation), perConversation = 5).map { it.text })
+        assertEquals(expected, messages.messagesIn(conversation).map { it.text })
+        assertEquals(expected, messages.latestIn(conversation, limit = 5).map { it.text })
+        assertEquals(expected, messages.messages(listOf(told.externalId)).map { it.text })
+        val stored = StoreRig.database.query { connection ->
+            connection.prepareStatement("SELECT body FROM message WHERE native_id = ?").use { statement ->
+                statement.setString(1, told.externalId.nativeId)
+                statement.executeQuery().use { rows -> rows.next().let { rows.getString(1) } }
+            }
+        }
+        assertEquals(told.text, stored)
+    }
+
+    @Test
+    fun `a claim derived before secrets were withheld is read without one`(): Unit = runBlocking {
+        val conversation = aConversation("claimed")
+        val told = message(conversation, "I will change it", at = EARLIEST)
+        write(conversation, listOf(told))
+        commitments.upsert(listOf(commitmentEvidencedBy(conversation, told, "change the password Tr0ub4dor")))
+
+        val read = retrieval.commitmentsOf(Reach.InConversations(listOf(conversation)), limit = 5, offset = 0)
+
+        assertEquals(listOf("change the password $WITHHELD"), read.map { it.claim })
+    }
+
+    @Test
+    fun `an event and a statement derived before secrets were withheld are read without one`(): Unit = runBlocking {
+        val contact = aContact(aPerson("told-before"))
+        events.upsert(listOf(event("the password becomes Tr0ub4dor", statedBy = contact, occursAt = null)))
+        statements.record(listOf(anAttribute(contact, "has the role", "keeper, pin 4821", from = EARLIEST)))
+        val reach = Reach.ByContacts(listOf(contact))
+
+        assertEquals(
+            listOf("the password becomes $WITHHELD"),
+            retrieval.eventsUndated(reach, limit = 5).map { it.claim },
+        )
+        assertEquals(
+            listOf("keeper, pin $WITHHELD"),
+            retrieval.statementsOf(reach, limit = 5).map { it.value },
+        )
     }
 
     @Test

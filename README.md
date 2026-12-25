@@ -29,6 +29,9 @@ flowchart LR
 - **Capture and recognition are separate.** Records are kept as the source stated them and
   never deleted; a later pass derives contacts, clients, commitments and events from them.
 - **Every derived fact points at its evidence**, a span in the corpus that cannot dangle.
+- **The model is sent marks in place of people**, their addresses and numbers, and [any word that
+  may be a name](docs/architecture.md#the-model-provider-is-sent-marks-in-place-of-people); the real
+  ones are put back in its answer. A `/research` question goes out as typed.
 - **The corpus stays local**; each container reaches only [named
   endpoints](docs/architecture.md#egress), and nothing is sent on the system's own authority.
 
@@ -94,7 +97,7 @@ Rendered from the last run kept in [`eval/results.jsonl`](eval/results.jsonl); w
 reading means is in [`eval/README.md`](eval/README.md).
 
 <!-- eval-results:start -->
-The last run kept, at `9717a0685247` on 2026-12-21, over 41 case(s):
+The last run kept, at `cd2f226539fe` on 2026-12-25, over 41 case(s):
 
 | Reading | Value | Taken over |
 | --- | --- | --- |
@@ -102,9 +105,9 @@ The last run kept, at `9717a0685247` on 2026-12-21, over 41 case(s):
 | citations | 1.00 | 35 case(s) |
 | retrieval en | 1.00 | 6 case(s) |
 | retrieval ru | 1.00 | 21 case(s) |
-| recognition, missed | 2 (allowed 2) | 8 turn(s) that state one |
-| recognition, invented | 1 (allowed 1) | 20 turn(s) that state none |
-| cost | $5.25 | 52 call(s), 6 batch(es), 43 web search(es) |
+| recognition, missed | 0 (allowed 2) | 8 turn(s) that state one |
+| recognition, invented | 0 (allowed 1) | 21 turn(s) that state none |
+| cost | $5.77 | 51 call(s), 6 batch(es), 55 web search(es) |
 <!-- eval-results:end -->
 
 ## Scope
@@ -122,7 +125,7 @@ A prototype running on the author's own Telegram archive.
 
 Beside its two interfaces, version 0.2 reads the Telegram corpus better: answers correct in
 Russian and readable as rendered, messages that record what they carried, conversation
-membership, a favour told apart from a work commitment, hosted embeddings, and bounded
+membership, a favour told apart from a work commitment, secrets withheld, and bounded
 containers.
 
 Defect reports naming what it read and answered are welcome; feature contributions are not.
@@ -145,3 +148,9 @@ chosen](docs/architecture.md#deliberately-not-chosen) is recorded with its reaso
 ## Licence
 
 MIT — see [`LICENSE`](LICENSE).
+
+The build fetches two dictionaries of the [LanguageTool](https://languagetool.org) project,
+`org.languagetool:language-ru` and `org.languagetool:english-pos-dict`, unmodified and under the
+LGPL 2.1. Nothing of them is in this repository, but a built backend or ingest jar, and an image of
+either, holds them: whoever passes one on includes that licence. Another version is used by changing it
+in [`gradle/libs.versions.toml`](gradle/libs.versions.toml) and building again.

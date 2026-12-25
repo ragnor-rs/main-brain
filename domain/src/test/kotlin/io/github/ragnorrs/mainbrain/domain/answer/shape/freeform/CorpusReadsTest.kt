@@ -288,7 +288,6 @@ class CorpusReadsTest {
         val held = held(read("list_entities", retrieval, directory).read(mapOf("kind" to "contacts")))
 
         assertTrue(held.lead.contains("- One Person, 1 account(s)"), held.lead)
-        assertEquals(setOf("One Person"), held.people)
         val fact = held.pieces.single()
         assertEquals(FakeRetrieval.evidence("4").span, fact.span.id)
         assertTrue(fact.span.text.contains("about One Person"), fact.span.text)
