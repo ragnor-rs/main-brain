@@ -306,8 +306,8 @@ stack it leaves.
   the archive: neither is a session's to take down by hand. The one exception is the deploy's
   own pause of the main checkout's stack, which a full deploy starts again when it ends and a try
   start leaves to the tree's teardown.
-- **One `ingest` container per session directory.** It holds every account's session. `TELEGRAM_SESSION_HOST_PATH` is one path while `.env` is
-  one shared file, so whichever `ingest` starts second fails on the session's lock indefinitely
+- **One `ingest` container per sessions directory.** It holds every account's session, at
+  `<source>/<account>/`. `SESSIONS_HOST_PATH` is one path while `.env` is one shared file, so whichever `ingest` starts second fails on the session's lock indefinitely
   while the deploy looks green. The stack cap and the deploy together keep a second stack from
   starting, whether or not it would ingest: a worktree's deploy waits while another working
   tree's stack is up or another deploy is in flight, and a full one stops the main checkout's
@@ -347,11 +347,11 @@ stack it leaves.
   containers reading one session directory cannot run together. Repeated sign-ins can soft-lock the
   account for about a day, so the service never initiates one, a session file is never copied
   between machines, and where the session lives is settled in `.env` before signing in.
-- **A further account is a file in `accounts/`**, called after it and copied from
-  `accounts/account.env.example`: `accounts/sales.env` is the account `sales`. `docker compose
+- **An account is a file in the directory of its source**, called after it and copied from the
+  example beside it: `accounts/telegram/sales.env` is the Telegram account `sales`. `docker compose
   restart ingest` reads it, and then it is signed in. Taking one out is removing its file and
   restarting, and what it captured stays. The files are git-ignored, and
-  `TELEGRAM_ACCOUNTS_HOST_PATH` in `.env` points every checkout at one set of them. How each
+  `ACCOUNTS_HOST_PATH` in `.env` points every checkout at one set of them. How each
   account stands is read from the store:
 
   ```bash

@@ -21,7 +21,7 @@ data class SourceAccount(val source: Source, val name: String) {
     override fun toString() = "$source/$name"
 
     companion object {
-        /** The account read when a deployment names none, and the one whose identifiers carry no label. */
+        /** The account whose identifiers carry no label. */
         const val MAIN = "main"
 
         private val NAME = Regex("[a-z][a-z0-9_]*")

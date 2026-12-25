@@ -1,26 +1,29 @@
 package io.github.ragnorrs.mainbrain.ingest.config
 
 import java.nio.file.Path
+import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.isDirectory
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readText
+import kotlin.io.path.relativeTo
 
 /**
- * The files that describe further accounts, as each account's label and its file's text.
+ * The files that describe accounts, as each one's path below [directory] and its text.
  *
- * One file per account, called after it, so the directory is the list of them. A directory that is
- * not there holds none, which is an installation that reads one account.
+ * One file per account, called after it and kept in the directory of its source, so the directories
+ * are the list of them. A file left beside those directories is listed too, so that it is refused
+ * by name rather than passed over. A directory that is not there holds none.
  */
-internal fun accountFiles(directory: Path): Map<String, String> =
-    if (!directory.isDirectory()) {
-        emptyMap()
-    } else {
-        directory.listDirectoryEntries("*$ACCOUNT_FILE")
-            .filterNot { it.name.startsWith(".") }
-            .sortedBy { it.name }
-            .associate { it.name.removeSuffix(ACCOUNT_FILE) to it.readText() }
-    }
+internal fun accountFiles(directory: Path): Map<String, String> {
+    if (!directory.isDirectory()) return emptyMap()
+    val sources = directory.listDirectoryEntries().filter { it.isDirectory() && !it.name.startsWith(".") }
+    return (listOf(directory) + sources)
+        .flatMap { it.listDirectoryEntries("*$ACCOUNT_FILE") }
+        .filterNot { it.name.startsWith(".") }
+        .associate { it.relativeTo(directory).invariantSeparatorsPathString to it.readText() }
+        .toSortedMap()
+}
 
 /**
  * One account's settings, out of the text of its file.

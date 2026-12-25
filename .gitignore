@@ -4,8 +4,9 @@ sources/
 .DS_Store
 .idea/
 .env
-accounts/*
-!accounts/*.example
+accounts/**
+!accounts/*/
+!accounts/*/*.example
 *.session
 *.session-journal
 __pycache__/

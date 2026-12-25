@@ -89,23 +89,20 @@ internal data class IngestConfig(
         )
 
         /**
-         * The accounts this deployment reads: the one its own variables describe, and one per file.
+         * The accounts this deployment reads, one per file.
          *
-         * A file is called after its account and sets the same variables, so adding an account is
-         * adding a file and taking one out is removing it. The first is read unless there are
-         * others and none of its three values is given, which is how it is taken out.
+         * A file is at `<source>/<account>.env`, so adding an account is adding a file and taking one
+         * out is removing it. No account is a special case, the only one included.
          *
          * **One application per account.** The registration belongs to the account that made it,
          * and accounts sharing one share its standing with the platform — so a repeated
          * identifier is refused here rather than found out about there.
          */
         private fun ((String) -> String?).accounts(files: Map<String, String>): List<TelegramAccount> {
-            val main = if (files.isEmpty() || CREDENTIAL.any { optional(it) != null }) {
-                listOf(account(SourceAccount.MAIN))
-            } else {
-                emptyList()
+            if (files.isEmpty()) {
+                error("No account is described. Each is a file, such as $EXAMPLE, in the accounts directory.")
             }
-            val accounts = main + files.map { (label, text) -> filed(label, text) }
+            val accounts = files.map { (path, text) -> filed(path, text) }
             accounts.groupBy { it.session.apiId }.values.firstOrNull { it.size > 1 }?.let { sharing ->
                 error(
                     "Accounts ${sharing.map { it.account.name }} are given one TELEGRAM_API_ID. " +
@@ -116,21 +113,20 @@ internal data class IngestConfig(
         }
 
         /** The account one file describes. Every complaint about it names the file. */
-        private fun ((String) -> String?).filed(label: String, text: String): TelegramAccount = try {
-            if (label == SourceAccount.MAIN) error("this name is the account's whose values are in the environment.")
-            account(label, accountSettings(text)::get)
+        private fun ((String) -> String?).filed(path: String, text: String): TelegramAccount = try {
+            val source = path.substringBefore('/', missingDelimiterValue = "")
+            if (source != TELEGRAM) {
+                error("an account's file is kept in the directory of its source, as $EXAMPLE is.")
+            }
+            account(path.substringAfter('/').removeSuffix(ACCOUNT_FILE), accountSettings(text)::get)
         } catch (refused: IllegalStateException) {
-            throw IllegalStateException("$label$ACCOUNT_FILE: ${refused.message}", refused)
+            throw IllegalStateException("$path: ${refused.message}", refused)
         }
 
-        private fun ((String) -> String?).account(
-            label: String,
-            own: (String) -> String? = this,
-        ): TelegramAccount {
+        private fun ((String) -> String?).account(label: String, own: (String) -> String?): TelegramAccount {
             val account = runCatching { SourceAccount(Source.TELEGRAM, label) }
                 .getOrElse { error("'$label' cannot be an account's name. ${it.message}") }
-            val isMain = label == SourceAccount.MAIN
-            val directory = Path.of(optional("TELEGRAM_SESSION_DIRECTORY") ?: DEFAULT_SESSION_DIRECTORY)
+            val sessions = Path.of(optional(SESSIONS) ?: DEFAULT_SESSIONS_DIRECTORY)
             return TelegramAccount(
                 account = account,
                 session = TelegramSession(
@@ -144,10 +140,9 @@ internal data class IngestConfig(
                     // a code nobody can type. Required all the same, because it names which account
                     // the session must be, and the mode that needs it is the one that matters.
                     phoneNumber = own.required("TELEGRAM_PHONE"),
-                    // Below the directory the deployment mounts, so another account needs no
-                    // volume of its own. The library locks one directory per session, so the two
-                    // are as separate as two volumes would make them.
-                    directory = if (isMain) directory else directory.resolve("accounts").resolve(label),
+                    // The account's own, at the path its file has among the accounts. The library
+                    // locks one directory per session, so no two accounts contend for one.
+                    directory = sessions.resolve(TELEGRAM).resolve(label),
                 ),
                 // Two by requirement: the assistant's own chat and the project coordination group,
                 // both of which hold this system's output rather than anyone's business. They are
@@ -226,23 +221,26 @@ internal data class IngestConfig(
                 ?: error("$name must be an instant such as 2024-01-01T00:00:00Z; '$value' is not one.")
         }
 
-        /** Where the further accounts' files are, one per account. */
-        private const val ACCOUNTS = "TELEGRAM_ACCOUNTS_DIRECTORY"
+        /** Where the accounts' files are: a directory per source, and in it a file per account. */
+        private const val ACCOUNTS = "ACCOUNTS_DIRECTORY"
 
-        /** A property of the image, as the session directory below is: the path Compose mounts them at. */
+        /** A property of the image, as the sessions' directory below is: the path Compose mounts them at. */
         private const val DEFAULT_ACCOUNTS_DIRECTORY = "/etc/mainbrain/accounts"
 
-        /** What an account cannot be read without. */
-        private val CREDENTIAL = listOf("TELEGRAM_API_ID", "TELEGRAM_API_HASH", "TELEGRAM_PHONE")
+        /** Where sessions are kept: a directory per source, and in it one per account. */
+        private const val SESSIONS = "SESSIONS_DIRECTORY"
 
         /**
-         * Where the client library keeps its own store.
-         *
          * A default rather than a required value, because this is a property of the image and not
-         * of the installation: it is the path the container mounts a named volume at, and a
-         * session file is a logged-in account, so it lives in a volume and is never copied.
+         * of the installation: it is the path the container mounts a volume at, and a session is a
+         * logged-in account, so it lives in a volume and is never copied.
          */
-        private const val DEFAULT_SESSION_DIRECTORY = "/var/lib/mainbrain/session"
+        private const val DEFAULT_SESSIONS_DIRECTORY = "/var/lib/mainbrain/sessions"
+
+        /** The directory of the one source read here, among the accounts and among the sessions. */
+        private const val TELEGRAM = "telegram"
+
+        private const val EXAMPLE = "$TELEGRAM/main$ACCOUNT_FILE"
 
         /**
          * On, so that a deployment never told about the switch reads its source as before.

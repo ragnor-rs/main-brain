@@ -352,8 +352,10 @@ one batch at a time, since two accounts in one conversation carry the same rows.
 account is a label in configuration with the values it needs: its application, its
 number, its conversation scope. The label is not a number or a handle, it outlives a
 sign-in, and it belongs to one account for good, because state and some identifiers are
-kept under it. The first is `main`, and each other one is a file called after it. An
-account whose file is removed is no longer read, and what it captured stays.
+kept under it. Every account is a file called after it in the directory of its source, and
+its session is a directory at the same place among the sessions, so another source brings a
+directory and no new shape. An account whose file is removed is no longer read, and what it
+captured stays.
 
 ### The port
 
@@ -3234,7 +3236,7 @@ main-brain/
 ├── config/detekt.yml
 ├── ruff.toml                        # the style; `ci.yml`'s path list decides what is read
 ├── .env.example                     # every variable the stack reads
-├── accounts/                        # a further Telegram account per git-ignored file
+├── accounts/                        # a directory per source; in it a git-ignored file per account
 ├── .github/workflows/ci.yml         # jvm · python · docs · compose · shell
 ├── .github/workflows/mjolnir-*.yml  # the toolkit's gates: documents · end-to-end register
 ├── .mjolnir/                        # the checkers those gates run, rendered by the toolkit
@@ -3741,12 +3743,12 @@ it.
 
 - Every service reads configuration from the environment through a `fromEnv()`
   factory that fails fast on a missing required value. `.env.example` documents
-  every variable; `.env` is git-ignored. The one thing read from files is each further
-  Telegram account, which `accounts/account.env.example` documents and whose files are
-  git-ignored too.
+  every variable; `.env` is git-ignored. The one thing read from files is a source's
+  accounts, each at `accounts/<source>/<account>.env`, git-ignored too;
+  `accounts/telegram/account.env.example` documents a Telegram one.
 - **Every adapter owns its own credential**, with a documented location and a
-  rotation path. Telegram session files live outside the project tree, API credentials
-  in the git-ignored files above, and neither is ever committed: they are the
+  rotation path. Session files live outside the project tree at `<source>/<account>/`, API
+  credentials in the git-ignored files above, and neither is ever committed: they are the
   highest-value secrets in the system,
   because possession of either is possession of a live account.
 - The bot↔backend hop is protected by a shared secret header, and every other route the
