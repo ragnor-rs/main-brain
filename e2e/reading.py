@@ -23,6 +23,7 @@ asserting something weaker and reading as coverage.
 """
 
 import re
+from collections.abc import Callable
 from datetime import date
 
 #: The shortest word of a name that stands for the whole of it.
@@ -276,6 +277,9 @@ def before_the_sources(answer: str, opening: str) -> str:
 #: reply whose sources are perfectly good.
 _LINK = re.compile(r"https?://\S+")
 
+#: What may stand after a link in a sentence and is no part of it.
+_AFTER_LINK = ".,;:!?)]}\"'»"
+
 #: A figure in brackets, which is the form a source may not take.
 #:
 #: Not one shape's rule: the shared reply format declares this same form forbidden to every shape,
@@ -303,12 +307,22 @@ def numbered_sources(answer: str) -> tuple[str, ...]:
     return tuple(_NUMBERED.findall(answer))
 
 
-def claims_carrying_a_source(answer: str, marker: str) -> tuple[str, ...]:
+def links(line: str) -> tuple[str, ...]:
+    """Every link in `line`, without the punctuation a sentence puts after one."""
+    return tuple(link.rstrip(_AFTER_LINK) for link in _LINK.findall(line))
+
+
+def claims_carrying_a_source(
+    answer: str, marker: str, held: Callable[[str], bool] = lambda link: False
+) -> tuple[str, ...]:
     """Every claim line of `answer` that carries a web source, which no claim line may.
 
     A claim line asserts something about material this organisation holds and is checked against it;
     a finding from the web belongs in the prose with its source beside it. A line that is both is a
     web finding written where a reader reads it as corpus-supported.
+
+    **A link a stored message holds is no web source**, and `held` says which those are: a claim
+    about a message may repeat what the message says, its link included.
 
     **What this returns nothing for is as important as what it finds**, and the caller has to say
     which it got: a reply with no claim lines at all yields an empty result exactly as a correct one
@@ -318,7 +332,7 @@ def claims_carrying_a_source(answer: str, marker: str) -> tuple[str, ...]:
     return tuple(
         line
         for line in answer.splitlines()
-        if line.strip().startswith(marker) and _LINK.search(line)
+        if line.strip().startswith(marker) and any(not held(link) for link in links(line))
     )
 
 
