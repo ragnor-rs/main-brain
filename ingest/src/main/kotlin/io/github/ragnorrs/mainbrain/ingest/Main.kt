@@ -5,6 +5,7 @@ import io.github.ragnorrs.mainbrain.ingest.config.IngestConfig
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.signInOnConsole
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.slf4j.LoggerFactory
 
 /**
  * The ingest process: read the configuration, then read the source until stopped.
@@ -26,15 +27,18 @@ fun main(args: Array<String>) {
     // Refused rather than ignored. These are things a person types by hand on a machine, from a
     // document, so the likely wrong argument is a mistyped one — and starting a long-running
     // service in answer to it would look like a command that silently did nothing.
-    require(args.isEmpty() || args.first() == SIGN_IN && args.size == 1 || args.first() == REREAD && args.size <= 2) {
-        "Unexpected arguments ${args.toList()}. `$SIGN_IN` signs in on the console and exits. " +
+    require(args.isEmpty() || args.first() in setOf(SIGN_IN, REREAD) && args.size <= 2) {
+        "Unexpected arguments ${args.toList()}. `$SIGN_IN <account>` signs that account in on the console and " +
+            "exits, and needs no name while one account is configured. " +
             "`$REREAD` asks for the whole source to be read again, and `$REREAD <unit>` for one " +
             "conversation; both record the request and exit. With no arguments, the process reads " +
             "the source until it is stopped."
     }
     val config = IngestConfig.fromEnv()
     if (args.firstOrNull() == SIGN_IN) {
-        signInOnConsole(config.session)
+        val account = config.account(args.drop(1).singleOrNull())
+        LoggerFactory.getLogger(IngestContainer::class.java).info("Signing in {}.", account.account)
+        signInOnConsole(account.session)
         return
     }
     if (args.firstOrNull() == REREAD) {

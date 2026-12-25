@@ -2,6 +2,7 @@ package io.github.ragnorrs.mainbrain.data
 
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import java.sql.PreparedStatement
 import java.sql.Types
 import java.time.Duration
@@ -25,6 +26,12 @@ internal class Binder(private val statement: PreparedStatement) {
     private var index = 0
 
     fun string(value: String?) = statement.setString(++index, value)
+
+    /** Binds the two columns operational state is kept under, in the order they are written in. */
+    fun sourceAccount(value: SourceAccount) {
+        string(value.source.name)
+        string(value.name)
+    }
 
     fun long(value: Long) = statement.setLong(++index, value)
 

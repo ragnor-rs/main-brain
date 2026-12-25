@@ -30,6 +30,6 @@ class MainTest {
      */
     @Test
     fun `too many arguments are refused, whatever they say`() {
-        assertFailsWith<IllegalArgumentException> { main(arrayOf("login", "now")) }
+        assertFailsWith<IllegalArgumentException> { main(arrayOf("login", "one", "two")) }
     }
 }

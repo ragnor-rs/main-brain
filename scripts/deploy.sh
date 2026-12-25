@@ -165,20 +165,24 @@ esac
 [[ -f .env ]] || die "no .env in the repository root. Copy .env.example and fill it in:
        cp .env.example .env"
 
-# The source credential, checked here for the same reason as the libraries below: the ingest
-# process reads these three at startup and stops without them, so a deploy that did not look
-# would bring the whole stack up and leave one container restarting — and the stack check
-# asserts all five are running, so it reads as a broken deploy rather than an unset variable.
-# Read out of `.env` rather than the environment, because that is the file Compose will read.
-# Only on a full deploy: a selective one may legitimately not touch ingest at all.
-if [[ ${#SERVICES[@]} -eq 0 ]]; then
-  for variable in TELEGRAM_API_ID TELEGRAM_API_HASH TELEGRAM_PHONE; do
-    value=$(sed -n "s/^${variable}=//p" .env | tail -1)
-    [[ -n ${value//[[:space:]]/} ]] || die "$variable is empty in .env, and the ingest process
-       reads it at startup. Fill in all three of TELEGRAM_API_ID, TELEGRAM_API_HASH and
-       TELEGRAM_PHONE — an application from https://my.telegram.org/apps, and the account the
-       session signs in as."
-  done
+# The accounts a source is read through, checked here for the same reason as the libraries below:
+# the ingest process stops at startup where none is described, so a deploy that did not look would
+# bring the whole stack up and leave one container restarting — and the stack check asserts all
+# five are running, so it reads as a broken deploy rather than a missing file. What each file needs
+# is left to the process, which names the file and the variable it wanted. Only on a full deploy: a
+# selective one may legitimately not touch ingest at all.
+accounts=${ACCOUNTS_HOST_PATH:-$(sed -n "s/^ACCOUNTS_HOST_PATH=//p" .env | tail -1)}
+# As Compose reads it: a comment after the value and the quotes around it are no part of the path,
+# and a leading `~` is the home directory.
+accounts=${accounts%%[[:space:]]#*}
+accounts=${accounts//[\"\']/}
+accounts=${accounts%"${accounts##*[![:space:]]}"}
+[[ $accounts == "~"* ]] && accounts=$HOME${accounts#"~"}
+if [[ ${#SERVICES[@]} -eq 0 ]] && ! compgen -G "${accounts:-accounts}/*/*.env" >/dev/null; then
+  die "no account is described in ${accounts:-accounts}/, and the ingest process stops at startup
+       without one. Copy accounts/telegram/account.env.example to
+       ${accounts:-accounts}/telegram/main.env and fill it in. A worktree has none of the main
+       checkout's files, so set ACCOUNTS_HOST_PATH in .env to share one set of them."
 fi
 
 # The shared secret on the one hop between the bot and the backend, checked for the same reason

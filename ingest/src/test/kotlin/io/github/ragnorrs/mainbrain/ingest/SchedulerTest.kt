@@ -11,6 +11,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Person
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.SourceStream
 import io.github.ragnorrs.mainbrain.domain.record.UnknownWorkUnit
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
@@ -519,6 +520,19 @@ class SchedulerTest {
         assertEquals(1, log.conversations.size)
     }
 
+    /** Two accounts of one source each have their own health, so one failing says nothing of the other. */
+    @Test
+    fun `two accounts of one source are reported apart`(): Unit = runBlocking {
+        val second = SourceAccount(Source.TELEGRAM, "second")
+        val failing = ScriptedSource().apply { fault = IllegalStateException("the session went away") }
+        val reading = ScriptedSource(account = second, script = mapOf(WorkUnitId("a-chat") to listOf(peopleBatch())))
+
+        Scheduler(listOf(failing, reading), writer(), state).sweep()
+
+        assertEquals(listOf<Pass>(Pass.Failed(FailureKind.UNEXPECTED, "the session went away")), state.passesOf[MAIN])
+        assertEquals(listOf<Pass>(Pass.Succeeded), state.passesOf[second])
+    }
+
     private fun conversationBatch() =
         Batch(conversations = listOf(ConversationUpdate(conversation(), listOf(message()))))
 
@@ -528,7 +542,7 @@ class SchedulerTest {
      * What the scheduler's shutdown looks like from inside an ask: the cancellation is this
      * coroutine's, so it has to be honoured rather than recorded as something the source did.
      */
-    private class CancellingSource(override val source: Source = Source.TELEGRAM) : SourceStream {
+    private class CancellingSource(override val account: SourceAccount = MAIN) : SourceStream {
 
         override suspend fun next(): Batch? {
             currentCoroutineContext().cancel(CancellationException("the scheduler is stopping"))
@@ -542,7 +556,7 @@ class SchedulerTest {
      * Two of these are equal and read different things, which is the shape a `data class`
      * adapter built twice from one configuration would have.
      */
-    private data class ValueEqualSource(override val source: Source = Source.TELEGRAM) : SourceStream {
+    private data class ValueEqualSource(override val account: SourceAccount = MAIN) : SourceStream {
 
         val batches: MutableList<Batch> = mutableListOf()
 
@@ -589,4 +603,8 @@ class SchedulerTest {
         externalId = ExternalId(Source.TELEGRAM, "document-1"),
         name = "An attachment",
     )
+
+    private companion object {
+        val MAIN = SourceAccount(Source.TELEGRAM, SourceAccount.MAIN)
+    }
 }

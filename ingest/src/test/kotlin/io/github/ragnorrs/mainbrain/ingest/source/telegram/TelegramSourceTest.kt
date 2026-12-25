@@ -4,6 +4,7 @@ import io.github.ragnorrs.mainbrain.domain.FailureKind
 import io.github.ragnorrs.mainbrain.domain.Pass
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.UnknownWorkUnit
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import io.github.ragnorrs.mainbrain.ingest.IngestStateLog
@@ -51,6 +52,7 @@ class TelegramSourceTest {
         only: Set<Long> = emptySet(),
         limits: TelegramLimits = limits(),
     ) = TelegramSource(
+        account = MAIN,
         // Eagerly, because every test here drives a pass and so has a session by definition. The
         // one path that must not open one is the re-read, which is asserted where it is wired.
         client = lazyOf(client),
@@ -105,9 +107,9 @@ class TelegramSourceTest {
      * fixture built around either rule would agree with an adapter that broke it.
      */
     private suspend fun finished(unit: WorkUnitId, through: Instant) {
-        plan.enumerated(Source.TELEGRAM, listOf(unit))
-        plan.reportReached(Source.TELEGRAM, unit, reached = day, finished = true)
-        plan.reportFront(Source.TELEGRAM, unit, through)
+        plan.enumerated(MAIN, listOf(unit))
+        plan.reportReached(MAIN, unit, reached = day, finished = true)
+        plan.reportFront(MAIN, unit, through)
     }
 
     /** A message whose time rises with its number, as the platform's own numbering does. */
@@ -152,14 +154,14 @@ class TelegramSourceTest {
         val telegram = source()
 
         assertEquals(listOf("100/3", "100/2"), nativeIds(telegram.next()!!.conversations.single()))
-        assertNull(plan.planFor(Source.TELEGRAM, unit)!!.reached)
+        assertNull(plan.planFor(MAIN, unit)!!.reached)
 
         assertEquals(listOf("100/1"), nativeIds(telegram.next()!!.conversations.single()))
-        assertEquals(day.plusSeconds(2), plan.planFor(Source.TELEGRAM, unit)!!.reached)
+        assertEquals(day.plusSeconds(2), plan.planFor(MAIN, unit)!!.reached)
 
         assertNull(telegram.next())
         assertNull(telegram.next())
-        val item = plan.planFor(Source.TELEGRAM, unit)!!
+        val item = plan.planFor(MAIN, unit)!!
         assertTrue(item.finished)
         assertEquals(day.plusSeconds(1), item.reached)
     }
@@ -259,7 +261,7 @@ class TelegramSourceTest {
 
         assertEquals(listOf("100"), batch.conversations.map { it.conversation.externalId.nativeId })
         assertTrue(batch.withdrawn.isEmpty())
-        assertNull(plan.planFor(Source.TELEGRAM, WorkUnitId("900")))
+        assertNull(plan.planFor(MAIN, WorkUnitId("900")))
         assertTrue(client.historyAsks.none { (chatId, _, _) -> chatId == 900L })
     }
 
@@ -280,7 +282,7 @@ class TelegramSourceTest {
         val batch = source(only = setOf(100)).next()!!
 
         assertEquals(listOf("100"), batch.conversations.map { it.conversation.externalId.nativeId })
-        assertNull(plan.planFor(Source.TELEGRAM, WorkUnitId("200")))
+        assertNull(plan.planFor(MAIN, WorkUnitId("200")))
         assertTrue(client.historyAsks.none { (chatId, _, _) -> chatId == 200L })
     }
 
@@ -346,7 +348,7 @@ class TelegramSourceTest {
         telegram.next()
         telegram.next()
 
-        assertEquals(day.plusSeconds(1), plan.planFor(Source.TELEGRAM, WorkUnitId("500/22"))!!.reached)
+        assertEquals(day.plusSeconds(1), plan.planFor(MAIN, WorkUnitId("500/22"))!!.reached)
         assertEquals(listOf(500L), client.historyAsks.map { (chatId, _, _) -> chatId }.distinct())
     }
 
@@ -366,7 +368,7 @@ class TelegramSourceTest {
         assertEquals(listOf("100/3", "100/2"), nativeIds(telegram.next()!!.conversations.single()))
         telegram.next()
 
-        assertTrue(plan.planFor(Source.TELEGRAM, unit)!!.finished)
+        assertTrue(plan.planFor(MAIN, unit)!!.finished)
         assertEquals(1, client.historyAsks.size)
     }
 
@@ -458,7 +460,7 @@ class TelegramSourceTest {
         val batch = source().next()!!
 
         assertEquals(listOf("100/9"), nativeIds(batch.conversations.single()))
-        assertEquals(1, plan.planFor(Source.TELEGRAM, unit)!!.failures)
+        assertEquals(1, plan.planFor(MAIN, unit)!!.failures)
     }
 
     @Test
@@ -723,7 +725,7 @@ class TelegramSourceTest {
         val telegram = source(limits = limits(historyPage = 1))
         telegram.next()
 
-        assertEquals(0, plan.planFor(Source.TELEGRAM, unit)!!.failures) {
+        assertEquals(0, plan.planFor(MAIN, unit)!!.failures) {
             "A page that was placed perfectly well was counted as a failure."
         }
 
@@ -731,7 +733,7 @@ class TelegramSourceTest {
         client.unlisted = emptyList()
         telegram.next()
 
-        assertEquals(1, plan.planFor(Source.TELEGRAM, unit)!!.failures) {
+        assertEquals(1, plan.planFor(MAIN, unit)!!.failures) {
             "An unplaceable page left the unit at the head of the plan with nothing counted."
         }
     }
@@ -757,7 +759,7 @@ class TelegramSourceTest {
         client.faultOnConversation = TelegramRequestFailed("the session cannot read that chat")
         telegram.next()
 
-        assertEquals(0, plan.planFor(Source.TELEGRAM, unit)!!.failures) {
+        assertEquals(0, plan.planFor(MAIN, unit)!!.failures) {
             "A conversation was penalised for a refusal that said nothing about it."
         }
     }
@@ -788,7 +790,7 @@ class TelegramSourceTest {
         assertNull(telegram.next())
         telegram.next()
 
-        assertEquals(day.plusSeconds(2), plan.planFor(Source.TELEGRAM, unit)!!.reached) {
+        assertEquals(day.plusSeconds(2), plan.planFor(MAIN, unit)!!.reached) {
             "Ground was recorded for a page the corpus was never offered."
         }
         assertEquals(Triple(100L, 2L, 1), client.historyAsks.last()) {
@@ -993,6 +995,7 @@ class TelegramSourceTest {
         // the premise would hold against a re-read that did nothing at all.
         finished(unit, through = day.plusSeconds(2))
         val telegram = TelegramSource(
+            account = MAIN,
             client = lazy { error("a re-read must not open a session") },
             plan = plan,
             state = state,
@@ -1003,7 +1006,7 @@ class TelegramSourceTest {
 
         telegram.reread(unit)
 
-        val item = plan.planFor(Source.TELEGRAM, unit)!!
+        val item = plan.planFor(MAIN, unit)!!
         assertNull(item.reached) { "The re-read did not reach the plan, so nothing above is proved." }
         assertFalse(item.finished) { "The re-read did not reach the plan, so nothing above is proved." }
     }
@@ -1024,7 +1027,7 @@ class TelegramSourceTest {
 
         telegram.reread(unit)
 
-        val item = plan.planFor(Source.TELEGRAM, unit)!!
+        val item = plan.planFor(MAIN, unit)!!
         assertNull(item.reached)
         assertFalse(item.finished)
         client.historyAsks.clear()
@@ -1111,7 +1114,7 @@ class TelegramSourceTest {
         val telegram = source(limits = limits(historyPage = 2))
 
         telegram.next()
-        assertEquals(day.plusSeconds(4), plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+        assertEquals(day.plusSeconds(4), plan.planFor(MAIN, unit)!!.newest) {
             "The front edge moved while the stretch behind it was still being read."
         }
 
@@ -1121,7 +1124,7 @@ class TelegramSourceTest {
         telegram.next()
         telegram.next()
 
-        assertEquals(day.plusSeconds(6), plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+        assertEquals(day.plusSeconds(6), plan.planFor(MAIN, unit)!!.newest) {
             "A closed gap left the unit short of what the source said was newest, so the next " +
                 "start will walk it again."
         }
@@ -1200,9 +1203,9 @@ class TelegramSourceTest {
      */
     @Test
     fun `a unit finished without ground is still caught up`(): Unit = runBlocking {
-        plan.enumerated(Source.TELEGRAM, listOf(unit))
-        plan.reportReached(Source.TELEGRAM, unit, reached = null, finished = true)
-        plan.reportFront(Source.TELEGRAM, unit, day.plusSeconds(2))
+        plan.enumerated(MAIN, listOf(unit))
+        plan.reportReached(MAIN, unit, reached = null, finished = true)
+        plan.reportFront(MAIN, unit, day.plusSeconds(2))
         client.chats = listOf(chat(100, newest = day.plusSeconds(4)))
         client.archive = mapOf(100L to (1L..4L).map { message(100, it) })
 
@@ -1291,7 +1294,7 @@ class TelegramSourceTest {
             "A level conversation descended past its edge, or kept paying after the gap closed: " +
                 "${client.historyAsks}."
         }
-        assertEquals(day.plusSeconds(4), plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+        assertEquals(day.plusSeconds(4), plan.planFor(MAIN, unit)!!.newest) {
             "The confirming page moved the edge, which it has no new material to move it with."
         }
     }
@@ -1316,7 +1319,7 @@ class TelegramSourceTest {
 
         // Ground is what a backfill page records and a catch-up page never does, so this is what
         // tells the two paths apart on a corpus where both would want the same page.
-        assertEquals(day.plusSeconds(1), plan.planFor(Source.TELEGRAM, unit)!!.reached) {
+        assertEquals(day.plusSeconds(1), plan.planFor(MAIN, unit)!!.reached) {
             "The page that was read did not come from the backfill walk."
         }
     }
@@ -1330,8 +1333,8 @@ class TelegramSourceTest {
      */
     @Test
     fun `a walked conversation with no front edge starts no catch-up`(): Unit = runBlocking {
-        plan.enumerated(Source.TELEGRAM, listOf(unit))
-        plan.reportReached(Source.TELEGRAM, unit, reached = day, finished = true)
+        plan.enumerated(MAIN, listOf(unit))
+        plan.reportReached(MAIN, unit, reached = day, finished = true)
         client.chats = listOf(chat(100, newest = day.plusSeconds(4)))
         client.archive = mapOf(100L to (1L..4L).map { message(100, it) })
 
@@ -1340,7 +1343,7 @@ class TelegramSourceTest {
         assertTrue(client.historyAsks.isEmpty()) {
             "An unbounded catch-up was started, which is a re-backfill under another name."
         }
-        assertNull(plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+        assertNull(plan.planFor(MAIN, unit)!!.newest) {
             "An edge was invented for a conversation the corpus holds nothing for."
         }
     }
@@ -1356,8 +1359,8 @@ class TelegramSourceTest {
      */
     @Test
     fun `a conversation with a front edge and no ground is left to the backfill walk`(): Unit = runBlocking {
-        plan.enumerated(Source.TELEGRAM, listOf(unit))
-        plan.reportFront(Source.TELEGRAM, unit, day.plusSeconds(4))
+        plan.enumerated(MAIN, listOf(unit))
+        plan.reportFront(MAIN, unit, day.plusSeconds(4))
         client.chats = listOf(chat(100, newest = day.plusSeconds(6)))
         client.archive = mapOf(100L to (1L..6L).map { message(100, it) })
         val telegram = source(limits = limits(historyPage = 2))
@@ -1368,7 +1371,7 @@ class TelegramSourceTest {
         // Ground is what the backfill walk records and a catch-up never does, and one pass reads
         // one page whichever walk it belongs to — so this is what tells them apart rather than
         // how many pages were read.
-        assertEquals(day.plusSeconds(5), plan.planFor(Source.TELEGRAM, unit)!!.reached) {
+        assertEquals(day.plusSeconds(5), plan.planFor(MAIN, unit)!!.reached) {
             "The pages came from a catch-up, which pays a second time for what the walk reads " +
                 "anyway: ${client.historyAsks}."
         }
@@ -1393,7 +1396,7 @@ class TelegramSourceTest {
         telegram.next()
         telegram.next()
 
-        assertEquals(day.plusSeconds(9), plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+        assertEquals(day.plusSeconds(9), plan.planFor(MAIN, unit)!!.newest) {
             "The edge stopped at the newest message stored, so this conversation is behind its " +
                 "source for ever and descends further on every start."
         }
@@ -1420,9 +1423,9 @@ class TelegramSourceTest {
      */
     @Test
     fun `a conversation whose backfill is unfinished is still caught up at the front`(): Unit = runBlocking {
-        plan.enumerated(Source.TELEGRAM, listOf(unit))
-        plan.reportReached(Source.TELEGRAM, unit, reached = day.plusSeconds(3), finished = false)
-        plan.reportFront(Source.TELEGRAM, unit, day.plusSeconds(4))
+        plan.enumerated(MAIN, listOf(unit))
+        plan.reportReached(MAIN, unit, reached = day.plusSeconds(3), finished = false)
+        plan.reportFront(MAIN, unit, day.plusSeconds(4))
         client.chats = listOf(chat(100, newest = day.plusSeconds(6)))
         client.archive = mapOf(100L to (1L..6L).map { message(100, it) })
 
@@ -1450,7 +1453,7 @@ class TelegramSourceTest {
         runBlocking {
             finished(unit, through = day.plusSeconds(2))
             // A second conversation with history owed, so that starving the backfill is visible.
-            plan.enumerated(Source.TELEGRAM, listOf(WorkUnitId("300")))
+            plan.enumerated(MAIN, listOf(WorkUnitId("300")))
             client.chats = listOf(chat(100, newest = day.plusSeconds(4)), chat(300))
             client.archive = mapOf(
                 100L to (1L..4L).map { message(100, it) },
@@ -1471,7 +1474,7 @@ class TelegramSourceTest {
             client.historyAsks.clear()
             telegram.next()
 
-            assertEquals(day.plusSeconds(2), plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+            assertEquals(day.plusSeconds(2), plan.planFor(MAIN, unit)!!.newest) {
                 "The gap was closed, or its edge moved, over a page the corpus never received."
             }
             assertEquals(listOf(Triple(300L, null, 1)), client.historyAsks) {
@@ -1496,7 +1499,7 @@ class TelegramSourceTest {
         telegram.next()
         telegram.next()
 
-        assertEquals(day.plusSeconds(2), plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+        assertEquals(day.plusSeconds(2), plan.planFor(MAIN, unit)!!.newest) {
             "The page that started at the newest message established no front edge, so nothing " +
                 "will ever measure a gap for this conversation."
         }
@@ -1515,8 +1518,8 @@ class TelegramSourceTest {
      */
     @Test
     fun `a resumed page records no front edge, where there is none to absorb it`(): Unit = runBlocking {
-        plan.enumerated(Source.TELEGRAM, listOf(unit))
-        plan.reportReached(Source.TELEGRAM, unit, reached = day.plusSeconds(2), finished = false)
+        plan.enumerated(MAIN, listOf(unit))
+        plan.reportReached(MAIN, unit, reached = day.plusSeconds(2), finished = false)
         client.chats = listOf(chat(100, newest = day.plusSeconds(4)))
         client.archive = mapOf(100L to (1L..4L).map { message(100, it) })
         val telegram = source(limits = limits(historyPage = 1))
@@ -1528,7 +1531,7 @@ class TelegramSourceTest {
         assertEquals(listOf(100L to day.plusSeconds(2)), client.positionAsks) {
             "The page was not a resumed one, so this test is not about the case it names."
         }
-        assertNull(plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+        assertNull(plan.planFor(MAIN, unit)!!.newest) {
             "A page with material above it established a front edge, which claims completeness " +
                 "for messages the pass never saw."
         }
@@ -1554,10 +1557,10 @@ class TelegramSourceTest {
         telegram.next()
         telegram.next()
 
-        assertEquals(day.plusSeconds(2), plan.planFor(Source.TELEGRAM, unit)!!.newest) {
+        assertEquals(day.plusSeconds(2), plan.planFor(MAIN, unit)!!.newest) {
             "The conversation whose page was read has no edge, so this test discriminates nothing."
         }
-        assertNull(plan.planFor(Source.TELEGRAM, WorkUnitId("200"))!!.newest) {
+        assertNull(plan.planFor(MAIN, WorkUnitId("200"))!!.newest) {
             "A conversation no page was read for was recorded complete to what the source " +
                 "offered, which is a plan ahead of the corpus and a gap nothing can find."
         }
@@ -1585,8 +1588,8 @@ class TelegramSourceTest {
         // The chat's own history is finished and complete to message 4; the topic arrived after
         // that and owes its history from message 2 back.
         finished(WorkUnitId("500"), through = day.plusSeconds(4))
-        plan.enumerated(Source.TELEGRAM, listOf(WorkUnitId("500/11")))
-        plan.reportReached(Source.TELEGRAM, WorkUnitId("500/11"), reached = day.plusSeconds(2), finished = false)
+        plan.enumerated(MAIN, listOf(WorkUnitId("500/11")))
+        plan.reportReached(MAIN, WorkUnitId("500/11"), reached = day.plusSeconds(2), finished = false)
         client.chats = listOf(group.copy(lastMessageAt = day.plusSeconds(6)), topic)
         client.archive = mapOf(500L to (1L..6L).map { message(500, it) })
         val telegram = source(limits = limits(historyPage = 2))
@@ -1637,7 +1640,7 @@ class TelegramSourceTest {
         assertEquals(listOf(Triple(100L, null, 2), Triple(100L, 5L, 2)), client.historyAsks) {
             "A catch-up kept reading alongside the re-read that superseded it."
         }
-        assertEquals(day.plusSeconds(5), plan.planFor(Source.TELEGRAM, unit)!!.reached) {
+        assertEquals(day.plusSeconds(5), plan.planFor(MAIN, unit)!!.reached) {
             "The pages read after the re-read were not the backfill walk's."
         }
     }
@@ -1726,5 +1729,9 @@ class TelegramSourceTest {
         telegram.next()
         assertEquals(IngestStateLog.BackfillReport(complete = true, reached = null), state.backfill.last())
         assertTrue(state.freshness.last().lagging.isEmpty())
+    }
+
+    private companion object {
+        val MAIN = SourceAccount(Source.TELEGRAM, SourceAccount.MAIN)
     }
 }

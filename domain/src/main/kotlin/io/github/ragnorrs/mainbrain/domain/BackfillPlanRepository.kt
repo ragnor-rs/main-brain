@@ -1,6 +1,6 @@
 package io.github.ragnorrs.mainbrain.domain
 
-import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import java.time.Instant
 
@@ -8,9 +8,9 @@ import java.time.Instant
  * How far each conversation has been read in both directions, and which ones are still worth
  * asking about.
  *
- * Per-source operational state like [IngestStateRepository], and kept apart from it for the
+ * Per-account operational state like [IngestStateRepository], and kept apart from it for the
  * reason that port gives for its own three groups: these are written at a different moment by a
- * different caller. [IngestStateRepository.reportBackfill] answers *is this source finished* in
+ * different caller. [IngestStateRepository.reportBackfill] answers *is this account finished* in
  * one row; this answers *where has each conversation got to* in one row per conversation, and
  * the first is a summary a reader acts on while the second is the plan the adapter works from.
  * A single table would make every progress report rewrite the summary, and the summary is read
@@ -28,6 +28,9 @@ import java.time.Instant
  * **The work list is open.** It is not a queue that drains. New conversations appear, so an
  * adapter re-enumerates, and [enumerated] adds what is new without disturbing what is known —
  * finished as of the last enumeration is the only kind of finished there is.
+ *
+ * **One plan per account.** Two accounts that can both see a conversation have their own access to
+ * it and their own visible history, so how far one has walked says nothing about the other.
  *
  * As everywhere, every function suspends: the implementation reaches Postgres through the one
  * seam that hops to the I/O dispatcher.
@@ -47,7 +50,7 @@ interface BackfillPlanRepository {
      * and dropping its progress on that evidence would re-walk its whole history the next time
      * it reappeared.
      */
-    suspend fun enumerated(source: Source, units: List<WorkUnitId>)
+    suspend fun enumerated(account: SourceAccount, units: List<WorkUnitId>)
 
     /**
      * Report how far forward one unit's records are complete, which is its front edge.
@@ -65,7 +68,7 @@ interface BackfillPlanRepository {
      * edge behind the corpus rather than ahead of it. Behind costs a re-read of material that
      * upserts onto itself; ahead is a hole nothing would ever look for again.
      */
-    suspend fun reportFront(source: Source, unit: WorkUnitId, newest: Instant)
+    suspend fun reportFront(account: SourceAccount, unit: WorkUnitId, newest: Instant)
 
     /**
      * Report how far back one unit has been walked, and whether it is done.
@@ -83,7 +86,7 @@ interface BackfillPlanRepository {
      * is not two-thirds of the way to being abandoned, and leaving the count standing would
      * retire a conversation that works for having once been unreachable.
      */
-    suspend fun reportReached(source: Source, unit: WorkUnitId, reached: Instant?, finished: Boolean)
+    suspend fun reportReached(account: SourceAccount, unit: WorkUnitId, reached: Instant?, finished: Boolean)
 
     /**
      * Count one failed attempt at a unit, keeping [note] for whoever has to read it.
@@ -92,7 +95,7 @@ interface BackfillPlanRepository {
      * how many failures retire a conversation is configuration, and [outstanding] takes it as a
      * parameter rather than reading a constant from here.
      */
-    suspend fun reportFailure(source: Source, unit: WorkUnitId, note: String? = null)
+    suspend fun reportFailure(account: SourceAccount, unit: WorkUnitId, note: String? = null)
 
     /**
      * The units still worth asking about: unfinished, and under [failureCeiling] failures.
@@ -111,23 +114,23 @@ interface BackfillPlanRepository {
      * [limit] bounds one pass rather than the plan. An adapter spends what request budget it has
      * left on history, so how much of the list it takes is a decision it makes each time.
      */
-    suspend fun outstanding(source: Source, failureCeiling: Int, limit: Int): List<WorkItem>
+    suspend fun outstanding(account: SourceAccount, failureCeiling: Int, limit: Int): List<WorkItem>
 
     /** One unit's place in the plan, or `null` if it has never been enumerated. */
-    suspend fun planFor(source: Source, unit: WorkUnitId): WorkItem?
+    suspend fun planFor(account: SourceAccount, unit: WorkUnitId): WorkItem?
 
     /**
-     * Where each of [units] stands, omitting any this source never enumerated.
+     * Where each of [units] stands, omitting any this account never enumerated.
      *
      * For the one caller that has to ask about a whole enumeration at once: deciding which
      * conversations fell behind while the process was down is a question about every unit the
-     * source just listed, and asking it one unit at a time is a query per conversation on an
+     * account just listed, and asking it one unit at a time is a query per conversation on an
      * account of any size.
      */
-    suspend fun plansFor(source: Source, units: List<WorkUnitId>): List<WorkItem>
+    suspend fun plansFor(account: SourceAccount, units: List<WorkUnitId>): List<WorkItem>
 
     /**
-     * Put a unit back to unwalked, or the whole source when [unit] is `null`.
+     * Put a unit back to unwalked, or the whole account when [unit] is `null`.
      *
      * This is what a re-read needs from the plan, and the reason the port asking for one is
      * scoped the same way. It resets progress and the failure count and keeps the row, so a unit
@@ -145,7 +148,7 @@ interface BackfillPlanRepository {
      * never enumerated is a no-op and not an error: the adapter re-enumerates anyway, and the
      * alternative is a caller that has to know what units a source has before it can ask.
      */
-    suspend fun reopen(source: Source, unit: WorkUnitId? = null)
+    suspend fun reopen(account: SourceAccount, unit: WorkUnitId? = null)
 }
 
 /**

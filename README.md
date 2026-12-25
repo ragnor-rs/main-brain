@@ -66,7 +66,8 @@ sequenceDiagram
 Needs Docker, a JDK for Java 21, Telegram API keys, a bot token and a Claude API key.
 
 ```sh
-cp .env.example .env     # every required value is documented in it, in place
+cp .env.example .env     # what every service needs, documented in place
+cp accounts/telegram/account.env.example accounts/telegram/main.env   # the Telegram account to read
 ./scripts/deploy.sh --env dev
 ```
 

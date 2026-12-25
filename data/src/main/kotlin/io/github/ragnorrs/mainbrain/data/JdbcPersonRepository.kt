@@ -80,8 +80,11 @@ class JdbcPersonRepository(private val database: Database) : PersonRepository {
          *
          * Coalesced, because the offered value is null when the adapter could not report the
          * account it authenticated as — and overwriting an established mark with *nothing is known*
-         * would lose the fact on the first pass that happened not to be able to ask. A pass that
-         * *can* ask offers true or false for every record it sends, so a correction still lands.
+         * would lose the fact on the first pass that happened not to be able to ask.
+         *
+         * **Any account's yes stands.** Each account says of every profile whether it is itself, so
+         * one account's profile is offered as false by all the others, and taking the latest answer
+         * would unmark each of them in turn.
          *
          * Outside the content-time comparison, because nothing is derived from this column: the
          * answer path joins it live. Including it would make the mark arriving re-derive identity
@@ -93,7 +96,7 @@ class JdbcPersonRepository(private val database: Database) : PersonRepository {
             ON CONFLICT (source, native_id) DO UPDATE SET
                 display_name = EXCLUDED.display_name,
                 source_time = EXCLUDED.source_time,
-                self = COALESCE(EXCLUDED.self, person.self),
+                self = COALESCE(person.self OR EXCLUDED.self, person.self, EXCLUDED.self),
                 last_seen_at = now(),
                 content_time = CASE
                     WHEN ROW(person.display_name, person.source_time)

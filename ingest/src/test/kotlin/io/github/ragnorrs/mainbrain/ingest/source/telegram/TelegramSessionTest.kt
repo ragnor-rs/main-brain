@@ -56,4 +56,28 @@ class TelegramSessionTest {
 
         assertFalse(session(directory).isSignedIn())
     }
+
+    @Test
+    fun `a second sign-in reads as another one`(@TempDir directory: Path) {
+        val session = session(directory)
+        Files.writeString(directory.resolve("signed-in"), "")
+        val first = session.signIn()
+
+        session.recordSignedIn()
+
+        assertTrue(first != null && session.signIn() != first)
+    }
+
+    @Test
+    fun `signing in one account leaves another waiting`(@TempDir root: Path) {
+        val first = session(root)
+        val second = session(root.resolve("accounts").resolve("second"))
+
+        first.recordSignedIn()
+        assertFalse(second.isSignedIn())
+
+        second.recordSignedIn()
+        assertTrue(first.isSignedIn())
+        assertTrue(second.isSignedIn())
+    }
 }

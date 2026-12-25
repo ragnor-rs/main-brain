@@ -11,6 +11,10 @@
 # linked rather than copied so the machine holds one copy of each and an edit reaches every tree;
 # a copy would drift, and would put a second copy of every secret on the disk.
 #
+# The files that describe accounts are not linked: a container is given their directory, and a link
+# out of it leads nowhere there. ACCOUNTS_HOST_PATH in `.env` names one directory every checkout
+# reads, and where it is unset this says so, because the tree then has no account to deploy with.
+#
 # A tree that already holds one of them, as a file or a link, keeps it, and the main checkout itself
 # is never touched, so this is safe to run again.
 set -uo pipefail
@@ -48,3 +52,6 @@ link() {
 
 link .env yes
 link e2e/.env.local no
+
+grep -qE '^ACCOUNTS_HOST_PATH=.' "$top/.env" \
+  || printf 'ACCOUNTS_HOST_PATH is unset in .env, so this tree has no account to read and a full deploy refuses\n'

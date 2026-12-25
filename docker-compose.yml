@@ -461,56 +461,50 @@ services:
       # the directory it is given. Set it for the one deploy rather than in `.env`, which more
       # than one stack may share. A value that is neither true nor false stops the process.
       INGEST_ENABLED: ${INGEST_ENABLED:-}
-      # The application identifier, the hash and the number below are all three required, and
-      # required whether or not the switch above is set: the process reads them at startup and
-      # stops, naming the one it wanted. Passed through defaulted-empty rather than demanded
-      # here, because an interpolation this file refuses stops every Compose command for every
-      # service — `ps` included — which would make one unset source credential look like a stack
-      # nobody can read.
-      TELEGRAM_API_ID: ${TELEGRAM_API_ID:-}
-      TELEGRAM_API_HASH: ${TELEGRAM_API_HASH:-}
-      TELEGRAM_PHONE: ${TELEGRAM_PHONE:-}
-      # Optional, each with a default the deployment does not need to state: the conversations
-      # this build does not read, how long to leave between history requests, how far back to
-      # walk at all, and where the client library keeps its own store. A malformed value stops
-      # the process rather than reading as unset — the exclusion above all, because a typo'd
-      # identifier would quietly mean *this chat is no longer excluded*.
-      TELEGRAM_EXCLUDED_CHATS: ${TELEGRAM_EXCLUDED_CHATS:-}
-      # Its inverse: naming conversations reads those and nothing else, which is how a first run
-      # is kept to a handful of them.
-      TELEGRAM_ONLY_CHATS: ${TELEGRAM_ONLY_CHATS:-}
+      # Optional, each with a default the deployment does not need to state: how long to leave
+      # between history requests, and how far back to walk at all. They hold for every Telegram
+      # account. A malformed value stops the process rather than reading as unset.
       TELEGRAM_SECONDS_BETWEEN_PAGES: ${TELEGRAM_SECONDS_BETWEEN_PAGES:-}
       TELEGRAM_REACH_BACK_TO: ${TELEGRAM_REACH_BACK_TO:-}
-      # Where the session lives *inside* the container, which must agree with the mount below.
-      # Named in both places so the two cannot drift apart.
-      TELEGRAM_SESSION_DIRECTORY: /var/lib/mainbrain/session
+      # Where the accounts' files and their sessions are *inside* the container, which must agree
+      # with the mounts below. Named in both places so the two cannot drift apart. What an account
+      # needs is in its file and is not passed here, and at least one file is required whether or
+      # not the switch above is set: the process stops without one, naming where it goes.
+      ACCOUNTS_DIRECTORY: /etc/mainbrain/accounts
+      SESSIONS_DIRECTORY: /var/lib/mainbrain/sessions
       # No ANTHROPIC_API_KEY. This container holds live session credentials; capture needs no
       # model access, and putting the key here would put it beside a logged-in account.
     volumes:
       # The Telegram client library keeps its own store, and it is not in Postgres — so it is
       # not in the nightly dump either. A named volume at least survives a rebuild.
       #
-      # The session inside it is minted once, by hand, on the machine:
+      # A session inside it is minted once per account, by hand, on the machine:
       #
       #   docker compose run --rm ingest login
+      #   docker compose run --rm ingest login <account>    # where several are configured
+      #
+      # Each is at `<source>/<account>`, so one mount serves them all.
       #
       # That mode reads the same configuration, asks for the code on the console and exits. The
       # service never asks and never submits a number — doing so is what makes the platform send
       # a code, and sign-in attempts are a budget that enough failures exhaust for most of a day.
       # It waits for the sign-in instead, holding nothing, and starts reading when it lands.
       #
-      # `TELEGRAM_SESSION_HOST_PATH` is read by Compose and by nothing else. Unset, this is a
+      # `SESSIONS_HOST_PATH` is read by Compose and by nothing else. Unset, this is a
       # volume of this project's own, which means one per worktree and so one sign-in per
       # worktree. Set to an absolute host path, it is a bind mount every checkout shares, which is
       # how one sign-in serves all of them. Two rules come with it: keep the path **outside the
       # repository**, because the production deploy rsyncs the tree and a session file is a
       # logged-in account; and run one ingest container at a time, because the library locks its
       # store and two would fight over it.
-      - ${TELEGRAM_SESSION_HOST_PATH:-ingest-session}:/var/lib/mainbrain/session
+      - ${SESSIONS_HOST_PATH:-ingest-sessions}:/var/lib/mainbrain/sessions
+      # The accounts, a file each at `<source>/<account>.env`. The process reads them as it starts, so a changed one is
+      # picked up by a restart; Compose does not see that a mounted file changed.
+      - ${ACCOUNTS_HOST_PATH:-./accounts}:/etc/mainbrain/accounts:ro
 
 volumes:
   postgres-data:
-  ingest-session:
+  ingest-sessions:
   # The evaluation corpus. Of this project rather than shared, like the store above and for the
   # same reason: a branch that changes the fixtures or the schema must not rebuild another
   # branch's snapshot underneath it.

@@ -22,6 +22,7 @@ import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedDeque
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -52,7 +53,7 @@ import kotlin.time.Duration.Companion.seconds
  * into a report that a person is needed, where waiting would be a process that is up and silent.
  */
 @Suppress("TooManyFunctions")
-internal class TdlibClient private constructor(session: TelegramSession) : TelegramClient, AutoCloseable {
+internal class TdlibClient private constructor(session: TelegramSession) : TelegramClient {
 
     private val chatListLimit = session.chatListLimit
 
@@ -90,9 +91,25 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
      */
     private val chatListsLoaded = mutableSetOf<String>()
 
+    /**
+     * One per client, over a receive loop they all share: the library counts its factories and stops
+     * the loop when the last is closed, so closing one account's client leaves the others reading.
+     */
     private val factory = SimpleTelegramClientFactory()
 
-    private val client: SimpleTelegramClient = factory.builder(settingsFor(session)).run {
+    /** Whether [close] has run: an account signed out is closed before the process is. */
+    private val closed = AtomicBoolean(false)
+
+    @Suppress("TooGenericExceptionCaught")
+    private val client: SimpleTelegramClient = try {
+        built(session)
+    } catch (failure: Exception) {
+        // Nobody else can: the caller gets no client to close, and it tries again.
+        factory.close()
+        throw failure
+    }
+
+    private fun built(session: TelegramSession): SimpleTelegramClient = factory.builder(settingsFor(session)).run {
         addUpdateHandler(TdApi.UpdateNewChat::class.java) { chats[it.chat.id] = it.chat }
         addUpdateHandler(TdApi.UpdateChatTitle::class.java) { chats -= it.chatId }
         addUpdateHandler(TdApi.UpdateChatLastMessage::class.java) { chats -= it.chatId }
@@ -251,6 +268,7 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
      * whose next start re-reads whatever it had not committed.
      */
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
         client.closeAndWait()
         factory.close()
     }
@@ -420,8 +438,7 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
          * reached without it would fail with a linkage error rather than a sentence.
          */
         fun opened(session: TelegramSession): TdlibClient {
-            Init.init()
-            quietenTheLibrary()
+            loadTheLibrary()
             return TdlibClient(session)
         }
     }
@@ -447,8 +464,10 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
  * directory it cannot open, which costs a crash and a restart to recover from.
  */
 internal fun signInOnConsole(session: TelegramSession) {
-    Init.init()
-    quietenTheLibrary()
+    loadTheLibrary()
+    // The library is given a directory that exists: an account added later has one below the
+    // directory the container mounts, and nothing else creates it.
+    Files.createDirectories(session.directory)
     SimpleTelegramClientFactory().use { factory ->
         factory.builder(settingsFor(session))
             .build(AuthenticationSupplier.consoleLogin())
@@ -485,12 +504,22 @@ internal data class TelegramSession(
      * a service that probed by opening one would hold the lock the login needs. Waiting on a file
      * leaves the directory free for exactly as long as the wait lasts.
      */
-    fun isSignedIn() = Files.isRegularFile(directory.resolve(SIGNED_IN))
+    fun isSignedIn() = signIn() != null
 
-    /** Record that a sign-in completed here, which is the whole of what the marker says. */
+    /**
+     * Which sign-in was the last one here, or `null` where there was none.
+     *
+     * Two of them read differently, so a service whose session the platform stopped accepting can
+     * tell the sign-in it was opened on from the one that repaired it. What the text is means
+     * nothing beyond that.
+     */
+    fun signIn(): String? =
+        directory.resolve(SIGNED_IN).takeIf { Files.isRegularFile(it) }?.let { Files.readString(it) }
+
+    /** Record that a sign-in completed here, and when, which is the whole of what the marker says. */
     fun recordSignedIn() {
         Files.createDirectories(directory)
-        Files.writeString(directory.resolve(SIGNED_IN), "")
+        Files.writeString(directory.resolve(SIGNED_IN), Instant.now().toString())
     }
 
     private companion object {
@@ -514,6 +543,18 @@ internal data class TelegramSession(
  * load loop asks repeatedly and this is how much each round may add.
  */
 private const val DEFAULT_CHAT_LIST_LIMIT = 5_000
+
+/**
+ * Load the compiled library, one caller at a time.
+ *
+ * Several accounts open their sessions at once, and the library marks itself loaded before it has
+ * finished loading — so a second caller arriving in between would use a library that is not there.
+ */
+@Synchronized
+private fun loadTheLibrary() {
+    Init.init()
+    quietenTheLibrary()
+}
 
 /**
  * Turn the compiled library's own logging down to what is worth reading.
