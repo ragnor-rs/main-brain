@@ -1,5 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
+import io.github.ragnorrs.mainbrain.domain.language.NameCase
+
 /** What a mark stands for, and the letter that says so. */
 enum class MarkKind(val letter: Char) {
     PERSON('N'),
@@ -14,16 +16,6 @@ enum class MarkKind(val letter: Char) {
 }
 
 enum class NamePart(val written: String) { GIVEN("given"), FAMILY("family") }
-
-/** The grammatical case a name stands in, because Russian says by it who did what to whom. */
-enum class NameCase(val written: String) {
-    NOMINATIVE("nom"),
-    GENITIVE("gen"),
-    DATIVE("dat"),
-    ACCUSATIVE("acc"),
-    INSTRUMENTAL("ins"),
-    PREPOSITIONAL("loc"),
-}
 
 /**
  * What stands in a request where a person, an address, a number or an unknown word was: `[N1]`,

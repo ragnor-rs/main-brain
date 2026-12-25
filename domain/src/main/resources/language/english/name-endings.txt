@@ -1,0 +1,14 @@
+# How the surnames of this corpus end in Latin letters: kind|ending.
+either|ych
+either|ov
+either|ev
+either|ova
+either|eva
+either|sky
+either|skiy
+either|skaya
+either|enko
+either|chuk
+either|yan
+either|shvili
+either|dze

@@ -1,18 +1,18 @@
-package io.github.ragnorrs.mainbrain.data
+package io.github.ragnorrs.mainbrain.data.language
 
+import io.github.ragnorrs.mainbrain.domain.language.Gender
+import io.github.ragnorrs.mainbrain.domain.language.WordFacts
 import io.github.ragnorrs.mainbrain.domain.privacy.CommonWords
-import io.github.ragnorrs.mainbrain.domain.privacy.Gender
 import io.github.ragnorrs.mainbrain.domain.privacy.SafeWords
-import io.github.ragnorrs.mainbrain.domain.privacy.WordFacts
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** What the packaged dictionaries say, on which everything the rule lets through rests. */
-class DictionaryWordsTest {
+class PackagedLanguagesTest {
 
-    private val words = DictionaryWords()
+    private val words = packagedLanguages()
 
     @Test
     fun `an ordinary word is one in every language`() {
@@ -59,9 +59,9 @@ class DictionaryWordsTest {
         }
     }
 
-    /** The lines of `dictionary-words.txt` under [kind], a line of single words being split into them. */
+    /** The lines of `words-and-names.txt` under [kind], a line of single words being split into them. */
     private fun listed(kind: String): List<String> =
-        requireNotNull(javaClass.getResourceAsStream("/dictionary-words.txt")).bufferedReader().readLines()
+        requireNotNull(javaClass.getResourceAsStream("/language/words-and-names.txt")).bufferedReader().readLines()
             .filter { it.startsWith("$kind: ") }.map { it.substringAfter(": ") }
             .flatMap { if (kind == "message") listOf(it) else it.split(' ') }
             .also { check(it.isNotEmpty()) { "Nothing is listed as $kind." } }

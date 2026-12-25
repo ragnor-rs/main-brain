@@ -1,9 +1,9 @@
 package io.github.ragnorrs.mainbrain.data
 
 import io.github.ragnorrs.mainbrain.domain.SubmissionId
-import io.github.ragnorrs.mainbrain.domain.privacy.Gender
+import io.github.ragnorrs.mainbrain.domain.language.Gender
+import io.github.ragnorrs.mainbrain.domain.language.NameRole
 import io.github.ragnorrs.mainbrain.domain.privacy.KeptMarks
-import io.github.ragnorrs.mainbrain.domain.privacy.NameRole
 import io.github.ragnorrs.mainbrain.domain.privacy.NameWord
 import io.github.ragnorrs.mainbrain.domain.privacy.PersonName
 import io.github.ragnorrs.mainbrain.domain.privacy.SubmittedMarks

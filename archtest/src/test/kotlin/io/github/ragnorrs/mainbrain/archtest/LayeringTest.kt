@@ -303,6 +303,28 @@ class LayeringTest {
         }
     }
 
+    @Test
+    fun `what is particular to one language stays in the language packages`() {
+        // A rule for one language written where every language passes through has to be edited for the
+        // next one, and nothing in its name says whose it is. So a script is named only beside the
+        // languages, and the libraries that know one language only by the class for that language.
+        val script = Regex("UnicodeScript\\.[A-Z]")
+        val offenders = Source.everything().filter { file ->
+            "/language/" !in file.repoPath &&
+                (script.containsMatchIn(file.text) || file.reaching(languageLibraries).isNotEmpty())
+        }
+        assertTrue(offenders.isEmpty()) {
+            "${offenders.map { it.repoPath }} hold what is particular to one language. It belongs in that " +
+                "language's class under `:data`'s `language/`, or in its folder of lists."
+        }
+        assertTrue(Source.everything().any { it.reaching(languageLibraries).isNotEmpty() }) {
+            "No file reaches $languageLibraries, so this rule has stopped checking anything."
+        }
+    }
+
+    /** What reads a dictionary of one language, and what declines names in one. */
+    private val languageLibraries = listOf("morfologik.", "com.github.petrovich4j.")
+
     /**
      * Postgres packages, the pool and the migrator.
      *

@@ -6,7 +6,6 @@ import io.github.ragnorrs.mainbrain.backend.config.PassConfig
 import io.github.ragnorrs.mainbrain.backend.presentation.Reads
 import io.github.ragnorrs.mainbrain.data.ClaudeProvider
 import io.github.ragnorrs.mainbrain.data.Database
-import io.github.ragnorrs.mainbrain.data.DictionaryWords
 import io.github.ragnorrs.mainbrain.data.JdbcAccessStore
 import io.github.ragnorrs.mainbrain.data.JdbcAdmissionRepository
 import io.github.ragnorrs.mainbrain.data.JdbcClientRepository
@@ -33,9 +32,9 @@ import io.github.ragnorrs.mainbrain.data.JdbcSubjectSearch
 import io.github.ragnorrs.mainbrain.data.JdbcSubmissionRepository
 import io.github.ragnorrs.mainbrain.data.JdbcSubmittedMarks
 import io.github.ragnorrs.mainbrain.data.JdbcUnresolvedPairs
-import io.github.ragnorrs.mainbrain.data.PetrovichDeclension
 import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.data.SidecarEmbeddingProvider
+import io.github.ragnorrs.mainbrain.data.language.packagedLanguages
 import io.github.ragnorrs.mainbrain.domain.DerivationStateRepository
 import io.github.ragnorrs.mainbrain.domain.Deriver
 import io.github.ragnorrs.mainbrain.domain.EmbeddingProvider
@@ -178,19 +177,19 @@ internal class BackendContainer private constructor(
 
     /** What takes people and unknown words out of a request. Read only where there is a model to send to. */
     private val masking: Masking by lazy {
-        val words = DictionaryWords()
         Masking(
-            people = KnownPeople(JdbcRoster(database), declension, words),
+            people = KnownPeople(JdbcRoster(database), languages),
             words = SafeWords(
-                words,
-                JdbcCommonWords(database, words, counting) { failure ->
+                languages,
+                JdbcCommonWords(database, languages, counting) { failure ->
                     log.warn("The words of the stored messages were not counted, so more is withheld.", failure)
                 },
             ),
         )
     }
 
-    private val declension = PetrovichDeclension()
+    /** Every language this build reads, whose dictionaries only a request to a model needs. */
+    private val languages by lazy { packagedLanguages() }
 
     /** The model for the request a person is waiting on. */
     private val answering: ModelProvider? = claude?.let(::masked)
@@ -205,7 +204,7 @@ internal class BackendContainer private constructor(
     private val bulk: ModelProvider? = claude?.on(config.models.bulk)?.let(::masked)
 
     private fun masked(model: ModelProvider): ModelProvider =
-        PrivateProvider(model, masking, declension, JdbcSubmittedMarks(database)) { log.info("{}", markLine(it)) }
+        PrivateProvider(model, masking, languages, JdbcSubmittedMarks(database)) { log.info("{}", markLine(it)) }
 
     /** The sidecar, once per process, and null without an address. Same reasoning as [answering]. */
     private val embeddings: EmbeddingProvider? = config.embeddingsUrl?.let {

@@ -11,7 +11,7 @@ class WordCountTest {
     private val word = PrivacyText["unknown"]
 
     private fun counted(conversations: Int, authors: Int, text: String = "x $word"): WordCount =
-        WordCount(ListedWords()).apply {
+        WordCount(listedLanguages()).apply {
             repeat(maxOf(conversations, authors)) { add(text, (it % conversations).toLong(), "a${it % authors}") }
         }
 
@@ -20,7 +20,7 @@ class WordCountTest {
         assertTrue(counted(5, 4).allows(word))
         assertFalse(counted(4, 4).allows(word))
         assertFalse(counted(5, 3).allows(word))
-        assertFalse(WordCount(ListedWords()).allows(word))
+        assertFalse(WordCount(listedLanguages()).allows(word))
     }
 
     @Test

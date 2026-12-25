@@ -1,5 +1,8 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
+import io.github.ragnorrs.mainbrain.domain.language.Languages
+import io.github.ragnorrs.mainbrain.domain.language.NameCase
+
 /** Somebody named at [range]: under which [key], as which [name], and how the mention is put. */
 internal class Mention(
     val range: IntRange,
@@ -12,7 +15,7 @@ internal class Mention(
 )
 
 /** Finds the people the store knows in a text, by full name, by either part, and by a short form. */
-class KnownPeople(private val roster: Roster, private val declension: Declension, private val words: Words) {
+class KnownPeople(private val roster: Roster, private val languages: Languages) {
 
     @Volatile
     private var last: Pair<List<KnownPerson>, PeopleIndex>? = null
@@ -21,9 +24,9 @@ class KnownPeople(private val roster: Roster, private val declension: Declension
     internal suspend fun seenIn(texts: List<String>): PeopleSeen {
         val people = roster.people()
         val index = last?.takeIf { it.first == people }?.second
-            ?: PeopleIndex.of(people, declension, roster, words).also { last = people to it }
+            ?: PeopleIndex.of(people, languages, roster).also { last = people to it }
         val written = texts.flatMap { text -> WordRuns.of(text).map { it.folded } }.toSet()
-        return PeopleSeen(index, foldedBy(roster, written), words)
+        return PeopleSeen(index, foldedBy(roster, written), languages)
     }
 }
 
@@ -38,7 +41,7 @@ internal suspend fun foldedBy(roster: Roster, words: Set<String>): Map<String, S
 internal class PeopleSeen(
     private val index: PeopleIndex,
     private val folded: Map<String, String>,
-    private val words: Words,
+    private val languages: Languages,
 ) {
     val phones: List<String> get() = index.phones
 
@@ -76,14 +79,14 @@ internal class PeopleSeen(
      */
     private fun alone(run: Written): Mention? {
         val held = index.held(fold(run))
-        if (held.isEmpty() || (run.style == Style.SMALL && words.about(run.folded).ordinary)) return null
+        if (held.isEmpty() || (run.style == Style.SMALL && languages.about(run.folded).ordinary)) return null
         val part = held.map { it.role }.distinct().singleOrNull()
         return index.mention(run.range, held.map { it.person }.distinct(), part, casesOf(held))
     }
 
     /** Whether two words are both written small and both ordinary, so that they name nobody. */
     private fun common(one: Written, other: Written): Boolean =
-        listOf(one, other).all { it.style == Style.SMALL && words.about(it.folded).ordinary }
+        listOf(one, other).all { it.style == Style.SMALL && languages.about(it.folded).ordinary }
 
     /** The cases every word of a mention can stand in, or none where the nominative is one of them. */
     private fun casesOf(vararg words: List<Held>): List<NameCase> {

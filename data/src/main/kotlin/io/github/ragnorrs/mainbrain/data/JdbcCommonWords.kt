@@ -1,8 +1,8 @@
 package io.github.ragnorrs.mainbrain.data
 
+import io.github.ragnorrs.mainbrain.domain.language.Languages
 import io.github.ragnorrs.mainbrain.domain.privacy.CommonWords
 import io.github.ragnorrs.mainbrain.domain.privacy.WordCount
-import io.github.ragnorrs.mainbrain.domain.privacy.Words
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.time.Clock
@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class JdbcCommonWords(
     private val database: Database,
-    private val words: Words,
+    private val languages: Languages,
     private val scope: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
     private val failed: (Exception) -> Unit = {},
@@ -62,7 +62,7 @@ class JdbcCommonWords(
 
     /** In a transaction, because outside one the driver reads the whole result before the first row. */
     private suspend fun count(): WordCount = database.transaction { connection ->
-        val count = WordCount(words)
+        val count = WordCount(languages)
         connection.prepareStatement(TEXTS).use { statement ->
             statement.fetchSize = PAGE
             statement.executeQuery().use { rows ->

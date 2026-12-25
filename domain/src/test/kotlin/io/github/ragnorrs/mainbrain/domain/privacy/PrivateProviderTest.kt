@@ -43,7 +43,9 @@ class PrivateProviderTest {
     private val pavel = PrivacyText.words("pavel")[0]
 
     private fun over(model: ModelProvider) =
-        PrivateProvider(model, maskingOf(FakeRoster.PAVEL, FakeRoster.MARINA), ListedDeclension, store) { counts += it }
+        maskingOf(FakeRoster.PAVEL, FakeRoster.MARINA).let { masking ->
+            PrivateProvider(model, masking, listedLanguages(), store) { counts += it }
+        }
 
     private fun request(prompt: String = message, openWeb: Boolean = false, typedAt: IntRange? = null) =
         ModelRequest(system = "Rules.", prompt = prompt, maxTokens = 100, openWeb = openWeb, typedAt = typedAt)
@@ -173,8 +175,8 @@ class PrivateProviderTest {
     fun `nothing is sent where the people known cannot be read`(): Unit = runBlocking {
         val model = answering("")
         val broken = FakeRoster(failure = IllegalStateException("The store is away."))
-        val masking = Masking(KnownPeople(broken, ListedDeclension, ListedWords()), SafeWords(ListedWords()))
-        val private = PrivateProvider(model, masking, ListedDeclension, store)
+        val masking = Masking(KnownPeople(broken, listedLanguages()), SafeWords(listedLanguages()))
+        val private = PrivateProvider(model, masking, listedLanguages(), store)
 
         assertFailsWith<ModelUnavailable> { private.respond(request()) }
         assertFailsWith<ModelUnavailable> { private.submit(mapOf("a" to request())) }
@@ -207,7 +209,7 @@ class PrivateProviderTest {
         val private = PrivateProvider(
             model,
             maskingOf(FakeRoster.PAVEL, FakeRoster.OTHER_PAVEL),
-            ListedDeclension,
+            listedLanguages(),
             store,
         )
         val request = request(PrivacyText["search"]).copy(shared = PrivacyText["two"])
@@ -223,7 +225,7 @@ class PrivateProviderTest {
     @Test
     fun `a name two people share is put back as that name and as neither of them`(): Unit = runBlocking {
         val people = maskingOf(FakeRoster.PAVEL, FakeRoster.OTHER_PAVEL)
-        val private = PrivateProvider(answering("[N1] [N1:dat]"), people, ListedDeclension, store)
+        val private = PrivateProvider(answering("[N1] [N1:dat]"), people, listedLanguages(), store)
 
         val outcome = private.respond(request(pavel))
 

@@ -1,5 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
+import io.github.ragnorrs.mainbrain.domain.language.Gender
+import io.github.ragnorrs.mainbrain.domain.language.NameRole
 import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -9,7 +11,7 @@ import kotlin.test.assertTrue
 /** What a mark is written as, what it is read back from, and what a reader is never shown. */
 class MarksTest {
 
-    private val marks = Marks(ListedDeclension)
+    private val marks = Marks(listedLanguages())
     private val name = PersonName(
         listOf(
             NameWord(PrivacyText.words("pavel")[0], NameRole.GIVEN),
@@ -106,7 +108,7 @@ class MarksTest {
     fun `another instance restores from what was kept`() {
         issued()
 
-        val later = Marks(ListedDeclension, marks.kept())
+        val later = Marks(listedLanguages(), marks.kept())
 
         assertEquals(marks.restored("[N1:dat] [T1]"), later.restored("[N1:dat] [T1]"))
     }

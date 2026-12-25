@@ -1,5 +1,8 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
+import io.github.ragnorrs.mainbrain.domain.language.Languages
+import io.github.ragnorrs.mainbrain.domain.language.NameCase
+
 /** That a word is [person]'s given name or surname, in any of [cases]. */
 internal data class Held(val person: Int, val role: NamePart, val cases: Set<NameCase>)
 
@@ -52,28 +55,27 @@ internal class PeopleIndex private constructor(
 
         suspend fun of(
             people: List<KnownPerson>,
-            declension: Declension,
+            languages: Languages,
             roster: Roster,
-            dictionary: Words,
         ): PeopleIndex {
             val parsed = people.map { person -> person.names.map(::nameOf) }
             val words = parsed.flatten().flatMap { it.words }.map { small(it.text) }.toSet()
-            val reader = NameReader(Given.of(roster), foldedBy(roster, words), declension, dictionary)
+            val reader = NameReader(Given.of(languages, roster), foldedBy(roster, words), languages)
             val told = parsed.map { names -> names.map(reader::told) }
             val forms = told.flatMapIndexed { person, names -> names.flatMap { reader.formsOf(person, it) } }
             val folds = foldedBy(roster, forms.map { it.first }.toSet())
             return PeopleIndex(
                 people = people,
-                names = told.map(::putBack),
+                names = told.map { putBack(it, languages) },
                 words = forms.groupBy({ folds.getValue(it.first) }, { it.second }).mapValues { merged(it.value) },
                 labels = labelsOf(told, reader),
             )
         }
 
         /** The name of [names] a person is put back by: one that declines, else the first with a word in it. */
-        private fun putBack(names: List<PersonName>): PersonName =
+        private fun putBack(names: List<PersonName>, languages: Languages): PersonName =
             names.firstOrNull { name ->
-                name.gender != null && name.words.all { WordRuns.isIn(it.text, Character.UnicodeScript.CYRILLIC) }
+                name.gender != null && name.words.all { languages.of(it.text)?.declines == true }
             } ?: names.firstOrNull { it.words.isNotEmpty() } ?: PersonName(emptyList())
 
         private fun nameOf(label: String) = PersonName(WordRuns.of(label).map { NameWord(it.written) }.toList())

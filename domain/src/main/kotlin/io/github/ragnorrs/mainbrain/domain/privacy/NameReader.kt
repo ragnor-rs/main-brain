@@ -1,11 +1,17 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
+import io.github.ragnorrs.mainbrain.domain.language.Gender
+import io.github.ragnorrs.mainbrain.domain.language.GivenName
+import io.github.ragnorrs.mainbrain.domain.language.Languages
+import io.github.ragnorrs.mainbrain.domain.language.NameCase
+import io.github.ragnorrs.mainbrain.domain.language.NameEndings
+import io.github.ragnorrs.mainbrain.domain.language.NameRole
+
 /** Tells the parts of a stored name apart, and lists every word its bearer may be mentioned by. */
 internal class NameReader(
     private val given: Given,
     private val folds: Map<String, String>,
-    private val declension: Declension,
-    private val words: Words,
+    private val languages: Languages,
 ) {
     fun folded(word: String): String = folds.getValue(small(word))
 
@@ -33,7 +39,7 @@ internal class NameReader(
     /** Whose given name [word] is, by the list or else by the dictionary where it is nothing but a name. */
     private fun gendersOf(word: String): Set<Gender> =
         given.named(folded(word)).map { it.gender }.toSet()
-            .ifEmpty { words.about(small(word)).takeIf { !it.ordinary }?.firstNameOf.orEmpty() }
+            .ifEmpty { languages.about(small(word)).takeIf { !it.ordinary }?.firstNameOf.orEmpty() }
 
     /** Every word [person] may be mentioned by, in each case, with the short forms of the given name. */
     fun formsOf(person: Int, name: PersonName): List<Pair<String, Held>> = name.words.flatMap { word ->
@@ -54,17 +60,21 @@ internal class NameReader(
     private fun declined(word: String, role: NameRole, gender: Gender?): List<Pair<String, NameCase>> =
         (gender?.let(::listOf) ?: Gender.entries).flatMap { either ->
             NameCase.entries.map { case ->
-                val form = if (case == NameCase.NOMINATIVE) word else declension.declined(word, role, either, case)
+                val form = if (case == NameCase.NOMINATIVE) word else languages.declined(word, role, either, case)
                 small(form) to case
             }
         }
 
-    private fun patronymic(word: String) = NameEndings.patronymic.any(small(word)::endsWith)
+    private fun patronymic(word: String) = ends(word) { patronymic }
+
+    /** Whether [word] ends in one of [those] its language lists. */
+    private fun ends(word: String, those: NameEndings.() -> List<String>): Boolean =
+        languages.of(word)?.nameEndings?.those().orEmpty().any(small(word)::endsWith)
 
     /** What a surname says of a given name both men and women carry. */
     private fun genderOf(surname: String): Gender? = when {
-        NameEndings.woman.any(small(surname)::endsWith) -> Gender.FEMININE
-        NameEndings.man.any(small(surname)::endsWith) -> Gender.MASCULINE
+        ends(surname) { woman } -> Gender.FEMININE
+        ends(surname) { man } -> Gender.MASCULINE
         else -> null
     }
 }
@@ -81,11 +91,11 @@ internal class Given private constructor(private val byFold: Map<String, List<Gi
     fun otherwise(folded: String): List<String> = named(folded).flatMap { it.all }.distinct()
 
     companion object {
-        suspend fun of(roster: Roster): Given {
-            val written = GivenNames.all.flatMap { it.all }.map { it.lowercase() }.toSet()
+        suspend fun of(languages: Languages, roster: Roster): Given {
+            val written = languages.givenNames.flatMap { it.all }.map { it.lowercase() }.toSet()
             val folds = foldedBy(roster, written)
             return Given(
-                GivenNames.all.flatMap { name -> name.all.map { folds.getValue(it.lowercase()) to name } }
+                languages.givenNames.flatMap { name -> name.all.map { folds.getValue(it.lowercase()) to name } }
                     .groupBy({ it.first }, { it.second }).mapValues { it.value.distinct() },
             )
         }

@@ -253,7 +253,7 @@ touches is the check, and CI runs it.
 backend puts the names back, so every case that asks about somebody covers the composition: a name
 that was lost fails there. Whether a name stands in the case its sentence needs is grammar, which an
 assertion could judge only with a fixed name in the material, and this suite holds none. How a mark is
-restored is held in-process by `MarksTest`, how a name declines by `PetrovichDeclensionTest`, and that
+restored is held in-process by `MarksTest`, how a name declines by `RussianTest`, and that
 nothing sent holds a name by `PrivateProviderTest` and `PrivateAnswerTest`.
 
 **No case for whether an answer corrects itself in front of the reader.** The model does it in about

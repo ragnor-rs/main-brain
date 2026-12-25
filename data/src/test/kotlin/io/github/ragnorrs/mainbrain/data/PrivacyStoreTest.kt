@@ -1,18 +1,18 @@
 package io.github.ragnorrs.mainbrain.data
 
+import io.github.ragnorrs.mainbrain.data.language.packagedLanguages
 import io.github.ragnorrs.mainbrain.domain.SubmissionId
 import io.github.ragnorrs.mainbrain.domain.entity.Contact
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.entity.MergeLink
 import io.github.ragnorrs.mainbrain.domain.entity.Signal
 import io.github.ragnorrs.mainbrain.domain.entity.SignalKind
+import io.github.ragnorrs.mainbrain.domain.language.Gender
+import io.github.ragnorrs.mainbrain.domain.language.NameRole
 import io.github.ragnorrs.mainbrain.domain.privacy.CommonWords
-import io.github.ragnorrs.mainbrain.domain.privacy.Gender
 import io.github.ragnorrs.mainbrain.domain.privacy.KeptMarks
-import io.github.ragnorrs.mainbrain.domain.privacy.NameRole
 import io.github.ragnorrs.mainbrain.domain.privacy.NameWord
 import io.github.ragnorrs.mainbrain.domain.privacy.PersonName
-import io.github.ragnorrs.mainbrain.domain.privacy.WordFacts
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
@@ -111,7 +111,7 @@ class PrivacyStoreTest {
         StoreRig.database.transaction { connection ->
             connection.createStatement().use { it.execute(said(chat, word)) }
         }
-        val common = JdbcCommonWords(StoreRig.database, { WordFacts.UNKNOWN }, CoroutineScope(Dispatchers.Default))
+        val common = JdbcCommonWords(StoreRig.database, packagedLanguages(), CoroutineScope(Dispatchers.Default))
 
         common.refresh()
 
@@ -122,7 +122,7 @@ class PrivacyStoreTest {
     @Test
     fun `nothing is allowed before a count has finished`() {
         val common: CommonWords =
-            JdbcCommonWords(StoreRig.database, { WordFacts.UNKNOWN }, CoroutineScope(Dispatchers.Default))
+            JdbcCommonWords(StoreRig.database, packagedLanguages(), CoroutineScope(Dispatchers.Default))
 
         assertFalse(common.allows("anything"))
     }

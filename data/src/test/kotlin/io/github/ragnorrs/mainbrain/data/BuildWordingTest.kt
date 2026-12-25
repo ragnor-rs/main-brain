@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.data
 
+import io.github.ragnorrs.mainbrain.data.language.packagedLanguages
 import io.github.ragnorrs.mainbrain.domain.answer.SubjectKind
 import io.github.ragnorrs.mainbrain.domain.entity.FindingKind
 import io.github.ragnorrs.mainbrain.domain.privacy.SafeWords
@@ -19,7 +20,7 @@ import kotlin.test.assertTrue
  */
 class BuildWordingTest {
 
-    private val rule = SafeWords(DictionaryWords())
+    private val rule = SafeWords(packagedLanguages())
 
     private fun hiddenIn(text: String): List<String> = rule.hiddenIn(text, emptyList()).map { text.substring(it) }
 

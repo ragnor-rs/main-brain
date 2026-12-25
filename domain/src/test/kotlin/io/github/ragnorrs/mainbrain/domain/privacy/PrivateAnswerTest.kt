@@ -62,8 +62,8 @@ class PrivateAnswerTest {
         val shape = FreeformShape(
             model = PrivateProvider(
                 model,
-                maskingOf(FakeRoster.PAVEL, FakeRoster.MARINA, words = Everyday),
-                ListedDeclension,
+                maskingOf(FakeRoster.PAVEL, FakeRoster.MARINA, languages = everyday),
+                everyday,
                 submitted,
             ),
             lookup = Lookup(FakeEmbeddings(), FakeIndex(hits = listOf(seed))),
@@ -99,9 +99,5 @@ class PrivateAnswerTest {
     }
 
     /** The listed words, and every English one, since the build's own wording is judged elsewhere. */
-    private object Everyday : Words {
-        private val listed = ListedWords()
-        override fun about(word: String): WordFacts =
-            if (word.all { it in 'a'..'z' }) WordFacts(ordinary = true) else listed.about(word)
-    }
+    private val everyday = listedLanguages { word -> word.all { it in 'a'..'z' } }
 }

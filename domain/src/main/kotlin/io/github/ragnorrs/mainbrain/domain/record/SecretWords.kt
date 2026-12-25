@@ -20,7 +20,7 @@ private val PIECE = "(?=[\\s,.;)}\\]]|$)".let { closed ->
 
 /** What stands between a word and its value in a sentence: a dash, or a verb. */
 private val DASHES = setOf("-", "\u2013", "\u2014")
-private val LINKS = setOf("is", "\u044D\u0442\u043E")
+private val LINKS = secretWords("link").toSet()
 
 private const val SHORTEST_PASSWORD = 4
 private const val SHORTEST_IN_A_SENTENCE = 6
@@ -56,7 +56,7 @@ private class Piece(val raw: String, val range: IntRange, val value: String) {
 }
 
 /**
- * Secrets recognised by the word before them, which is any of [group] in `secret-words.txt`.
+ * Secrets recognised by the word before them, which is any of [group] in the lists of every language.
  *
  * What follows the word is read as people lay it out: after a colon, in a sentence, or alone on
  * one of the next lines, two of them because a login and its password are sent that way.
@@ -73,7 +73,7 @@ internal class Announcer(
     private val needsMark: Boolean = false,
     private val wholeLine: Boolean = false,
 ) {
-    private val words = wordsOf(group)
+    private val words = secretWordPattern(group)
 
     fun secretsIn(text: String, acrossLines: Boolean): List<IntRange> = words.findAll(text).flatMap { word ->
         val places = after(text, word.range.last + 1)
@@ -208,22 +208,3 @@ private fun String.isShortNumber() = length <= LONGEST_PIN && all(Char::isDigit)
 private fun String.looksGenerated(): Boolean =
     (length >= SHORTEST_KEY && mixesLettersAndDigits()) ||
         (length >= LONGER_THAN_A_WORD && any(Char::isLowerCase) && drop(1).any(Char::isUpperCase))
-
-/**
- * The words of one group in `secret-words.txt`, as one pattern. A number or another word joined by
- * `_` may follow, which is how several accounts and a settings file name theirs, and one may stand
- * before it unseparated where a capital starts it, as in a program's own names.
- */
-private fun wordsOf(group: String): Regex {
-    val stream = requireNotNull(object {}.javaClass.getResourceAsStream("/secret-words.txt")) {
-        "secret-words.txt is not on the class path, so nothing said to be a secret would be recognised."
-    }
-    val words = stream.bufferedReader().useLines { lines ->
-        lines.filter { it.startsWith("$group ") }.map { it.removePrefix("$group ").trim() }.toList()
-    }
-    val any = words.joinToString("|") { word ->
-        word.removePrefix("=").replace(" ", "[ _-]?") + if (word.startsWith("=")) "" else "\\p{L}*"
-    }
-    val starts = "(?:(?<![\\p{L}\\p{N}])|(?-i:(?<=\\p{Ll})(?=\\p{Lu})))"
-    return anyCase("$starts(?:$any)(?:_?[0-9]{1,3}(?![0-9])|_\\p{L}+)*(?![\\p{L}\\p{N}])")
-}

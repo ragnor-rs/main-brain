@@ -1,5 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
+import io.github.ragnorrs.mainbrain.domain.language.LanguageName
+import io.github.ragnorrs.mainbrain.domain.language.NameCase
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -9,7 +11,7 @@ class KnownPeopleTest {
 
     private fun mentions(text: String, vararg people: KnownPerson): List<Mention> = runBlocking {
         val texts = listOf(PrivacyText[text])
-        KnownPeople(FakeRoster(*people), ListedDeclension, ListedWords()).seenIn(texts).mentionsIn(texts.single())
+        KnownPeople(FakeRoster(*people), listedLanguages()).seenIn(texts).mentionsIn(texts.single())
     }
 
     @Test
@@ -53,7 +55,7 @@ class KnownPeopleTest {
         assertEquals(listOf(listOf(NameCase.DATIVE), listOf(NameCase.INSTRUMENTAL)), found.map { it.cases })
         assertEquals(
             PrivacyText["unlisted.genitive"],
-            found.first().name.written(null, NameCase.GENITIVE, ListedDeclension),
+            found.first().name.written(null, NameCase.GENITIVE, listedLanguages()),
         )
     }
 
@@ -66,7 +68,7 @@ class KnownPeopleTest {
 
     @Test
     fun `no given name is listed twice`() {
-        val names = GivenNames.all.map { it.gender to it.full }
+        val names = LanguageName.RUSSIAN.givenNames().map { it.gender to it.full }
 
         assertEquals(names.distinct(), names)
     }

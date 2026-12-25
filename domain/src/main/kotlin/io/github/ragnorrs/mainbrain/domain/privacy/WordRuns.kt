@@ -23,10 +23,6 @@ object WordRuns {
     fun of(text: String): Sequence<Written> =
         RUN.findAll(text).map { Written(it.range, it.value, opens(text, it.range.first), dated(text, it.range)) }
 
-    /** Whether the only script [word] uses is [script]. */
-    fun isIn(word: String, script: Character.UnicodeScript): Boolean =
-        word.all { !it.isLetter() || Character.UnicodeScript.of(it.code) == script }
-
     /**
      * Whether what stands at [at] opens a sentence: the first thing on a line, or after a mark that
      * ends or introduces one. A dash or a bullet counts only where it opens the line itself.

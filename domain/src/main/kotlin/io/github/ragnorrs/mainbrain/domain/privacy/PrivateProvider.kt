@@ -11,6 +11,7 @@ import io.github.ragnorrs.mainbrain.domain.ToolResult
 import io.github.ragnorrs.mainbrain.domain.ToolSpec
 import io.github.ragnorrs.mainbrain.domain.ToolThread
 import io.github.ragnorrs.mainbrain.domain.ToolTurn
+import io.github.ragnorrs.mainbrain.domain.language.Languages
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -24,7 +25,7 @@ import kotlinx.coroutines.CancellationException
 class PrivateProvider(
     private val model: ModelProvider,
     private val masking: Masking,
-    private val declension: Declension,
+    private val languages: Languages,
     private val submitted: SubmittedMarks,
     private val counted: (Counted) -> Unit = {},
 ) : ModelProvider {
@@ -33,13 +34,13 @@ class PrivateProvider(
     override fun version(): String = model.version()
 
     override suspend fun respond(request: ModelRequest): ModelOutcome {
-        val marks = Marks(declension)
+        val marks = Marks(languages)
         val sent = held { masking.masked(request, marks) }
         return model.respond(sent).restored(marks).also { count(marks) }
     }
 
     override suspend fun respond(request: ModelRequest, written: (String) -> Unit): ModelOutcome {
-        val marks = Marks(declension)
+        val marks = Marks(languages)
         val sent = held { masking.masked(request, marks) }
         val stream = StreamedMarks(marks, written)
         val outcome = model.respond(sent, stream::feed)
@@ -52,7 +53,7 @@ class PrivateProvider(
         tools: List<ToolSpec>,
         written: (String) -> Unit,
     ): ToolTurn {
-        val marks = Marks(declension)
+        val marks = Marks(languages)
         val sent = held { masking.masked(request, marks) }
         val stream = StreamedMarks(marks, written)
         val turn = model.converse(sent, tools, stream::feed)
@@ -83,7 +84,7 @@ class PrivateProvider(
 
     override suspend fun submit(requests: Map<String, ModelRequest>): SubmissionId {
         val marked = requests.mapValues { (_, request) ->
-            val marks = Marks(declension)
+            val marks = Marks(languages)
             held { masking.masked(request, marks) } to marks
         }
         val id = model.submit(marked.mapValues { (_, sent) -> sent.first })
@@ -98,7 +99,7 @@ class PrivateProvider(
         val kept = held { submitted.of(submission) }
         return Collected.Ready(
             collected.replies.mapValues { (key, reply) ->
-                val marks = kept[key]?.let { Marks(declension, it) }
+                val marks = kept[key]?.let { Marks(languages, it) }
                 if (reply is BatchOutcome.Replied && marks != null) {
                     BatchOutcome.Replied(reply.outcome.restored(marks))
                 } else {

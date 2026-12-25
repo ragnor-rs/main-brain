@@ -6,7 +6,9 @@ import kotlin.test.assertEquals
 /** The judgement of a word, row by row of the table it is stated by. */
 class SafeWordsTest {
 
-    private val words = ListedWords("we", "met", "in", "may", "will", "call", "don", "well", "known", "the", "plan")
+    private val english = setOf("we", "met", "in", "may", "will", "call", "don", "well", "known", "the", "plan")
+
+    private val words = listedLanguages(english::contains)
 
     private fun hidden(text: String, common: CommonWords = CommonWords.NONE): List<String> =
         SafeWords(words, common).hiddenIn(text, emptyList()).map { text.substring(it) }

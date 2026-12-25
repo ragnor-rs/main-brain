@@ -1,5 +1,7 @@
 package io.github.ragnorrs.mainbrain.domain.privacy
 
+import io.github.ragnorrs.mainbrain.domain.language.Languages
+import io.github.ragnorrs.mainbrain.domain.language.NameCase
 import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
 
 /**
@@ -8,7 +10,7 @@ import io.github.ragnorrs.mainbrain.domain.record.WITHHELD
  * Numbers follow first appearance and are only ever added to, so two requests that open with the same
  * text open with the same marks and the provider's cache still holds.
  */
-class Marks(private val declension: Declension, kept: KeptMarks = KeptMarks()) {
+class Marks(private val languages: Languages, kept: KeptMarks = KeptMarks()) {
 
     private val numbers = mutableMapOf<Pair<MarkKind, String>, Int>()
     private val shown = LinkedHashMap(kept.shown)
@@ -32,7 +34,7 @@ class Marks(private val declension: Declension, kept: KeptMarks = KeptMarks()) {
         val number = number(MarkKind.PERSON, key)
         people.putIfAbsent(number, name)
         val mark = Mark(MarkKind.PERSON, number, part, cases)
-        if (cases.isEmpty() && text == name.written(part, NameCase.NOMINATIVE, declension)) shown[mark.written] = text
+        if (cases.isEmpty() && text == name.written(part, NameCase.NOMINATIVE, languages)) shown[mark.written] = text
         return issue(mark, text)
     }
 
@@ -88,7 +90,7 @@ class Marks(private val declension: Declension, kept: KeptMarks = KeptMarks()) {
             other != null && other.kind == mark.kind && other.number == mark.number &&
                 other.part == mark.part && case in other.cases
         }
-        return sent?.value ?: name.written(mark.part, case, declension)
+        return sent?.value ?: name.written(mark.part, case, languages)
     }
 }
 
