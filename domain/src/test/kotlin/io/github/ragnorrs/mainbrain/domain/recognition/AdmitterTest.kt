@@ -16,6 +16,8 @@ import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ConversationRepository
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
+import io.github.ragnorrs.mainbrain.domain.record.Membership
+import io.github.ragnorrs.mainbrain.domain.record.MembershipPeriod
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.ObservedIdentifier
@@ -511,6 +513,9 @@ class AdmitterTest {
             externalIds.mapNotNull { rooms[it] }
 
         override suspend fun upsert(conversation: Conversation) = Unit
+        override suspend fun recordMembership(conversation: ExternalId, membership: Membership) = Unit
+        override suspend fun membershipOf(conversation: ExternalId): List<MembershipPeriod> = emptyList()
+        override suspend fun peopleIn(conversation: ExternalId): Int? = null
         override suspend fun find(externalId: ExternalId): Conversation? = rooms[externalId]
         override suspend fun timesOf(externalId: ExternalId): RecordTimes? = null
         override suspend fun identifiersOf(externalId: ExternalId): List<ObservedIdentifier> = emptyList()
@@ -538,7 +543,7 @@ class AdmitterTest {
         override suspend fun markWithdrawn(externalIds: List<ExternalId>) = unexpected()
         override suspend fun timesOf(externalId: ExternalId): RecordTimes? = unexpected()
         override suspend fun identifiersOf(externalId: ExternalId): List<ObservedIdentifier> = unexpected()
-        override suspend fun sharingAConversation(authors: List<ExternalId>) = unexpected()
+        override suspend fun sharingAConversation(people: List<ExternalId>) = unexpected()
 
         /**
          * The unbounded read is the one thing this pass must not make.

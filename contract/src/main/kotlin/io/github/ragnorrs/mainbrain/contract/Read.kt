@@ -31,6 +31,7 @@ data class ConversationRead(
     val withoutText: Int,
     val attachments: Int,
     val unrecorded: Int,
+    val people: Int? = null,
 )
 
 /**

@@ -5,8 +5,11 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ConversationRepository
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
+import io.github.ragnorrs.mainbrain.domain.record.Membership
+import io.github.ragnorrs.mainbrain.domain.record.MembershipPeriod
 import io.github.ragnorrs.mainbrain.domain.record.ObservedIdentifier
 import io.github.ragnorrs.mainbrain.domain.record.RecordTimes
+import io.github.ragnorrs.mainbrain.domain.record.UnknownConversation
 import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
 import java.sql.Connection
 import java.sql.ResultSet
@@ -23,6 +26,19 @@ class JdbcConversationRepository(private val database: Database) : ConversationR
             connection.recordIdentifiers(RecordTable.CONVERSATION, id, conversation.identifiers)
         }
     }
+
+    override suspend fun recordMembership(conversation: ExternalId, membership: Membership) {
+        database.transaction { connection ->
+            val id = connection.idOf(RecordTable.CONVERSATION, conversation) ?: throw UnknownConversation(conversation)
+            connection.recordMembership(id, membership)
+        }
+    }
+
+    override suspend fun membershipOf(conversation: ExternalId): List<MembershipPeriod> =
+        database.query { connection -> connection.membershipOf(conversation) }
+
+    override suspend fun peopleIn(conversation: ExternalId): Int? =
+        database.query { connection -> connection.peopleIn(conversation) }
 
     override suspend fun find(externalId: ExternalId): Conversation? = database.query { connection ->
         connection.readConversation(externalId)

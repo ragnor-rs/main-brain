@@ -68,6 +68,7 @@ class FakeRetrieval(
     private val turnsFault: Exception? = null,
     /** Which parties are the reader, for [ownAmong]. */
     private val own: Set<EntityId> = emptySet(),
+    private val silent: Set<ExternalId> = emptySet(),
 ) : Retrieval {
 
     /** Every call made, in order, as what was asked rather than what came back. */
@@ -78,12 +79,16 @@ class FakeRetrieval(
         return conversations
     }
 
+    override suspend fun silentIn(subject: Subject, conversations: List<ExternalId>): Set<ExternalId> =
+        silent.intersect(conversations.toSet())
+
     override suspend fun recentMessages(
         conversations: List<ExternalId>,
         perConversation: Int,
     ): List<Message> {
         asked += Ask.Messages(conversations, perConversation)
-        return messages
+        if (silent.isEmpty()) return messages
+        return messages.filter { turns[it.externalId]?.conversation in conversations }
     }
 
     override suspend fun textShare(conversation: ExternalId): TextShare = TextShare.of(messages)

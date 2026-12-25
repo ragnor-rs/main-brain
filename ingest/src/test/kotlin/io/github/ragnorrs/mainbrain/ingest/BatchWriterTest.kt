@@ -6,8 +6,11 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ConversationRepository
 import io.github.ragnorrs.mainbrain.domain.record.ConversationUpdate
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
+import io.github.ragnorrs.mainbrain.domain.record.Membership
 import io.github.ragnorrs.mainbrain.domain.record.Message
+import io.github.ragnorrs.mainbrain.domain.record.Person
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -61,6 +64,27 @@ class BatchWriterTest {
         writer.write(Batch(withdrawn = withdrawn))
 
         assertEquals(withdrawn, log.withdrawn)
+    }
+
+    @Test
+    fun `who is in a conversation is recorded after its header and before anybody it introduces`(): Unit = runBlocking {
+        val person = Person(externalId = ExternalId(Source.TELEGRAM, "77"))
+        val membership = Membership(
+            account = SourceAccount(Source.TELEGRAM, SourceAccount.MAIN),
+            people = 2,
+            members = setOf(person.externalId),
+        )
+
+        writer.write(
+            Batch(
+                conversations = listOf(ConversationUpdate(conversation, membership = membership)),
+                persons = listOf(person),
+            ),
+        )
+
+        assertEquals(listOf(conversation.externalId to membership), log.memberships)
+        assertEquals(listOf(0), log.personsBeforeMembership)
+        assertEquals(listOf(person), log.persons)
     }
 
     /**

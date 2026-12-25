@@ -19,6 +19,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import io.github.ragnorrs.mainbrain.domain.record.withSecretsWithheld
+import java.sql.Connection
 import java.sql.ResultSet
 import java.util.UUID
 
@@ -42,7 +43,7 @@ import java.util.UUID
 class JdbcRetrieval(private val database: Database) : Retrieval {
 
     /**
-     * Named conversations, then a client's own, then what the subject's contacts wrote in.
+     * Named conversations, then a client's own, then what the subject's contacts are in.
      *
      * The first two come out of the referents and need no query; only the third does, because a
      * contact is reached through the person record behind it and the threads that record appears in
@@ -61,16 +62,13 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
             val ofClients = if (clients.isEmpty()) {
                 emptyList()
             } else {
-                connection.prepareStatement(CLIENT_CONVERSATIONS).use { statement ->
-                    statement.bind { strings(clients.map { it.value.toString() }) }
-                    statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
-                }
+                connection.conversationsOfClients(clients)
             }
-            val authored = if (contacts.isEmpty()) {
+            val reached = if (contacts.isEmpty()) {
                 emptyList()
             } else {
                 // Resolved to whole clusters first: a contact identifier names an account, and the
-                // threads a human writes in are the threads any of their accounts writes in. The head
+                // threads a human is in are the threads any of their accounts is in. The head
                 // travels with each row so the per-subject bound stays per human rather than becoming
                 // one allowance per account.
                 val cluster = connection.clustersOf(contacts).toList()
@@ -83,9 +81,34 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                     statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
                 }
             }
-            (named + ofClients + authored).distinct()
+            (named + ofClients + reached).distinct()
         }
     }
+
+    override suspend fun silentIn(subject: Subject, conversations: List<ExternalId>): Set<ExternalId> {
+        val referents = (listOf(subject.focus) + subject.context).map { it.referent }
+        val contacts = referents.filterIsInstance<Referent.OfContact>().map { it.contact }
+        if (contacts.isEmpty() || conversations.isEmpty()) return emptySet()
+        val named = referents.filterIsInstance<Referent.OfConversation>().map { it.conversation }
+        val clients = referents.filterIsInstance<Referent.OfClient>().map { it.client }
+        return database.query { connection ->
+            val silent = connection.prepareStatement(SILENT_CONVERSATIONS).use { statement ->
+                statement.bind {
+                    strings(conversations.map { it.source.name })
+                    strings(conversations.map { it.nativeId })
+                    strings(connection.clustersOf(contacts).keys.map { it.value.toString() })
+                }
+                statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
+            }
+            silent.toSet() - named.toSet() - connection.conversationsOfClients(clients).toSet()
+        }
+    }
+
+    private fun Connection.conversationsOfClients(clients: List<EntityId>): List<ExternalId> =
+        prepareStatement(CLIENT_CONVERSATIONS).use { statement ->
+            statement.bind { strings(clients.map { it.value.toString() }) }
+            statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
+        }
 
     override suspend fun recentMessages(
         conversations: List<ExternalId>,
@@ -628,23 +651,69 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
 
         val CONTACT_CONVERSATIONS = """
             SELECT source, native_id FROM (
-                SELECT cv.source,
-                       cv.native_id,
+                SELECT reached.source,
+                       reached.native_id,
                        row_number() OVER (
-                           PARTITION BY cluster.head
-                           ORDER BY bool_or(cv.source = c.record_source
-                                        AND split_part(cv.native_id, '/', 1) = c.record_native_id) DESC,
-                                    max(m.source_time) DESC
+                           PARTITION BY reached.head
+                           ORDER BY reached.theirs DESC,
+                                    reached.wrote_at IS NULL,
+                                    coalesce(reached.wrote_at, moved.at) DESC
                        ) AS rank
-                FROM unnest(?::uuid[], ?::uuid[]) AS cluster (member, head)
-                JOIN contact c ON c.id = cluster.member
-                JOIN message m ON m.author_source = c.record_source
-                              AND m.author_native_id = c.record_native_id
-                JOIN conversation cv ON cv.id = m.conversation_id
-                GROUP BY cluster.head, cv.source, cv.native_id
+                FROM (
+                    SELECT cluster.head,
+                           cv.id,
+                           cv.source,
+                           cv.native_id,
+                           bool_or(cv.source = c.record_source
+                               AND split_part(cv.native_id, '/', 1) = c.record_native_id) AS theirs,
+                           max(thread.wrote_at) AS wrote_at
+                    FROM unnest(?::uuid[], ?::uuid[]) AS cluster (member, head)
+                    JOIN contact c ON c.id = cluster.member
+                    CROSS JOIN LATERAL (
+                        SELECT m.conversation_id, m.source_time AS wrote_at
+                        FROM message m
+                        WHERE m.author_source = c.record_source
+                          AND m.author_native_id = c.record_native_id
+                        UNION ALL
+                        SELECT cm.conversation_id, NULL::timestamptz
+                        FROM conversation_member cm
+                        WHERE cm.person_source = c.record_source
+                          AND cm.person_native_id = c.record_native_id
+                          AND cm.ended_at IS NULL
+                    ) thread
+                    JOIN conversation cv ON cv.id = thread.conversation_id
+                    GROUP BY cluster.head, cv.id, cv.source, cv.native_id
+                ) reached
+                LEFT JOIN LATERAL (
+                    SELECT max(m.source_time) AS at
+                    FROM message m
+                    WHERE reached.wrote_at IS NULL
+                      AND m.conversation_id = reached.id
+                      AND m.withdrawn_at IS NULL
+                ) moved ON true
+                WHERE reached.wrote_at IS NOT NULL OR moved.at IS NOT NULL
             ) ranked
             WHERE rank <= ?
             ORDER BY rank
+        """.trimIndent()
+
+        val SILENT_CONVERSATIONS = """
+            SELECT cv.source, cv.native_id
+            FROM unnest(?::text[], ?::text[]) AS asked (source, native_id)
+            JOIN conversation cv ON cv.source = asked.source AND cv.native_id = asked.native_id
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM unnest(?::uuid[]) AS cluster (member)
+                JOIN contact c ON c.id = cluster.member
+                WHERE (cv.source = c.record_source AND split_part(cv.native_id, '/', 1) = c.record_native_id)
+                   OR EXISTS (
+                       SELECT 1
+                       FROM message m
+                       WHERE m.conversation_id = cv.id
+                         AND m.author_source = c.record_source
+                         AND m.author_native_id = c.record_native_id
+                   )
+            )
         """.trimIndent()
 
         /**

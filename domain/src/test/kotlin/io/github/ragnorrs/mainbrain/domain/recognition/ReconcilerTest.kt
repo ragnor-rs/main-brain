@@ -19,6 +19,8 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationRepository
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
 import io.github.ragnorrs.mainbrain.domain.record.IdentifierType
+import io.github.ragnorrs.mainbrain.domain.record.Membership
+import io.github.ragnorrs.mainbrain.domain.record.MembershipPeriod
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.ObservedIdentifier
@@ -892,6 +894,9 @@ class ReconcilerTest {
             externalIds.mapNotNull { rooms[it] }
 
         override suspend fun upsert(conversation: Conversation) = Unit
+        override suspend fun recordMembership(conversation: ExternalId, membership: Membership) = Unit
+        override suspend fun membershipOf(conversation: ExternalId): List<MembershipPeriod> = emptyList()
+        override suspend fun peopleIn(conversation: ExternalId): Int? = null
         override suspend fun find(externalId: ExternalId): Conversation? = null
         override suspend fun timesOf(externalId: ExternalId): RecordTimes? = null
         override suspend fun identifiersOf(externalId: ExternalId): List<ObservedIdentifier> = emptyList()
@@ -916,9 +921,9 @@ class ReconcilerTest {
         private val roommates: List<Pair<ExternalId, ExternalId>>,
     ) : MessageRepository {
         override suspend fun sharingAConversation(
-            authors: List<ExternalId>,
+            people: List<ExternalId>,
         ): List<Pair<ExternalId, ExternalId>> =
-            roommates.filter { it.first in authors.toSet() && it.second in authors.toSet() }
+            roommates.filter { it.first in people.toSet() && it.second in people.toSet() }
 
         override suspend fun upsert(conversation: ExternalId, messages: List<Message>) = Unit
 

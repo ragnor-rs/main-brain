@@ -283,6 +283,14 @@ read into one corpus and that one failing or waiting holds up no other are held 
 `AccountReadingsTest`; which identifiers carry the account, by `RecordsTest`; and that state and
 progress are kept per account, by `IngestStateStoreTest` and `BackfillPlanStoreTest`.
 
+**No case for who is in a conversation.** The number `/corpus/conversation` carries beside a thread and
+the threads a person reaches without having written in them depend on who the platform lists in the
+chats of the account the suite reads, and nothing planted there could be told from what was there
+already. What a list, a number without one and a second account each record is held against the
+store by `MembershipStoreTest`; which threads a person reaches and in what order, by
+`RetrievalStoreTest`; that the number is on the wire, by `ReadsTest`; and that a draft answers no
+room its counterpart only sits in, by `DraftShapeTest`.
+
 **No case for whether a status reply addresses its reader throughout.** The model named the reader in
 about one reply in ten before the material marked them, and does so more rarely since, so a case
 over the configured subject would pass on most runs whether or not the property held. That the

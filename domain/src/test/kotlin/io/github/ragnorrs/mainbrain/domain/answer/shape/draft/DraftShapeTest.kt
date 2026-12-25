@@ -1427,6 +1427,42 @@ class DraftShapeTest {
     }
 
     @Test
+    fun `a busier room the counterpart only sits in is not what a draft answers`(): Unit = runBlocking {
+        val direct = FakeRetrieval.record("their-thread")
+        val room = FakeRetrieval.record("silent-room")
+        val retrieval = FakeRetrieval(
+            conversations = listOf(direct, room),
+            messages = listOf(
+                FakeRetrieval.message("ask", "can you send the figures?", DAYS_BEFORE),
+                FakeRetrieval.message("chatter", "the lift is out again", minutesBefore(5)),
+            ),
+            turns = mapOf(
+                FakeRetrieval.record("ask") to FakeRetrieval.turn("The Counterpart", direct),
+                FakeRetrieval.record("chatter") to FakeRetrieval.turn("Another Participant", room),
+            ),
+            silent = setOf(room),
+        )
+
+        val retrieved = retrieve(retrieval, FakeIndex())
+
+        assertEquals(setOf("ask"), marked(retrieved))
+        assertEquals(setOf("ask", "chatter"), retrieved.map { it.id.record.nativeId }.toSet())
+    }
+
+    @Test
+    fun `a room the counterpart only sits in is answered where there is nothing else`(): Unit = runBlocking {
+        val room = FakeRetrieval.record("only-room")
+        val retrieval = FakeRetrieval(
+            conversations = listOf(room),
+            messages = listOf(FakeRetrieval.message("said", "who can look at this?", minutesBefore(5))),
+            turns = mapOf(FakeRetrieval.record("said") to FakeRetrieval.turn("Another Participant", room)),
+            silent = setOf(room),
+        )
+
+        assertEquals(setOf("said"), marked(retrieve(retrieval, FakeIndex())))
+    }
+
+    @Test
     fun `the mark runs from after the sender's own previous turn, which is what left open means`(): Unit =
         runBlocking {
             // Everything said since the sender last wrote is what they have not answered, and the

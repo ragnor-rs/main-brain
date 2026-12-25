@@ -53,6 +53,9 @@ class BatchWriter(
                 messages.upsert(update.conversation.externalId, update.messages)
             }
         }
+        batch.conversations.forEach { update ->
+            update.membership?.let { conversations.recordMembership(update.conversation.externalId, it) }
+        }
         batch.persons.forEach { persons.upsert(it) }
         batch.documents.forEach { documents.upsert(it) }
         // Last, and unconditionally last: a message withdrawn in the same batch that carried it

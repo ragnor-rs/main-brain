@@ -24,6 +24,12 @@ interface ConversationRepository {
      */
     suspend fun upsert(conversation: Conversation)
 
+    suspend fun recordMembership(conversation: ExternalId, membership: Membership)
+
+    suspend fun membershipOf(conversation: ExternalId): List<MembershipPeriod>
+
+    suspend fun peopleIn(conversation: ExternalId): Int?
+
     /** The conversation with this external identifier, with its claims, or `null`. */
     suspend fun find(externalId: ExternalId): Conversation?
 

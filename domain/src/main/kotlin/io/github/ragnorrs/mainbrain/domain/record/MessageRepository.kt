@@ -105,11 +105,13 @@ interface MessageRepository {
     suspend fun identifiersOf(externalId: ExternalId): List<ObservedIdentifier>
 
     /**
-     * The pairs among [authors] that both wrote in one conversation.
+     * The pairs among [people] that were both in one conversation.
      *
      * The hard negative, read from the corpus: two person records appearing as distinct
      * participants of the same conversation are two humans, and no accumulation of weak
-     * agreement may outvote that.
+     * agreement may outvote that. Both having written there makes a pair, and so does the source
+     * listing both as members at the same time, which is all there is to tell two silent people
+     * apart.
      *
      * **It cannot tell that case from one human posting under two of their own accounts in one
      * chat**, and that pair becomes a hard negative no evidence can overturn. The trade is
@@ -119,14 +121,14 @@ interface MessageRepository {
      * correction interface, which is not built.
      *
      * Computed on every pass rather than stored, because the corpus is where it is visible and a
-     * stored copy could only go stale. Returned as pairs rather than as each author's
+     * stored copy could only go stale. Returned as pairs rather than as each person's
      * conversations: the question is which pairs are forbidden, and a participant of five
      * hundred chats would otherwise be read back in full to answer it.
      *
      * Each pair appears once, in one order. A caller checking a pair it holds either way round
      * has to look both ways or normalise first.
      */
-    suspend fun sharingAConversation(authors: List<ExternalId>): List<Pair<ExternalId, ExternalId>>
+    suspend fun sharingAConversation(people: List<ExternalId>): List<Pair<ExternalId, ExternalId>>
 }
 
 /**

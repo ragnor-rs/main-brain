@@ -87,9 +87,9 @@ class JdbcMessageRepository(private val database: Database) : MessageRepository 
     override suspend fun identifiersOf(externalId: ExternalId): List<ObservedIdentifier> =
         database.query { connection -> connection.observedIdentifiers(RecordTable.MESSAGE, externalId) }
 
-    override suspend fun sharingAConversation(authors: List<ExternalId>): List<Pair<ExternalId, ExternalId>> {
-        if (authors.isEmpty()) return emptyList()
-        return database.query { connection -> connection.readSharedConversations(authors) }
+    override suspend fun sharingAConversation(people: List<ExternalId>): List<Pair<ExternalId, ExternalId>> {
+        if (people.isEmpty()) return emptyList()
+        return database.query { connection -> connection.readSharedConversations(people) }
     }
 
     /**

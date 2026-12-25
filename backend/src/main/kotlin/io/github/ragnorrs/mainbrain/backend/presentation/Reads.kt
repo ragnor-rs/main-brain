@@ -63,6 +63,7 @@ internal class Reads(
     val directory: Directory,
     val lookup: Lookup?,
     val conversation: suspend (ExternalId) -> Conversation?,
+    val people: suspend (ExternalId) -> Int?,
     val clock: Clock = Clock.systemUTC(),
 )
 
@@ -129,6 +130,7 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
             withoutText = share.withoutText,
             attachments = share.attachments,
             unrecorded = share.unrecorded,
+            people = reads.people(named.record),
         ),
     )
 }

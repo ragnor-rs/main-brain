@@ -37,4 +37,5 @@ data class Batch(
 data class ConversationUpdate(
     val conversation: Conversation,
     val messages: List<Message> = emptyList(),
+    val membership: Membership? = null,
 )

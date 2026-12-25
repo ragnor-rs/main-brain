@@ -135,6 +135,18 @@ class ReadsTest {
     }
 
     @Test
+    fun `how many people a conversation holds is its source's number, absent where it gave none`(): Unit =
+        testApplication {
+            serving(Corpus())
+
+            val room = asked(CONVERSATION) { parameter("id", conversationId(ROOM)) }.body<ConversationRead>()
+            val quiet = asked(CONVERSATION) { parameter("id", conversationId(QUIET_ROOM)) }.body<ConversationRead>()
+
+            assertEquals(5, room.people)
+            assertNull(quiet.people)
+        }
+
+    @Test
     fun `a conversation longer than the page says there is more, and returns its tail`(): Unit = testApplication {
         serving(Corpus())
 
@@ -516,6 +528,7 @@ class ReadsTest {
                     directory = corpus,
                     lookup = if (lookup) Lookup(corpus, corpus) else null,
                     conversation = corpus::conversation,
+                    people = corpus::peopleIn,
                     clock = Clock.fixed(NOW, ZoneOffset.UTC),
                 ),
             )
@@ -575,6 +588,11 @@ class ReadsTest {
                     Conversation(externalId = QUIET_ROOM, kind = ConversationKind.GROUP, name = "A Quiet Room")
                 else -> null
             }
+        }
+
+        suspend fun peopleIn(id: ExternalId): Int? {
+            reads++
+            return 5.takeIf { id == ROOM }
         }
 
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int): List<Message> {
@@ -681,6 +699,9 @@ class ReadsTest {
         override suspend fun neighbours(span: SpanId, before: Int, after: Int): List<Span> = emptyList()
 
         override suspend fun conversationsOf(subject: Subject, threads: Int) =
+            error("Nothing here starts from a subject.")
+
+        override suspend fun silentIn(subject: Subject, conversations: List<ExternalId>) =
             error("Nothing here starts from a subject.")
     }
 

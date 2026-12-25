@@ -81,6 +81,8 @@ internal interface TelegramClient : AutoCloseable {
      */
     suspend fun positionAt(chatId: Long, reached: Instant): Long?
 
+    suspend fun members(chatId: Long, limit: Int): TelegramMembership?
+
     /** The profiles behind [userIds], omitting any the session cannot see. */
     suspend fun people(userIds: Set<Long>): List<TelegramPerson>
 
@@ -163,6 +165,12 @@ internal data class TelegramMessage(
     val editedAt: Instant? = null,
     val text: String? = null,
     val kind: ContentKind? = null,
+)
+
+internal data class TelegramMembership(
+    val people: Int,
+    val userIds: Set<Long> = emptySet(),
+    val complete: Boolean = false,
 )
 
 internal data class TelegramPerson(
