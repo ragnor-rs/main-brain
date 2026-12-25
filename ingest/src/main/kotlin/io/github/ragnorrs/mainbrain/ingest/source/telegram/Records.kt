@@ -8,6 +8,7 @@ import io.github.ragnorrs.mainbrain.domain.record.IdentifierType
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Person
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 
 // Platform shapes to records. Pure functions, no client and no store, which is what lets the
@@ -21,9 +22,9 @@ import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
  * spellings of one identity would mean a translation table, and a translation table is the second
  * copy of an identity this build keeps refusing to hold.
  */
-internal fun TelegramConversation.workUnit() = WorkUnitId(nativeId())
+internal fun TelegramConversation.workUnit(account: SourceAccount) = WorkUnitId(nativeId(account))
 
-internal fun TelegramConversation.externalId() = ExternalId(Source.TELEGRAM, nativeId())
+internal fun TelegramConversation.externalId(account: SourceAccount) = ExternalId(Source.TELEGRAM, nativeId(account))
 
 /**
  * A conversation's identifier: the chat, and the topic inside it where there is one.
@@ -32,8 +33,21 @@ internal fun TelegramConversation.externalId() = ExternalId(Source.TELEGRAM, nat
  * chat alone would collapse every topic in a forum into one conversation — the one place the
  * client's own taxonomy lives, lost to a naming choice.
  */
-private fun TelegramConversation.nativeId() =
-    if (topicId == null) chatId.toString() else "$chatId/$topicId"
+private fun TelegramConversation.nativeId(account: SourceAccount): String {
+    val chat = chatNativeId(chatId, account)
+    return if (topicId == null) chat else "$chat/$topicId"
+}
+
+/**
+ * A chat's identifier, which names the account where the chat is that account's own thread.
+ *
+ * A private chat is numbered by the person on the other side, so two accounts writing to one
+ * person hold two threads under one number. The account goes into the identifier there, which
+ * keeps them two conversations. Every other chat is one place both accounts are in, and stays one
+ * conversation.
+ */
+private fun chatNativeId(chatId: Long, account: SourceAccount) =
+    if (chatId > 0 && account.name != SourceAccount.MAIN) "$chatId/${account.name}" else chatId.toString()
 
 /**
  * A message's identifier, **qualified by its chat**.
@@ -47,8 +61,14 @@ private fun TelegramConversation.nativeId() =
  * Qualified by the **chat** and not by the topic. A supergroup numbers messages across the whole
  * group rather than per topic, so including the topic would give one message two identifiers as
  * it moved, and moving a message between topics is something the platform allows.
+ *
+ * **And by the account, where the platform numbers per account.** A supergroup and a channel have
+ * one sequence that every member sees, so a message there has one identifier whichever account
+ * reads it. A private chat and a basic group do not: the same number is a different message to
+ * each account, so the account is part of the identifier and each keeps its own copy. The
+ * [SourceAccount.MAIN] account carries no label, so its identifiers are the bare numbers.
  */
-internal fun TelegramMessage.externalId() = messageId(chatId, messageId)
+internal fun TelegramMessage.externalId(account: SourceAccount) = messageId(chatId, messageId, account)
 
 /**
  * The same identifier, from the two numbers alone.
@@ -57,13 +77,25 @@ internal fun TelegramMessage.externalId() = messageId(chatId, messageId)
  * reachable without one. Two spellings of it would be two rules, and the second would be the one
  * nobody checked — so the message-shaped function delegates here rather than repeating the format.
  */
-internal fun messageId(chatId: Long, messageId: Long) = ExternalId(Source.TELEGRAM, "$chatId/$messageId")
+internal fun messageId(chatId: Long, messageId: Long, account: SourceAccount): ExternalId {
+    val shared = chatId <= LAST_SHARED_NUMBERING || account.name == SourceAccount.MAIN
+    return ExternalId(Source.TELEGRAM, if (shared) "$chatId/$messageId" else "$chatId/${account.name}/$messageId")
+}
+
+/**
+ * The highest chat identifier whose messages are numbered once for everybody.
+ *
+ * The platform encodes the kind of a chat in its identifier: people are positive, basic groups
+ * are negative down to this bound, and supergroups and channels lie past it. Read off the
+ * identifier rather than off a chat's kind, because a removal carries nothing else.
+ */
+private const val LAST_SHARED_NUMBERING = -1_000_000_000_000L
 
 /** The person record an author points at, which is a different table from a conversation's. */
 internal fun personId(userId: Long) = ExternalId(Source.TELEGRAM, userId.toString())
 
-internal fun TelegramConversation.toRecord() = Conversation(
-    externalId = externalId(),
+internal fun TelegramConversation.toRecord(account: SourceAccount) = Conversation(
+    externalId = externalId(account),
     kind = when (kind) {
         TelegramConversationKind.DIRECT -> ConversationKind.DIRECT
         TelegramConversationKind.GROUP -> ConversationKind.GROUP
@@ -73,7 +105,7 @@ internal fun TelegramConversation.toRecord() = Conversation(
     name = title,
     // Held as an identifier rather than resolved, because a topic can be captured before the
     // supergroup containing it and an unresolvable parent is an ordinary state.
-    parent = topicOf?.let { ExternalId(Source.TELEGRAM, it.toString()) },
+    parent = topicOf?.let { ExternalId(Source.TELEGRAM, chatNativeId(it, account)) },
     identifiers = listOfNotNull(handle?.let { Identifier.of(IdentifierType.HANDLE, it) }),
     sourceTime = lastMessageAt,
 )
@@ -84,8 +116,8 @@ internal fun TelegramConversation.toRecord() = Conversation(
  * The author is held as an identifier and not resolved here, for the reason the type gives: the
  * person may not have been captured yet, and a batch is not ordered.
  */
-internal fun TelegramMessage.toRecord() = Message(
-    externalId = externalId(),
+internal fun TelegramMessage.toRecord(account: SourceAccount) = Message(
+    externalId = externalId(account),
     sourceTime = sentAt,
     author = authorId?.let(::personId),
     text = text,

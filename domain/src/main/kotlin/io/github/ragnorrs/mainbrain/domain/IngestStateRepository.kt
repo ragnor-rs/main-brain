@@ -1,13 +1,15 @@
 package io.github.ragnorrs.mainbrain.domain
 
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import java.time.Instant
 
 /**
- * What each source reports about itself: freshness, health, and how far backfill has reached.
+ * What each account of a source reports about itself: freshness, health, and how far backfill has
+ * reached.
  *
- * Per-source operational state — neither corpus nor entity. It sits at the domain root rather
+ * Per-account operational state — neither corpus nor entity. It sits at the domain root rather
  * than in `record` for that reason: none of it is something a source said, it is how the reading
  * of a source is going. Hiding the position costs no visibility, because a protocol sequence
  * number answers none of the three questions below; these are the readable things, and they are
@@ -44,7 +46,7 @@ import java.time.Instant
 interface IngestStateRepository {
 
     /**
-     * Report how current this source is believed to be.
+     * Report how current this account's reading is believed to be.
      *
      * [completeThrough] is a **source** time, not an observation time: a backfill captures a
      * five-year-old message today, and reporting when the capture happened would make old
@@ -62,7 +64,7 @@ interface IngestStateRepository {
      * than a second version of it. Reported as work units because those are the names a re-read
      * can be scoped to, so what is reported here is actionable without translation.
      */
-    suspend fun reportFreshness(source: Source, completeThrough: Instant?, lagging: List<WorkUnitId>)
+    suspend fun reportFreshness(account: SourceAccount, completeThrough: Instant?, lagging: List<WorkUnitId>)
 
     /**
      * Report how far backfill has reached as of the last enumeration.
@@ -74,32 +76,52 @@ interface IngestStateRepository {
      * The store stamps when this was reported, which is what makes the claim legible — complete
      * *as of* an enumeration is a statement with a date on it, and complete with no date is not.
      */
-    suspend fun reportBackfill(source: Source, complete: Boolean, reached: Instant?)
+    suspend fun reportBackfill(account: SourceAccount, complete: Boolean, reached: Instant?)
 
-    /** Record the outcome of one pass over this source. */
-    suspend fun recordPass(source: Source, pass: Pass)
+    /** Record the outcome of one pass over this account. */
+    suspend fun recordPass(account: SourceAccount, pass: Pass)
 
     /**
-     * How current this source is believed to be, or `null`.
+     * Say which accounts of [source] are read now.
      *
-     * Both answers mean the same thing for a source that has never reported: nothing is
+     * The freshness of an account not among [accounts] stops counting in [freshnessOf] for the
+     * source: nothing will ever move it again, so it would hold every answer back to the day the
+     * account was taken out. Everything else the account reported stays readable, and so does
+     * everything it captured.
+     */
+    suspend fun reportAccounts(source: Source, accounts: Set<SourceAccount>)
+
+    /**
+     * How current this account's reading is believed to be, or `null`.
+     *
+     * Both answers mean the same thing for an account that has never reported: nothing is
      * believed complete and nothing is known to be lagging. A caller therefore handles both and
      * acts the same way on either — the store behind this returns `null` while it holds no row
-     * for the source, and a `Freshness` with nothing in it once some other report has made one.
+     * for the account, and a `Freshness` with nothing in it once some other report has made one.
+     */
+    suspend fun freshnessOf(account: SourceAccount): Freshness?
+
+    /**
+     * How current the source is believed to be over every account it is read through, or `null`.
+     *
+     * The oldest of the times the accounts report, because the corpus is complete only up to the
+     * account furthest behind. An account that has reported no time is left out rather than making
+     * the whole source unknown: one waiting for its first sign-in has captured nothing yet, and
+     * the others' material is no less current for it. What lags is what lags in any of them.
      */
     suspend fun freshnessOf(source: Source): Freshness?
 
-    /** What this source's passes so far amount to, or `null` if none has been recorded. */
-    suspend fun healthOf(source: Source): Health?
+    /** What this account's passes so far amount to, or `null` if none has been recorded. */
+    suspend fun healthOf(account: SourceAccount): Health?
 
     /** How far backfill has reached, or `null` if it has never been reported. */
-    suspend fun backfillOf(source: Source): BackfillProgress?
+    suspend fun backfillOf(account: SourceAccount): BackfillProgress?
 }
 
 /**
- * How current a source is believed to be.
+ * How current a source, or one account of it, is believed to be.
  *
- * @property completeThrough the source time up to which this source is believed complete.
+ * @property completeThrough the source time up to which it is believed complete.
  * @property lagging units known to be behind that time.
  */
 data class Freshness(
@@ -165,7 +187,7 @@ enum class FailureKind {
 }
 
 /**
- * What a source's passes so far amount to.
+ * What an account's passes so far amount to.
  *
  * @property lastSuccessAt when a pass last went through.
  * @property lastFailureAt when a pass last did not.
@@ -180,11 +202,11 @@ data class Health(
 ) {
 
     /**
-     * Whether this source is waiting on a person, which is the one question a reader acts on.
+     * Whether this account is waiting on a person, which is the one question a reader acts on.
      *
      * Derived rather than stored, so the rule exists once however many stores implement the
      * port. A success after the failure clears it; simultaneous times count as blocked, because
-     * when the two cannot be ordered the safe error is sending someone to look at a source that
+     * when the two cannot be ordered the safe error is sending someone to look at an account that
      * turns out to be fine, rather than leaving an expired session uncleared because a clock
      * could not separate two statements.
      */

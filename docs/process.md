@@ -279,8 +279,9 @@ stack it leaves.
 
 - **What a full deploy needs before it builds.** A `.env` in the root it runs from — a tree holds
   the main checkout's as a link, made by `scripts/tree-setup.sh` when the tree is cut, beside a
-  link to `e2e/.env.local`, without which the suite skips every case that drives Telegram — and the
-  suites' client libraries: `pip install -r e2e/requirements.txt` and the evaluation set's
+  link to `e2e/.env.local`, without which the suite skips every case that drives Telegram. At least
+  one account's file: a tree is cut without any, so `ACCOUNTS_HOST_PATH` in `.env` names a directory
+  every checkout shares. And the suites' client libraries: `pip install -r e2e/requirements.txt` and the evaluation set's
   requirements file, into a virtual environment at the main checkout's `.venv`, which the script
   runs the suites under wherever it exists, or else into whichever `python3` comes first on the
   path. A deploy is run by a person's shell and by the deploy role alike, and only the first of
@@ -306,8 +307,8 @@ stack it leaves.
   the archive: neither is a session's to take down by hand. The one exception is the deploy's
   own pause of the main checkout's stack, which a full deploy starts again when it ends and a try
   start leaves to the tree's teardown.
-- **One ingestion session per machine.** `TELEGRAM_SESSION_HOST_PATH` is one path while `.env` is
-  one shared file, so whichever `ingest` starts second fails on the session's lock indefinitely
+- **One `ingest` container per sessions directory.** It holds every account's session, at
+  `<source>/<account>/`. `SESSIONS_HOST_PATH` is one path while `.env` is one shared file, so whichever `ingest` starts second fails on the session's lock indefinitely
   while the deploy looks green. The stack cap and the deploy together keep a second stack from
   starting, whether or not it would ingest: a worktree's deploy waits while another working
   tree's stack is up or another deploy is in flight, and a full one stops the main checkout's
@@ -337,20 +338,34 @@ stack it leaves.
   Two states read as up, quiet and reading nothing, and the log tells them apart: a deployment
   switched off by `INGEST_ENABLED`, which says so once at startup, and one waiting for a session
   to be minted.
-- **Minting a session is a person's step, taken once per machine.** `docker compose run --rm ingest
-  login` reads a code from the console (remotely, `ssh -t`, because a plain `ssh` gives it no
-  terminal), and sessions are refused it. The stack can stay up meanwhile; two `ingest`
-  containers against one session directory cannot. Repeated sign-ins can soft-lock the account for
-  about a day, so the service never initiates one, a session file is never copied between
-  machines, and where the session lives is settled in `.env` before signing in.
+- **Minting a session is a person's step, taken once per account on a machine.** `docker compose run
+  --rm ingest login` reads a code from the console (remotely, `ssh -t`, because a plain `ssh` gives
+  it no terminal), and sessions are refused it. Where several accounts are configured, the label of
+  the one to sign in follows `login`. The stack can stay up meanwhile, and the accounts already
+  signed in go on being read: a sign-in opens only its own account's session. An account whose
+  session the platform stops accepting is closed and waited for in the same way, so its new sign-in
+  needs no restart either, once the log asks for it. Two `ingest`
+  containers reading one session directory cannot run together. Repeated sign-ins can soft-lock the
+  account for about a day, so the service never initiates one, a session file is never copied
+  between machines, and where the session lives is settled in `.env` before signing in.
+- **An account is a file in the directory of its source**, called after it and copied from the
+  example beside it: `accounts/telegram/sales.env` is the Telegram account `sales`. `docker compose
+  restart ingest` reads it, and then it is signed in. Taking one out is removing its file and
+  restarting, and what it captured stays. The files are git-ignored, and
+  `ACCOUNTS_HOST_PATH` in `.env` points every checkout at one set of them. How each
+  account stands is read from the store:
+
+  ```bash
+  docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT source, account, complete_through, last_success_at, last_failure_at, last_failure_kind, last_failure_note, backfill_complete, backfill_reached FROM ingest_state"'
+  ```
 - **A hole behind the front edge is a re-read, with the service stopped.** A corpus that has only
   fallen behind closes the gap itself on the next start. A page an interrupted pass skipped is
   `docker compose run --rm ingest reread`, or `… reread <conversation>` for one; it records the
   request and exits, opening no session. The service is stopped first because the beliefs a
   re-read clears are the running process's own memory, and started again afterwards, which is what
   spends the request.
-- **A restarting `ingest` is a missing source credential**, most of the time; its log names the
-  variable.
+- **A restarting `ingest` is an account's file missing, misplaced or incomplete**, most of the time;
+  its log names the file, and the variable where one is wanted.
 - **Volumes persist, and nothing in a deploy removes one.** The store holds years of re-ingested
   history, which costs days of rate-limited backfill to rebuild. The model weights are one
   external volume, `mainbrain-embeddings-models`, shared by every tree; removing it costs every

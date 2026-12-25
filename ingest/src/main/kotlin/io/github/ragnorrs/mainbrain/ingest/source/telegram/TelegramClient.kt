@@ -24,7 +24,7 @@ import kotlin.time.Duration
  * inside `source/` even if it sat elsewhere. It sits here because it is this adapter's business
  * and no other module's.
  */
-internal interface TelegramClient {
+internal interface TelegramClient : AutoCloseable {
 
     /**
      * Every conversation the session can see, as of now.

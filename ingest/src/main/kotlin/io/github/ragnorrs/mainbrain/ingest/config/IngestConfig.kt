@@ -1,5 +1,7 @@
 package io.github.ragnorrs.mainbrain.ingest.config
 
+import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramLimits
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramSession
 import java.nio.file.Path
@@ -27,21 +29,38 @@ import kotlin.time.Duration.Companion.seconds
 internal data class IngestConfig(
     val store: StoreConfig,
     val ingesting: Boolean,
-    val session: TelegramSession,
-    val excludedChats: Set<Long>,
-    val onlyChats: Set<Long>,
+    val accounts: List<TelegramAccount>,
     val limits: TelegramLimits,
 ) {
+
+    /**
+     * The account called [name], or the only one there is when no name is given.
+     *
+     * Refused rather than guessed where there are several: this is what a sign-in asks, and a
+     * code requested for the wrong account spends one of its few attempts.
+     */
+    fun account(name: String?): TelegramAccount {
+        val labels = accounts.joinToString { it.account.name }
+        return if (name == null) {
+            accounts.singleOrNull() ?: error("Several accounts are configured, so name one of them: $labels.")
+        } else {
+            accounts.firstOrNull { it.account.name == name }
+                ?: error("No account is called '$name'. Configured: $labels.")
+        }
+    }
 
     companion object {
 
         /**
          * Read the configuration, or say what is missing.
          *
-         * The reader is a parameter so that this can be exercised without an environment, which
-         * is also why nothing here calls `System.getenv` directly.
+         * The readers are parameters so that this can be exercised without an environment or a
+         * directory, which is also why nothing here calls `System.getenv` directly.
          */
-        fun fromEnv(env: (String) -> String? = System::getenv) = IngestConfig(
+        fun fromEnv(
+            env: (String) -> String? = System::getenv,
+            files: (Path) -> Map<String, String> = ::accountFiles,
+        ) = IngestConfig(
             store = StoreConfig(
                 url = env.required("DATABASE_URL"),
                 user = env.required("DATABASE_USER"),
@@ -58,28 +77,7 @@ internal data class IngestConfig(
             // which is a budget rather than a lock. Either way the second stack is the one that
             // does not need to read.
             ingesting = env.flag("INGEST_ENABLED") ?: DEFAULT_INGESTING,
-            session = TelegramSession(
-                apiId = env.required("TELEGRAM_API_ID").toIntOrNull()
-                    ?: error("TELEGRAM_API_ID must be the number from the application registration."),
-                apiHash = env.required("TELEGRAM_API_HASH"),
-                // The account, read by the sign-in mode and by nothing else. The service is
-                // deliberately given no number: handing one to the client library is what makes
-                // it submit one, and submitting one is what makes the platform send a code — so
-                // a service that did it would spend a sign-in attempt every time it started, on
-                // a code nobody can type. Required all the same, because it names which account
-                // the session must be, and the mode that needs it is the one that matters.
-                phoneNumber = env.required("TELEGRAM_PHONE"),
-                directory = Path.of(env.optional("TELEGRAM_SESSION_DIRECTORY") ?: DEFAULT_SESSION_DIRECTORY),
-            ),
-            // Two by requirement: the assistant's own chat and the project coordination group,
-            // both of which hold this system's output rather than anyone's business. They are
-            // identifiers rather than titles because a title is renameable by anyone in the
-            // group, and the exclusion that matters most is the one that must not lapse quietly.
-            excludedChats = env.chats("TELEGRAM_EXCLUDED_CHATS"),
-            // The inverse, and empty almost always: naming conversations here reads those and
-            // nothing else, which is how a first run is kept to a handful of them rather than an
-            // archive. An exclusion still wins, so the two need not know about each other.
-            onlyChats = env.chats("TELEGRAM_ONLY_CHATS"),
+            accounts = env.accounts(files(Path.of(env.optional(ACCOUNTS) ?: DEFAULT_ACCOUNTS_DIRECTORY))),
             limits = TelegramLimits(
                 betweenPages = env.seconds("TELEGRAM_SECONDS_BETWEEN_PAGES") ?: DEFAULT_BETWEEN_PAGES,
                 // A source time, in the form a source time is written everywhere else. Absent
@@ -89,6 +87,74 @@ internal data class IngestConfig(
                 reachBackTo = env.sourceTime("TELEGRAM_REACH_BACK_TO"),
             ),
         )
+
+        /**
+         * The accounts this deployment reads, one per file.
+         *
+         * A file is at `<source>/<account>.env`, so adding an account is adding a file and taking one
+         * out is removing it. No account is a special case, the only one included.
+         *
+         * **One application per account.** The registration belongs to the account that made it,
+         * and accounts sharing one share its standing with the platform — so a repeated
+         * identifier is refused here rather than found out about there.
+         */
+        private fun ((String) -> String?).accounts(files: Map<String, String>): List<TelegramAccount> {
+            if (files.isEmpty()) {
+                error("No account is described. Each is a file, such as $EXAMPLE, in the accounts directory.")
+            }
+            val accounts = files.map { (path, text) -> filed(path, text) }
+            accounts.groupBy { it.session.apiId }.values.firstOrNull { it.size > 1 }?.let { sharing ->
+                error(
+                    "Accounts ${sharing.map { it.account.name }} are given one TELEGRAM_API_ID. " +
+                        "Each account needs an application it registered itself.",
+                )
+            }
+            return accounts
+        }
+
+        /** The account one file describes. Every complaint about it names the file. */
+        private fun ((String) -> String?).filed(path: String, text: String): TelegramAccount = try {
+            val source = path.substringBefore('/', missingDelimiterValue = "")
+            if (source != TELEGRAM) {
+                error("an account's file is kept in the directory of its source, as $EXAMPLE is.")
+            }
+            account(path.substringAfter('/').removeSuffix(ACCOUNT_FILE), accountSettings(text)::get)
+        } catch (refused: IllegalStateException) {
+            throw IllegalStateException("$path: ${refused.message}", refused)
+        }
+
+        private fun ((String) -> String?).account(label: String, own: (String) -> String?): TelegramAccount {
+            val account = runCatching { SourceAccount(Source.TELEGRAM, label) }
+                .getOrElse { error("'$label' cannot be an account's name. ${it.message}") }
+            val sessions = Path.of(optional(SESSIONS) ?: DEFAULT_SESSIONS_DIRECTORY)
+            return TelegramAccount(
+                account = account,
+                session = TelegramSession(
+                    apiId = own.required("TELEGRAM_API_ID").toIntOrNull()
+                        ?: error("TELEGRAM_API_ID must be the number from the application registration."),
+                    apiHash = own.required("TELEGRAM_API_HASH"),
+                    // The account, read by the sign-in mode and by nothing else. The service is
+                    // deliberately given no number: handing one to the client library is what makes
+                    // it submit one, and submitting one is what makes the platform send a code — so
+                    // a service that did it would spend a sign-in attempt every time it started, on
+                    // a code nobody can type. Required all the same, because it names which account
+                    // the session must be, and the mode that needs it is the one that matters.
+                    phoneNumber = own.required("TELEGRAM_PHONE"),
+                    // The account's own, at the path its file has among the accounts. The library
+                    // locks one directory per session, so no two accounts contend for one.
+                    directory = sessions.resolve(TELEGRAM).resolve(label),
+                ),
+                // Two by requirement: the assistant's own chat and the project coordination group,
+                // both of which hold this system's output rather than anyone's business. They are
+                // identifiers rather than titles because a title is renameable by anyone in the
+                // group, and the exclusion that matters most is the one that must not lapse quietly.
+                excludedChats = own.chats("TELEGRAM_EXCLUDED_CHATS"),
+                // The inverse, and empty almost always: naming conversations here reads those and
+                // nothing else, which is how a first run is kept to a handful of them rather than an
+                // archive. An exclusion still wins, so the two need not know about each other.
+                onlyChats = own.chats("TELEGRAM_ONLY_CHATS"),
+            )
+        }
 
         private fun ((String) -> String?).required(name: String): String =
             this(name)?.takeIf { it.isNotBlank() }
@@ -124,16 +190,17 @@ internal data class IngestConfig(
          * excluded, which is a state this build is in today. A list with a typo in it would,
          * taken leniently, mean *this chat is no longer excluded* — and three separate comments
          * in this codebase say the exclusion that matters most is the one that must not lapse
-         * quietly. So an entry that is not an identifier stops the process, naming both the
-         * variable and the entry.
+         * quietly. So an entry that is not an identifier stops the process, naming the variable and
+         * which entry it is. Never its text: it is out of an account's file, where what was pasted
+         * on the wrong line may be a credential.
          */
         private fun ((String) -> String?).chats(name: String): Set<Long> = optional(name)
             ?.split(',')
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
-            ?.map { entry ->
+            ?.mapIndexed { index, entry ->
                 entry.toLongOrNull()
-                    ?: error("$name must be chat identifiers separated by commas; '$entry' is not one.")
+                    ?: error("$name must be chat identifiers separated by commas; entry ${index + 1} is not one.")
             }
             ?.toSet()
             .orEmpty()
@@ -155,14 +222,26 @@ internal data class IngestConfig(
                 ?: error("$name must be an instant such as 2024-01-01T00:00:00Z; '$value' is not one.")
         }
 
+        /** Where the accounts' files are: a directory per source, and in it a file per account. */
+        private const val ACCOUNTS = "ACCOUNTS_DIRECTORY"
+
+        /** A property of the image, as the sessions' directory below is: the path Compose mounts them at. */
+        private const val DEFAULT_ACCOUNTS_DIRECTORY = "/etc/mainbrain/accounts"
+
+        /** Where sessions are kept: a directory per source, and in it one per account. */
+        private const val SESSIONS = "SESSIONS_DIRECTORY"
+
         /**
-         * Where the client library keeps its own store.
-         *
          * A default rather than a required value, because this is a property of the image and not
-         * of the installation: it is the path the container mounts a named volume at, and a
-         * session file is a logged-in account, so it lives in a volume and is never copied.
+         * of the installation: it is the path the container mounts a volume at, and a session is a
+         * logged-in account, so it lives in a volume and is never copied.
          */
-        private const val DEFAULT_SESSION_DIRECTORY = "/var/lib/mainbrain/session"
+        private const val DEFAULT_SESSIONS_DIRECTORY = "/var/lib/mainbrain/sessions"
+
+        /** The directory of the one source read here, among the accounts and among the sessions. */
+        private const val TELEGRAM = "telegram"
+
+        private const val EXAMPLE = "$TELEGRAM/main$ACCOUNT_FILE"
 
         /**
          * On, so that a deployment never told about the switch reads its source as before.
@@ -177,6 +256,19 @@ internal data class IngestConfig(
         private val DEFAULT_BETWEEN_PAGES: Duration = 2.seconds
     }
 }
+
+/**
+ * One account to read: its name in this deployment, its session, and which conversations it reads.
+ *
+ * The scope is the account's own. Two accounts see different conversations, and one a person
+ * keeps out of their own account says nothing about the other's.
+ */
+internal data class TelegramAccount(
+    val account: SourceAccount,
+    val session: TelegramSession,
+    val excludedChats: Set<Long>,
+    val onlyChats: Set<Long>,
+)
 
 /** How to reach the store. The same three values every process in this stack is given. */
 internal data class StoreConfig(

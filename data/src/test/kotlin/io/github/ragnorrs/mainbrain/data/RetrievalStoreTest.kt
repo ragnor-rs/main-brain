@@ -253,6 +253,26 @@ class RetrievalStoreTest {
     }
 
     @Test
+    fun `a direct chat another account holds is read ahead of the rooms too`(): Unit = runBlocking {
+        val author = aPerson("busy-elsewhere-too")
+        val direct = aDirectChat(author.copy(nativeId = "${author.nativeId}/second"))
+        write(direct, listOf(message(direct, "between us", author = author, at = EARLIEST)))
+        repeat(3) { n ->
+            val room = aConversation("other-room-$n")
+            write(room, listOf(message(room, "in a room", author = author, at = LATEST)))
+        }
+        val contact = aContact(author)
+
+        val found = retrieval.conversationsOf(subjectOf(Referent.OfContact(contact)), threads = 1)
+
+        assertEquals(
+            listOf(direct),
+            found,
+            "The one thread that is with this person lost its place to rooms they also write in.",
+        )
+    }
+
+    @Test
     fun `a client is reached through the conversation it was read from`(): Unit = runBlocking {
         val conversation = aConversation("a client thread")
         val client = EntityId.mint()

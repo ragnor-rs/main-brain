@@ -7,9 +7,11 @@ import io.github.ragnorrs.mainbrain.domain.entity.EventRepository
 import io.github.ragnorrs.mainbrain.domain.entity.Stored
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import org.postgresql.ds.PGSimpleDataSource
 import org.testcontainers.containers.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.util.concurrent.atomic.AtomicLong
+import javax.sql.DataSource
 
 /**
  * One Postgres, migrated once, shared by every store test in this module.
@@ -36,6 +38,22 @@ internal object StoreRig {
 
     /** Migrated on first touch: constructing this is what runs Flyway. */
     val database: Database = Database.migrated(postgres.jdbcUrl, postgres.username, postgres.password)
+
+    /**
+     * An empty database of its own in the same container, for a case about the schema on the way.
+     *
+     * The shared one is already at the end of the migrations, so nothing in it can show what one
+     * of them does to rows that were there first.
+     */
+    suspend fun unmigrated(name: String): DataSource {
+        database.query { connection -> connection.createStatement().use { it.execute("CREATE DATABASE $name") } }
+        return PGSimpleDataSource().apply {
+            setURL(postgres.jdbcUrl)
+            databaseName = name
+            user = postgres.username
+            password = postgres.password
+        }
+    }
 
     private val minted = AtomicLong()
 

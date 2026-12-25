@@ -5,6 +5,8 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationRepository
 import io.github.ragnorrs.mainbrain.domain.record.DocumentRepository
 import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.PersonRepository
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * One batch onto the corpus, through the record ports and nothing else.
@@ -25,6 +27,10 @@ import io.github.ragnorrs.mainbrain.domain.record.PersonRepository
  * and a withdrawal repeated is a withdrawal ignored, because the store keeps the first. The
  * guarantee exactly-once would buy is already provided by the storage model, and buying it twice
  * would cost a transaction spanning a whole batch of an archive's history.
+ *
+ * **One batch at a time, whoever hands it over.** Several accounts write through one writer, and
+ * two that can see the same conversation carry the same records. Upserts of the same rows in
+ * different orders can deadlock in the store, and nothing is gained by racing them.
  */
 class BatchWriter(
     private val conversations: ConversationRepository,
@@ -33,7 +39,9 @@ class BatchWriter(
     private val documents: DocumentRepository,
 ) {
 
-    suspend fun write(batch: Batch) {
+    private val writing = Mutex()
+
+    suspend fun write(batch: Batch): Unit = writing.withLock {
         batch.conversations.forEach { update ->
             conversations.upsert(update.conversation)
             // Guarded here because the port promises nothing about an empty list and the store

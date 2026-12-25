@@ -130,7 +130,7 @@ class JdbcGrouping(private val database: Database) : Grouping {
                 JOIN conversation cv ON cv.id = m.conversation_id
                 LEFT JOIN person mate ON cv.kind = '${ConversationKind.DIRECT.name}'
                                      AND mate.source = cv.source
-                                     AND mate.native_id = cv.native_id
+                                     AND mate.native_id = split_part(cv.native_id, '/', 1)
             ),
             mates AS (
                 SELECT DISTINCT mate_source AS source, mate_native_id AS native_id

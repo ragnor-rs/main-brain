@@ -62,6 +62,7 @@ import io.github.ragnorrs.mainbrain.domain.index.SpanId
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import io.ktor.client.call.body
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -2295,18 +2296,27 @@ class ApiTest {
     private class StateReporting(private val freshness: Freshness?) : IngestStateRepository {
         override suspend fun freshnessOf(source: Source) = freshness
 
-        override suspend fun reportFreshness(source: Source, completeThrough: Instant?, lagging: List<WorkUnitId>) =
+        override suspend fun freshnessOf(account: SourceAccount) = freshness
+
+        override suspend fun reportAccounts(source: Source, accounts: Set<SourceAccount>) =
+            error("The surface does not report which accounts are read.")
+
+        override suspend fun reportFreshness(
+            account: SourceAccount,
+            completeThrough: Instant?,
+            lagging: List<WorkUnitId>,
+        ) =
             error("The surface does not report ingestion state.")
 
-        override suspend fun reportBackfill(source: Source, complete: Boolean, reached: Instant?) =
+        override suspend fun reportBackfill(account: SourceAccount, complete: Boolean, reached: Instant?) =
             error("The surface does not report backfill.")
 
-        override suspend fun recordPass(source: Source, pass: Pass) =
+        override suspend fun recordPass(account: SourceAccount, pass: Pass) =
             error("The surface does not record a pass.")
 
-        override suspend fun healthOf(source: Source): Health? = null
+        override suspend fun healthOf(account: SourceAccount): Health? = null
 
-        override suspend fun backfillOf(source: Source): BackfillProgress? = null
+        override suspend fun backfillOf(account: SourceAccount): BackfillProgress? = null
     }
 
     private companion object {

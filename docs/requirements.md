@@ -383,7 +383,7 @@ shape #2 reads documents at all. #4 reads the open web, #5's debrief reads audio
 
 On the Telegram user session's limits: read limits are generous,
 write limits are the binding ones, and session keys persist across re-login.
-Multi-account behaviour is untested.
+How the limits behave across several accounts is untested.
 
 ## Demo data
 
@@ -401,7 +401,9 @@ until those accounts are connected.
 ## Accounts
 
 A source is read across several accounts rather than one, which is why an account is a
-unit of configuration rather than a source in its own right. Which accounts a deployment
+unit of configuration rather than a source in its own right. Each brings an application it
+registered itself, its own sign-in and its own conversation scope, and one that fails or
+waits for a person stops no other. Which accounts a deployment
 connects, and in what order, is a deployment decision and is not recorded here; this
 repository carries no handles.
 

@@ -36,6 +36,14 @@ internal class ScriptedTelegramClient(
 
     private val feed = mutableListOf<TelegramChange>()
 
+    @Volatile
+    var closed = false
+        private set
+
+    override fun close() {
+        closed = true
+    }
+
     /** Every history request, as `(chat, walked back from, asked for)`. */
     val historyAsks = mutableListOf<Triple<Long, Long?, Int>>()
 

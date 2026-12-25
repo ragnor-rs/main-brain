@@ -633,7 +633,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                        row_number() OVER (
                            PARTITION BY cluster.head
                            ORDER BY bool_or(cv.source = c.record_source
-                                        AND cv.native_id = c.record_native_id) DESC,
+                                        AND split_part(cv.native_id, '/', 1) = c.record_native_id) DESC,
                                     max(m.source_time) DESC
                        ) AS rank
                 FROM unnest(?::uuid[], ?::uuid[]) AS cluster (member, head)

@@ -1,7 +1,10 @@
 package io.github.ragnorrs.mainbrain.ingest
 
+import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.ingest.config.IngestConfig
 import io.github.ragnorrs.mainbrain.ingest.config.StoreConfig
+import io.github.ragnorrs.mainbrain.ingest.config.TelegramAccount
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramLimits
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TelegramSession
 import kotlinx.coroutines.runBlocking
@@ -53,14 +56,19 @@ class IngestContainerTest {
                 password = "a password",
             ),
             ingesting = ingesting,
-            session = TelegramSession(
-                apiId = 12_345,
-                apiHash = "a hash",
-                phoneNumber = "+995555000000",
-                directory = sessionDirectory,
+            accounts = listOf(
+                TelegramAccount(
+                    account = SourceAccount(Source.TELEGRAM, SourceAccount.MAIN),
+                    session = TelegramSession(
+                        apiId = 12_345,
+                        apiHash = "a hash",
+                        phoneNumber = "+995555000000",
+                        directory = sessionDirectory,
+                    ),
+                    excludedChats = setOf(900L),
+                    onlyChats = emptySet(),
+                ),
             ),
-            excludedChats = setOf(900L),
-            onlyChats = emptySet(),
             limits = TelegramLimits(),
         ),
         lazy {

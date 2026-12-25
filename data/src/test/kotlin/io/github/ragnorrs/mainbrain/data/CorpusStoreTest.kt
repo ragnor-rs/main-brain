@@ -131,13 +131,33 @@ class CorpusStoreTest {
         assertEquals(true, assertNotNull(persons.find(externalId)).isSelf)
     }
 
-    /** A pass that *can* ask still corrects it, which is what keeps the coalesce from being a latch. */
+    /**
+     * One account saying *not me* does not unmark another account read through.
+     *
+     * Every account offers every profile it meets, its own as true and the rest as false, so with
+     * two of them each one's profile arrives both ways, in whichever order they happen to read.
+     */
     @Test
-    fun `a known mark overwrites what was established before it`(): Unit = runBlocking {
-        val externalId = StoreRig.externalId("person")
-        persons.upsert(Person(externalId = externalId, displayName = "The account", isSelf = true))
+    fun `a profile is ours when any account says so, in either order`(): Unit = runBlocking {
+        val saidFirst = StoreRig.externalId("person")
+        val saidLast = StoreRig.externalId("person")
+        persons.upsert(Person(externalId = saidFirst, displayName = "One account", isSelf = true))
+        persons.upsert(Person(externalId = saidFirst, displayName = "One account", isSelf = false))
+        persons.upsert(Person(externalId = saidLast, displayName = "Another account", isSelf = false))
+        assertEquals(false, assertNotNull(persons.find(saidLast)).isSelf)
+        persons.upsert(Person(externalId = saidLast, displayName = "Another account", isSelf = true))
 
-        persons.upsert(Person(externalId = externalId, displayName = "The account", isSelf = false))
+        assertEquals(true, assertNotNull(persons.find(saidFirst)).isSelf)
+        assertEquals(true, assertNotNull(persons.find(saidLast)).isSelf)
+    }
+
+    /** What an unasked record becomes once an account that is not it is asked. */
+    @Test
+    fun `a mark nobody had set takes the first answer, no included`(): Unit = runBlocking {
+        val externalId = StoreRig.externalId("person")
+        persons.upsert(Person(externalId = externalId, displayName = "A counterparty"))
+
+        persons.upsert(Person(externalId = externalId, displayName = "A counterparty", isSelf = false))
 
         assertEquals(false, assertNotNull(persons.find(externalId)).isSelf)
     }

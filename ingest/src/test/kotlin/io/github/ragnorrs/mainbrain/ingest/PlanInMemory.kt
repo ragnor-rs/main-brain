@@ -2,7 +2,7 @@ package io.github.ragnorrs.mainbrain.ingest
 
 import io.github.ragnorrs.mainbrain.domain.BackfillPlanRepository
 import io.github.ragnorrs.mainbrain.domain.WorkItem
-import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import java.time.Instant
 
@@ -30,7 +30,7 @@ import java.time.Instant
  */
 internal class PlanInMemory : BackfillPlanRepository {
 
-    private val rows = linkedMapOf<Pair<Source, WorkUnitId>, WorkItem>()
+    private val rows = linkedMapOf<Pair<SourceAccount, WorkUnitId>, WorkItem>()
 
     private var enumerations = 0L
 
@@ -52,9 +52,9 @@ internal class PlanInMemory : BackfillPlanRepository {
      */
     var faultOnPlansFor: Exception? = null
 
-    override suspend fun enumerated(source: Source, units: List<WorkUnitId>) {
+    override suspend fun enumerated(account: SourceAccount, units: List<WorkUnitId>) {
         units.distinct().forEach { unit ->
-            rows.getOrPut(source to unit) {
+            rows.getOrPut(account to unit) {
                 WorkItem(
                     unit = unit,
                     reached = null,
@@ -67,10 +67,10 @@ internal class PlanInMemory : BackfillPlanRepository {
         }
     }
 
-    override suspend fun reportReached(source: Source, unit: WorkUnitId, reached: Instant?, finished: Boolean) {
-        val existing = rows[source to unit]
+    override suspend fun reportReached(account: SourceAccount, unit: WorkUnitId, reached: Instant?, finished: Boolean) {
+        val existing = rows[account to unit]
         val before = existing?.reached
-        rows[source to unit] = WorkItem(
+        rows[account to unit] = WorkItem(
             unit = unit,
             // The store's `LEAST`, which ignores nulls: a report with no time in it claims no new
             // ground and leaves what is there, and the first report sets the column outright.
@@ -89,9 +89,9 @@ internal class PlanInMemory : BackfillPlanRepository {
      * a catch-up re-open a stretch it had already closed, and a front report that cleared failures
      * would retire a conversation's unreachability on the evidence of a message arriving in it.
      */
-    override suspend fun reportFront(source: Source, unit: WorkUnitId, newest: Instant) {
-        val existing = rows[source to unit]
-        rows[source to unit] = WorkItem(
+    override suspend fun reportFront(account: SourceAccount, unit: WorkUnitId, newest: Instant) {
+        val existing = rows[account to unit]
+        rows[account to unit] = WorkItem(
             unit = unit,
             reached = existing?.reached,
             newest = listOfNotNull(existing?.newest, newest).maxOrNull(),
@@ -101,13 +101,13 @@ internal class PlanInMemory : BackfillPlanRepository {
         )
     }
 
-    override suspend fun reportFailure(source: Source, unit: WorkUnitId, note: String?) {
+    override suspend fun reportFailure(account: SourceAccount, unit: WorkUnitId, note: String?) {
         faultOnReportFailure?.let {
             faultOnReportFailure = null
             throw it
         }
-        val existing = rows[source to unit]
-        rows[source to unit] = WorkItem(
+        val existing = rows[account to unit]
+        rows[account to unit] = WorkItem(
             unit = unit,
             reached = existing?.reached,
             newest = existing?.newest,
@@ -117,27 +117,27 @@ internal class PlanInMemory : BackfillPlanRepository {
         )
     }
 
-    override suspend fun outstanding(source: Source, failureCeiling: Int, limit: Int): List<WorkItem> = rows
-        .filterKeys { (rowSource, _) -> rowSource == source }
+    override suspend fun outstanding(account: SourceAccount, failureCeiling: Int, limit: Int): List<WorkItem> = rows
+        .filterKeys { (rowAccount, _) -> rowAccount == account }
         .values
         .filter { !it.finished && it.failures < failureCeiling }
         .sortedWith(compareBy({ it.failures }, { it.firstSeenAt }, { it.unit.value }))
         .take(limit)
 
-    override suspend fun planFor(source: Source, unit: WorkUnitId): WorkItem? = rows[source to unit]
+    override suspend fun planFor(account: SourceAccount, unit: WorkUnitId): WorkItem? = rows[account to unit]
 
-    override suspend fun plansFor(source: Source, units: List<WorkUnitId>): List<WorkItem> {
+    override suspend fun plansFor(account: SourceAccount, units: List<WorkUnitId>): List<WorkItem> {
         faultOnPlansFor?.let {
             faultOnPlansFor = null
             throw it
         }
-        return units.distinct().mapNotNull { rows[source to it] }
+        return units.distinct().mapNotNull { rows[account to it] }
     }
 
     /** The front edge survives, which is the port's promise and the one a catch-up relies on. */
-    override suspend fun reopen(source: Source, unit: WorkUnitId?) {
+    override suspend fun reopen(account: SourceAccount, unit: WorkUnitId?) {
         rows.keys
-            .filter { (rowSource, rowUnit) -> rowSource == source && (unit == null || rowUnit == unit) }
+            .filter { (rowAccount, rowUnit) -> rowAccount == account && (unit == null || rowUnit == unit) }
             .forEach { key ->
                 rows[key] = rows.getValue(key).copy(reached = null, finished = false, failures = 0)
             }
