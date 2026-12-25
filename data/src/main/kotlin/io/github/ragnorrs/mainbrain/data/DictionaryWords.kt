@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.data
 
+import io.github.ragnorrs.mainbrain.domain.privacy.Gender
 import io.github.ragnorrs.mainbrain.domain.privacy.GivenNames
 import io.github.ragnorrs.mainbrain.domain.privacy.WordFacts
 import io.github.ragnorrs.mainbrain.domain.privacy.WordRuns
@@ -44,6 +45,7 @@ class DictionaryWords : Words {
             noun = ordinary.any { it.tag.startsWith("NN") || it.tag.startsWith("ADJ") },
             given = name || readings.any { ":Name" in it.tag || ":Patr" in it.tag },
             surname = readings.any { ":Fam" in it.tag },
+            firstNameOf = FIRST_NAMES.filterKeys { tag -> readings.any { it.tag == tag } }.values.toSet(),
         )
     }
 
@@ -63,6 +65,10 @@ class DictionaryWords : Words {
 
     private companion object {
         val RUSSIAN_NAMES = listOf(":Name", ":Patr", ":Fam")
+        val FIRST_NAMES = mapOf(
+            "NN:Name:Masc:Sin:Nom" to Gender.MASCULINE,
+            "NN:Name:Fem:Sin:Nom" to Gender.FEMININE,
+        )
         const val ENGLISH_NAME = "NNP"
 
         /** Prepositions, articles, conjunctions, pronouns, adverbs and comparisons. */

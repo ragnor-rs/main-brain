@@ -21,7 +21,7 @@ class KnownPeople(private val roster: Roster, private val declension: Declension
     internal suspend fun seenIn(texts: List<String>): PeopleSeen {
         val people = roster.people()
         val index = last?.takeIf { it.first == people }?.second
-            ?: PeopleIndex.of(people, declension, roster).also { last = people to it }
+            ?: PeopleIndex.of(people, declension, roster, words).also { last = people to it }
         val written = texts.flatMap { text -> WordRuns.of(text).map { it.folded } }.toSet()
         return PeopleSeen(index, foldedBy(roster, written), words)
     }

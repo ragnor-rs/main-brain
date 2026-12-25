@@ -1,6 +1,7 @@
 package io.github.ragnorrs.mainbrain.data
 
 import io.github.ragnorrs.mainbrain.domain.privacy.CommonWords
+import io.github.ragnorrs.mainbrain.domain.privacy.Gender
 import io.github.ragnorrs.mainbrain.domain.privacy.SafeWords
 import io.github.ragnorrs.mainbrain.domain.privacy.WordFacts
 import org.junit.jupiter.api.Test
@@ -24,6 +25,14 @@ class DictionaryWordsTest {
             val said = words.about(word)
             assertFalse(said.ordinary && !said.name, "$word: $said")
         }
+    }
+
+    @Test
+    fun `a first name says whose it is, and only as it stands`() {
+        listed("man").forEach { assertEquals(setOf(Gender.MASCULINE), words.about(it).firstNameOf, it) }
+        listed("woman").forEach { assertEquals(setOf(Gender.FEMININE), words.about(it).firstNameOf, it) }
+        listed("ordinary").forEach { assertEquals(emptySet(), words.about(it).firstNameOf, it) }
+        assertEquals(emptySet(), words.about(listed("names").first { it.endsWith('\u0443') }).firstNameOf)
     }
 
     @Test

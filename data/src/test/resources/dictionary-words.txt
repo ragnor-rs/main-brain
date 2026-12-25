@@ -6,6 +6,8 @@ names: павел паша злата гурам нино грушин груш�
 names: дима диме катя костя юля владимир роман маринку
 names: pavel maria john zorvex mikheil beridze grushin
 names: გიორგი ნინო ბერიძე ზურაბი
+man: тихон аскар
+woman: глафира эльвира
 both: вера надежда слава мороз
 both: mark will bill grace
 unknown: zorvex kvarnel дедлайнчик зорвекс აბრაკადაბრა

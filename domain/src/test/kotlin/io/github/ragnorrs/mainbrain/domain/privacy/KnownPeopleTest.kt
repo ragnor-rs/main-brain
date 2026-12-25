@@ -46,6 +46,18 @@ class KnownPeopleTest {
     }
 
     @Test
+    fun `a given name only the dictionary knows is told from the surname, and both decline`() {
+        val found = mentions("unlisted", FakeRoster.TIKHON)
+
+        assertEquals(listOf("5", "5"), found.map { it.key })
+        assertEquals(listOf(listOf(NameCase.DATIVE), listOf(NameCase.INSTRUMENTAL)), found.map { it.cases })
+        assertEquals(
+            PrivacyText["unlisted.genitive"],
+            found.first().name.written(null, NameCase.GENITIVE, ListedDeclension),
+        )
+    }
+
+    @Test
     fun `no given name is listed twice`() {
         val names = GivenNames.all.map { it.gender to it.full }
 

@@ -29,6 +29,7 @@ internal class FakeRoster(vararg val known: KnownPerson, private val failure: Ex
         )
         val OTHER_PAVEL = KnownPerson("2", listOf(PrivacyText["pavel.other"]))
         val MARINA = KnownPerson("3", listOf(PrivacyText["marina"]))
+        val TIKHON = KnownPerson("5", listOf(PrivacyText["tikhon"]))
         val TEAM = KnownPerson("4", listOf(PrivacyText["team"]))
     }
 }
@@ -36,7 +37,7 @@ internal class FakeRoster(vararg val known: KnownPerson, private val failure: Ex
 /** Declines the names of `privacy.txt`, and leaves every other as it is. */
 internal object ListedDeclension : Declension {
 
-    private val forms = listOf("given", "short", "family", "marina", "osokina")
+    private val forms = listOf("given", "short", "family", "marina", "osokina", "tikhon", "zarechnev")
         .map { PrivacyText.words("forms.$it") }.associateBy { it.first() }
 
     override fun declined(word: String, role: NameRole, gender: Gender, case: NameCase): String =
@@ -53,6 +54,7 @@ internal class ListedWords(private vararg val english: String) : Words {
         noun = listed(word, "noun"),
         given = listed(word, "given"),
         surname = listed(word, "surname"),
+        firstNameOf = if (listed(word, "first")) setOf(Gender.MASCULINE) else emptySet(),
     )
 }
 

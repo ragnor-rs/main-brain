@@ -5,23 +5,35 @@ internal class NameReader(
     private val given: Given,
     private val folds: Map<String, String>,
     private val declension: Declension,
+    private val words: Words,
 ) {
     fun folded(word: String): String = folds.getValue(small(word))
 
-    /** [name] with its parts told apart, where one of them is a given name and one is left over. */
+    /**
+     * [name] with its parts told apart, where one of them is a given name and one is left over.
+     *
+     * The list of given names is asked first, being the one that knows short forms, and then the
+     * dictionary, which holds many more.
+     */
     fun told(name: PersonName): PersonName {
-        val at = name.words.indexOfFirst { given.named(folded(it.text)).isNotEmpty() }
+        val at = name.words.indexOfFirst { given.named(folded(it.text)).isNotEmpty() }.takeIf { it >= 0 }
+            ?: name.words.indexOfFirst { gendersOf(it.text).isNotEmpty() }
         if (at < 0) return name
         val fathers = name.words.indices.filter { it != at && patronymic(name.words[it].text) }.toSet()
         val rest = (name.words.indices - at - fathers).singleOrNull()
         val roles = fathers.associateWith { NameRole.PATRONYMIC } + (at to NameRole.GIVEN) +
             listOfNotNull(rest?.let { it to NameRole.FAMILY })
-        val genders = given.named(folded(name.words[at].text)).map { it.gender }.distinct()
+        val genders = gendersOf(name.words[at].text)
         return PersonName(
             words = name.words.mapIndexed { index, word -> word.copy(role = roles[index]) },
             gender = genders.singleOrNull() ?: rest?.let { genderOf(name.words[it].text) },
         )
     }
+
+    /** Whose given name [word] is, by the list or else by the dictionary where it is nothing but a name. */
+    private fun gendersOf(word: String): Set<Gender> =
+        given.named(folded(word)).map { it.gender }.toSet()
+            .ifEmpty { words.about(small(word)).takeIf { !it.ordinary }?.firstNameOf.orEmpty() }
 
     /** Every word [person] may be mentioned by, in each case, with the short forms of the given name. */
     fun formsOf(person: Int, name: PersonName): List<Pair<String, Held>> = name.words.flatMap { word ->

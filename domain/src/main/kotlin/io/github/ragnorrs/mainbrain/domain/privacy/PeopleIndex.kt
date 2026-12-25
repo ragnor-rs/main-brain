@@ -50,10 +50,15 @@ internal class PeopleIndex private constructor(
 
     companion object {
 
-        suspend fun of(people: List<KnownPerson>, declension: Declension, roster: Roster): PeopleIndex {
+        suspend fun of(
+            people: List<KnownPerson>,
+            declension: Declension,
+            roster: Roster,
+            dictionary: Words,
+        ): PeopleIndex {
             val parsed = people.map { person -> person.names.map(::nameOf) }
             val words = parsed.flatten().flatMap { it.words }.map { small(it.text) }.toSet()
-            val reader = NameReader(Given.of(roster), foldedBy(roster, words), declension)
+            val reader = NameReader(Given.of(roster), foldedBy(roster, words), declension, dictionary)
             val told = parsed.map { names -> names.map(reader::told) }
             val forms = told.flatMapIndexed { person, names -> names.flatMap { reader.formsOf(person, it) } }
             val folds = foldedBy(roster, forms.map { it.first }.toSet())
