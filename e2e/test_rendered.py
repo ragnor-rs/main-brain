@@ -817,7 +817,7 @@ def test_researched_findings_carry_their_sources_in_the_prose(telegram_account, 
     the reader, which is this build's unaffordable failure in the one shape whose sources are all
     it has. A bracketed figure is a source written the one way it may not be, and reaches a reader
     as a reference into a list that nothing renders. A claim line carrying a link is a web finding
-    written where a reader reads it as corpus-supported, unless a stored message holds that very link.
+    written where a reader reads it as corpus-supported, unless a stored message holds that link.
 
     **The third has material behind it and says so when it has none.** A reply with no claim lines
     satisfies it without the rule having been obeyed anywhere, and that is the ordinary case for

@@ -598,9 +598,10 @@ def test_a_web_source_in_a_claim_line_is_told_from_a_claim_about_held_material()
     )
 
     own = f"{ASSERTION} Прислан расчёт (https://a.example/x)."
-    assert not reading.claims_carrying_a_source(own, ASSERTION, held={"https://a.example/x"}.__contains__)
+    held_links = {"https://a.example/x"}.__contains__
+    assert not reading.claims_carrying_a_source(own, ASSERTION, held_links), own
     assert reading.claims_carrying_a_source(
-        f"{own} Ставка: https://b.example/y", ASSERTION, held={"https://a.example/x"}.__contains__
+        f"{own} Ставка: https://b.example/y", ASSERTION, held_links
     ), "A web link beside a message's own link read as absent."
 
     none = "Обзор рынка (https://a.example/x) и ещё один источник (https://b.example/y)."
