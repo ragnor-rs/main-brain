@@ -27,7 +27,10 @@ check below declares which it is:
              takes it to say.
 
 ⚠️ It needs no stack, no credential and no network: it reads the index and the
-files in it. ⛔ And it runs no project's own domain checks -- whether a project's
+files in it. ⚠️ Where a project states a budget, it also reads the history at
+the merge base and runs the always-loaded commands the budget names; the
+toolkit's own copy then derives the base branch through the claim carrier,
+which may ask the remote which branch is its default. ⛔ And it runs no project's own domain checks -- whether a project's
 request shapes each have a home in its layout is a property of that project's
 subject matter, which § 38 leaves in that project's own script.
 
@@ -44,19 +47,71 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import functools
+import ast
+import copy
 import os
+import posixpath
 import re
+import shlex
 import subprocess
 import sys
 import unicodedata
+from datetime import date
+from typing import Callable, Iterable, Mapping, Optional, TypedDict, Union
 from urllib.parse import unquote
+
+# What a facet is made of, whether read through the configuration reader or
+# rendered into this copy as a literal. ⛔ Stated here rather than imported from
+# `config.py`, whose `Value` and `Block` these are, because this half imports
+# nothing of the toolkit's (see `vendored_main`); the narrowing helpers below
+# are that module's `as_block`, `as_list`, `as_text`, `as_texts` and
+# `as_blocks` for the same reason.
+Value = Union[None, bool, int, float, str, date, "list[Value]", "dict[str, Value]"]
+Block = dict[str, Value]
+
+
+def _block(value: Value) -> Block:
+    return value if isinstance(value, dict) else {}
+
+
+def _items(value: Value) -> list[Value]:
+    return value if isinstance(value, list) else []
+
+
+def _text(value: Value) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _texts(value: Value) -> list[str]:
+    return [item for item in _items(value) if isinstance(item, str)]
+
+
+def _blocks(value: Value) -> list[Block]:
+    return [item for item in _items(value) if isinstance(item, dict)]
+
+
+def _group(match: re.Match[str], group: int | str = 0) -> str:
+    """The text a group of `match` caught, empty where it took no part."""
+    caught: str | None = match.group(group)
+    return caught or ""
+
+
+def _findall(pattern: re.Pattern[str], text: str) -> list[str]:
+    """Every match of a pattern with at most one group, as the text it caught."""
+    caught: list[str] = pattern.findall(text)
+    return caught
+
+
+def _blank(found: re.Match[str]) -> str:
+    """What a match shows, blanked character for character so lines keep their numbers."""
+    return re.sub(r"[^\n]", " ", _group(found, 0))
 
 # The facet this copy holds a tree to, and where that tree's documents are read
 # from relative to the repository this copy sits in. ⛔ `None` in the toolkit's
 # own copy and rendered by the install step, which is what lets a host run this
 # file in a checkout holding neither the toolkit nor the configuration -- and
 # what keeps one project's graph out of every other project's gate.
+STATED: Block | None
 STATED = {'root': '.',
  'facet': {'carrier': 'list',
            'files': ['README.md', 'CLAUDE.md', 'docs/*.md'],
@@ -167,6 +222,11 @@ LIST = "list"
 
 COMPUTED, FORBIDDING, QUOTING = "computed", "forbidding", "quoting"
 
+# An `@` import in a rules file, and a code span it is never read inside (§ 38): the harness
+# resolves the path relative to the importing file and skips spans and fenced blocks.
+IMPORT = re.compile(r"(?<![\w`@])@((?:\.{1,2}/)?[\w\-]+(?:[./][\w\-]+)*)")
+CODE_SPAN = re.compile(r"`[^`\n]*`")
+
 # A markdown inline link or image destination. The fragment is dropped: an
 # anchor is a position inside the target and the edge is to the file.
 LINK = re.compile(r"\]\(([^)\s]+)\)")
@@ -202,6 +262,9 @@ A_LINE_RANGE = re.compile(r"^L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$")
 HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 # The underline of a setext heading, which makes the line above it a heading.
 UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+# The opening of a block a setext underline cannot turn into a heading: a list
+# item, a table row or a quote, under which the line is a thematic break.
+NOT_A_PARAGRAPH = re.compile(r"^ {0,3}(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|^ {0,3}[|>]")
 EXPLICIT_ANCHOR = re.compile(r"""<a\s[^>]*?\b(?:id|name)\s*=\s*["']([^"']+)["']""", re.I)
 MARKDOWN = (".md", ".markdown")
 
@@ -216,7 +279,7 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
-def glob_regex(glob: str) -> re.Pattern:
+def glob_regex(glob: str) -> re.Pattern[str]:
     """A governed-set glob, where `*` stops at a separator and `**` crosses one.
 
     ⛔ **Deliberately not the end-to-end register's semantics** -- § 15's
@@ -229,7 +292,8 @@ def glob_regex(glob: str) -> re.Pattern:
     silently govern every markdown file in its tree, the skills and the vendored
     ones among them.
     """
-    out, index = [], 0
+    out: list[str] = []
+    index = 0
     while index < len(glob):
         char = glob[index]
         if glob.startswith("**/", index):
@@ -250,28 +314,30 @@ def glob_regex(glob: str) -> re.Pattern:
     return re.compile("^" + "".join(out) + "$")
 
 
-def governed(path: str, globs) -> bool:
+def governed(path: str, globs: Iterable[str]) -> bool:
     return any(glob_regex(glob).match(path) for glob in globs)
 
 
-def fences(text: str) -> tuple:
+def fences(text: str) -> tuple[frozenset[int], tuple[int, str] | None]:
     """The line numbers inside a fenced block, and whether one was left open.
 
     Returned as the pair, because an unclosed fence is one of the checks and the
     scan that finds it is the scan every other check needs anyway.
     """
-    inside, open_at, lines = set(), None, text.splitlines()
+    inside: set[int] = set()
+    open_at: tuple[int, str] | None = None
+    lines = text.splitlines()
     for number, line in enumerate(lines, 1):
         found = FENCE.match(line)
         if found and open_at is None:
-            open_at = (number, found.group("delim"))
+            open_at = (number, _group(found, "delim"))
             continue
         if found and open_at is not None:
             # ⛔ A closing delimiter is at least as long as the opening one and
             # of the same character, which is the format's own rule: a ``` line
             # inside a ~~~ block is content, and treating it as a close would
             # make every nested example read as prose.
-            delim = found.group("delim")
+            delim = _group(found, "delim")
             if delim[0] == open_at[1][0] and len(delim) >= len(open_at[1]):
                 open_at = None
                 continue
@@ -316,7 +382,7 @@ def mentioned(text: str, path: str, named_as: str | None = None) -> bool:
     ) is not None
 
 
-def names(text: str, here: str, documents) -> set:
+def names(text: str, here: str, documents: Mapping[str, str | None]) -> set[str]:
     """Every governed document this text names, by link target or by its spelling.
 
     ⛔ Both forms, because either alone is half the edge: a project writes most
@@ -326,8 +392,8 @@ def names(text: str, here: str, documents) -> set:
     ⚠️ `documents` maps each document to its `named_as`, or to `None` where the
     row states none and the path is the spelling.
     """
-    found = set()
-    for target in LINK.findall(text):
+    found: set[str] = set()
+    for target in _findall(LINK, text):
         path = target.split("#", 1)[0]
         if not path or ABSOLUTE.match(path):
             continue
@@ -341,7 +407,7 @@ def names(text: str, here: str, documents) -> set:
     return found
 
 
-def links(text: str) -> list:
+def links(text: str) -> list[tuple[int, str]]:
     """Every link destination a renderer would follow, as (line number, destination).
 
     ⛔ **What a document shows is not what it links**: a destination inside a
@@ -350,17 +416,17 @@ def links(text: str) -> list:
     blanked character for character, so every line keeps its number.
     """
     inside, _open = fences(text)
-    blanked = SHOWN.sub(lambda found: re.sub(r"[^\n]", " ", found.group(0)), text)
-    out = []
+    blanked = SHOWN.sub(_blank, text)
+    out: list[tuple[int, str]] = []
     for number, line in enumerate(blanked.splitlines(), 1):
         if number in inside:
             continue
         for found in INLINE_LINK.finditer(line):
-            out.append((number, found.group("angled") or found.group("bare") or ""))
+            out.append((number, _group(found, "angled") or _group(found, "bare")))
         definition = DEFINITION.match(line)
         if definition:
             out.append(
-                (number, definition.group("angled") or definition.group("bare") or "")
+                (number, _group(definition, "angled") or _group(definition, "bare"))
             )
     return out
 
@@ -379,8 +445,10 @@ def slug(heading: str) -> str:
     return text.replace(" ", "-")
 
 
-@functools.lru_cache(maxsize=None)
-def anchors(text: str) -> frozenset:
+_ANCHORS: dict[str, frozenset[str]] = {}
+
+
+def anchors(text: str) -> frozenset[str]:
     """Every fragment a document answers: its headings, and the anchors it writes.
 
     ⚠️ A repeated heading carries the host's `-1`, `-2` suffix, so a link to the
@@ -391,40 +459,94 @@ def anchors(text: str) -> frozenset:
 
     ⛔ Cached, because one target is asked about once per link into it: uncached,
     this repository's own run spent 24 seconds slugging one surface again for
-    each of its two thousand fragments.
+    each of its two thousand fragments. The cache is a plain mapping rather than
+    `functools.lru_cache`, whose decorator the strict-typing gate cannot type.
+    """
+    cached = _ANCHORS.get(text)
+    if cached is None:
+        cached = _ANCHORS[text] = _anchors_of(text)
+    return cached
+
+
+def headings(text: str) -> list[tuple[int, int, str]]:
+    """Every heading of a document: the line it starts on, its level, and its anchor.
+
+    The line is counted from zero, and a heading underlined with `=` or `-`
+    starts on the line above its underline. ⛔ **One derivation for the anchors
+    a link is resolved against and the units a budget measures**, so a unit a
+    baseline names by its anchor is the section a link to that anchor lands in.
     """
     inside, _open = fences(text)
     lines = text.splitlines()
-    front = set()
+    front: set[int] = set()
     if lines and lines[0].strip() == "---":
         for number, line in enumerate(lines[1:], 2):
             if line.strip() == "---":
                 front.update(range(1, number + 1))
                 break
-    found, seen = set(), {}
+    found: list[tuple[int, int, str]] = []
+    seen: dict[str, int] = {}
 
-    def add(title: str) -> None:
+    def add(start: int, level: int, title: str) -> None:
         base = slug(title)
         nth = seen.get(base, 0)
         seen[base] = nth + 1
-        found.add(base if nth == 0 else f"{base}-{nth}")
+        found.append((start, level, base if nth == 0 else f"{base}-{nth}"))
 
     for number, line in enumerate(lines, 1):
         if number in inside or number in front:
             continue
         heading = HEADING.match(line)
         if heading:
-            add(heading.group(2))
+            add(number - 1, len(_group(heading, 1)), _group(heading, 2))
             continue
         above = lines[number - 2] if number > 1 else ""
         if UNDERLINE.match(line) and above.strip() and number - 1 not in inside \
                 and number - 1 not in front and not HEADING.match(above) \
                 and not UNDERLINE.match(above) \
                 and not above.lstrip().startswith(("|", ">", "- ", "* ", "+ ")):
-            add(above)
-    blanked = SHOWN.sub(lambda shown: re.sub(r"[^\n]", " ", shown.group(0)), text)
-    found.update(anchor.lower() for anchor in EXPLICIT_ANCHOR.findall(blanked))
+            add(number - 2, 1 if line.strip().startswith("=") else 2, above)
+    return found
+
+
+def _anchors_of(text: str) -> frozenset[str]:
+    """`anchors`, uncached."""
+    found = {anchor for _start, _level, anchor in headings(text)}
+    blanked = SHOWN.sub(_blank, text)
+    found.update(anchor.lower() for anchor in _findall(EXPLICIT_ANCHOR, blanked))
     return frozenset(found)
+
+
+class _Row(TypedDict):
+    may_name: list[str] | None
+    derived_from: list[str]
+
+
+class Row(_Row, total=False):
+    """One document's row of the graph, as the checks read it."""
+
+    named_as: str | None
+
+
+class Diagrams(TypedDict):
+    """The `box_diagrams` block, as the checks read it."""
+
+    held: bool
+    exempt: list[Block]
+
+
+class Base(TypedDict):
+    """What the budget is compared with, read at the ref the change merges into."""
+
+    name: str
+    # The budget the configuration at the base states, `None` where it states
+    # none -- which makes this change's budget a seed (§ 38).
+    budget: Block | None
+    # Each baselined file's text at the base, `None` where it is not there.
+    texts: dict[str, str | None]
+    # What stopped the base being read. ⛔ Never read as a base stating no
+    # budget: that would admit any seed against a base nobody looked at.
+    unread: str | None
 
 
 class Subject:
@@ -434,39 +556,55 @@ class Subject:
     a self-test leaves no file behind in the checkout it ran in.
     """
 
-    def __init__(self, root, facet, tracked, text):
+    def __init__(self, root: str, facet: Block, tracked: Iterable[str],
+                 text: Mapping[str, str | Exception]) -> None:
         self.root = root
-        self.files = list(facet.get("files") or ())
-        self.entry_points = list(facet.get("entry_points") or ())
-        self.rows = {
-            row["document"]: {
+        self.files = _texts(facet.get("files"))
+        self.entry_points = _texts(facet.get("entry_points"))
+        self.rows: dict[str, Row] = {
+            _text(row["document"]): {
                 # ⛔ `None` is kept as `None`: it is a third state, the edge
                 # this project does not enforce for that document, and a reader
                 # that coerced it to `[]` would turn the strictest rule in the
                 # facet on for a project that declared no graph at all.
                 "may_name": (
                     None if row.get("may_name") is None
-                    else list(row.get("may_name") or ())
+                    else _texts(row.get("may_name"))
                 ),
-                "derived_from": list(row.get("derived_from") or ()),
-                "named_as": row.get("named_as"),
+                "derived_from": _texts(row.get("derived_from")),
+                "named_as": _named_as(row.get("named_as")),
             }
-            for row in facet.get("graph") or ()
+            for row in _blocks(facet.get("graph"))
         }
-        self.forbidden = [dict(entry) for entry in facet.get("forbidden") or ()]
-        self.quoted = [dict(entry) for entry in facet.get("quoted") or ()]
+        self.forbidden = [dict(entry) for entry in _blocks(facet.get("forbidden"))]
+        self.quoted = [dict(entry) for entry in _blocks(facet.get("quoted"))]
+        # ⛔ `None` where the project states no run length: the copy report is
+        # then off, and no length is defaulted here (§ 38).
+        copied = facet.get("copied_words")
+        self.copied_words: int | None = (
+            copied if isinstance(copied, int) and not isinstance(copied, bool) else None
+        )
         # ⛔ Absent is `[]`: omitting the key exempts nothing, which is the
         # strict direction and the only one a default may take here (§ 38).
-        self.exempt = list(facet.get("exempt_targets") or ())
+        self.exempt = _texts(facet.get("exempt_targets"))
         # ⛔ `None` where the project states no block, kept apart from a block
         # reading `held: false` only so a run can say which; both hold nothing.
-        self.box_diagrams = (
+        diagrams = _block(facet.get("box_diagrams"))
+        self.box_diagrams: Diagrams | None = (
             None if facet.get("box_diagrams") is None
             else {
-                "held": bool(facet["box_diagrams"].get("held")),
-                "exempt": [dict(e) for e in facet["box_diagrams"].get("exempt") or ()],
+                "held": bool(diagrams.get("held")),
+                "exempt": [dict(e) for e in _blocks(diagrams.get("exempt"))],
             }
         )
+        # ⛔ `None` where the project states no budget: the run prints the
+        # footprint and refuses no size (§ 38).
+        self.budget: Block | None = (
+            None if facet.get("budget") is None else _block(facet.get("budget"))
+        )
+        self.base: Base = {"name": "", "budget": None, "texts": {}, "unread": None}
+        # What each always-loaded command printed, or what stopped it.
+        self.printed: dict[str, str | Exception] = {}
         self.tracked = sorted(tracked)
         self.text = dict(text)
 
@@ -475,7 +613,7 @@ class Subject:
         return bool(self.box_diagrams and self.box_diagrams["held"])
 
     @property
-    def set_now(self) -> list:
+    def set_now(self) -> list[str]:
         """The tracked files the globs govern, which is the set every check is over."""
         return [path for path in self.tracked if governed(path, self.files)]
 
@@ -483,15 +621,15 @@ class Subject:
         return any(glob_regex(glob).match(path) for glob in self.entry_points)
 
     @property
-    def spellings(self) -> dict:
+    def spellings(self) -> dict[str, str | None]:
         """Each document in the graph or the governed set, to how prose names it."""
-        found = {path: None for path in self.set_now}
+        found: dict[str, str | None] = {path: None for path in self.set_now}
         for path, row in self.rows.items():
             found[path] = row.get("named_as")
         return found
 
     @property
-    def enforced(self) -> list:
+    def enforced(self) -> list[str]:
         """The governed documents whose row states an enforced edge.
 
         ⛔ The three graph checks are over these and no others. Where there are
@@ -505,7 +643,7 @@ class Subject:
         ]
 
     @property
-    def unenforced(self) -> list:
+    def unenforced(self) -> list[str]:
         """The governed documents whose row states `may_name: null`.
 
         ⛔ **A document with no row at all is not one of these**, and the two were
@@ -521,7 +659,7 @@ class Subject:
         ]
 
     @property
-    def indexed(self) -> set:
+    def indexed(self) -> set[str]:
         """Every path a link may resolve to: each tracked file and each directory above one.
 
         ⛔ **The index and not the disk**, for the reason the governed set is read
@@ -534,10 +672,10 @@ class Subject:
                 found.add("/".join(parts[:depth]))
         return found
 
-    def read(self, path: str):
+    def read(self, path: str) -> str | Exception:
         return self.text.get(path, FileNotFoundError("not in the index"))
 
-    def read_target(self, path: str):
+    def read_target(self, path: str) -> str | Exception:
         """A link target's text: the governed set's copy, or the file itself.
 
         A markdown target the globs do not govern is still a target whose
@@ -556,9 +694,10 @@ class Subject:
         clone = Subject.__new__(Subject)
         clone.root, clone.files = self.root, list(self.files)
         clone.entry_points = list(self.entry_points)
-        clone.rows = {doc: dict(row) for doc, row in self.rows.items()}
+        clone.rows = {doc: row.copy() for doc, row in self.rows.items()}
         clone.forbidden = [dict(entry) for entry in self.forbidden]
         clone.quoted = [dict(entry) for entry in self.quoted]
+        clone.copied_words = self.copied_words
         clone.exempt = list(self.exempt)
         clone.box_diagrams = (
             None if self.box_diagrams is None
@@ -567,18 +706,26 @@ class Subject:
                 "exempt": [dict(e) for e in self.box_diagrams["exempt"]],
             }
         )
+        clone.budget = copy.deepcopy(self.budget)
+        clone.base = copy.deepcopy(self.base)
+        clone.printed = dict(self.printed)
         clone.tracked, clone.text = list(self.tracked), dict(self.text)
         return clone
 
 
-def read_subject(root: str, facet: dict) -> Subject:
+def _named_as(value: Value) -> str | None:
+    """A row's own spelling, `None` where it states none and the path is the spelling."""
+    return value if isinstance(value, str) else None
+
+
+def read_subject(root: str, facet: Block) -> Subject:
     """The subject read off one tree: the index, and each governed file's text."""
     out = subprocess.run(
         ["git", "-C", root, "ls-files"], capture_output=True, text=True,
     )
     tracked = sorted(path for path in out.stdout.split("\n") if path)
-    files = list(facet.get("files") or ())
-    text = {}
+    files = _texts(facet.get("files"))
+    text: dict[str, str | Exception] = {}
     for path in tracked:
         if not governed(path, files):
             continue
@@ -590,13 +737,16 @@ def read_subject(root: str, facet: dict) -> Subject:
             # a problem this check reports -- never a traceback out of the command
             # a workflow runs. A file deleted without `git rm` is the common one.
             text[path] = exc
-    return Subject(root, facet, tracked, text)
+    subject = Subject(root, facet, tracked, text)
+    if subject.budget is not None:
+        read_budget(subject, root)
+    return subject
 
 
 # --- the checks -------------------------------------------------------------
 
 
-def check_every_governed_document_has_a_row(subject: Subject) -> list:
+def check_every_governed_document_has_a_row(subject: Subject) -> list[str]:
     """The governed set against the graph, both ways, and the files behind it.
 
     ⛔ A tracked document the globs govern and no row declares is the one that
@@ -611,7 +761,7 @@ def check_every_governed_document_has_a_row(subject: Subject) -> list:
             f"The globs are {subject.files}; the index was read with `git ls-files`, "
             "so a document is governed only once it is indexed."
         ]
-    problems = []
+    problems: list[str] = []
     for path in subject.set_now:
         if path not in subject.rows:
             problems.append(
@@ -636,7 +786,7 @@ def check_every_governed_document_has_a_row(subject: Subject) -> list:
     return problems
 
 
-def check_a_document_names_only_what_its_row_allows(subject: Subject) -> list:
+def check_a_document_names_only_what_its_row_allows(subject: Subject) -> list[str]:
     """The enforced edge, in the direction a filename appearing is the defect.
 
     ⛔ An empty row may name nothing at all, and that is where the teeth are: a
@@ -647,13 +797,13 @@ def check_a_document_names_only_what_its_row_allows(subject: Subject) -> list:
     # graph is a legitimate configuration -- one of the two this facet was read
     # out of is exactly that -- and a permanent red is not a check. `warnings`
     # below says so on every run.
-    problems = []
+    problems: list[str] = []
     documents = subject.spellings
     for path in subject.enforced:
         text = subject.read(path)
         if isinstance(text, Exception):
             continue
-        allowed = set(subject.rows[path]["may_name"])
+        allowed = set(subject.rows[path]["may_name"] or ())
         for named in sorted(names(text, path, documents) - allowed):
             problems.append(
                 f"{path}: names {named!r}, which its `may_name` row does not allow"
@@ -667,21 +817,21 @@ def check_a_document_names_only_what_its_row_allows(subject: Subject) -> list:
     return problems
 
 
-def check_a_row_names_only_edges_the_text_carries(subject: Subject) -> list:
+def check_a_row_names_only_edges_the_text_carries(subject: Subject) -> list[str]:
     """The enforced edge, in the direction nothing else reports.
 
     ⛔ Held because one direction is half a check: without this, a row stating an
     edge the text has dropped stays green for ever, and the graph goes on being
     read as the document's own contents.
     """
-    problems = []
+    problems: list[str] = []
     documents = subject.spellings
     for path in subject.enforced:
         text = subject.read(path)
         if isinstance(text, Exception):
             continue
         carried = names(text, path, documents)
-        for named in subject.rows[path]["may_name"]:
+        for named in subject.rows[path]["may_name"] or ():
             if named not in carried:
                 problems.append(
                     f"{path}: its `may_name` row states {named!r} and the text does not "
@@ -691,7 +841,7 @@ def check_a_row_names_only_edges_the_text_carries(subject: Subject) -> list:
     return problems
 
 
-def check_every_document_is_reachable(subject: Subject) -> list:
+def check_every_document_is_reachable(subject: Subject) -> list[str]:
     """Reachability from an entry point, which no per-file check can see.
 
     ⛔ Entry points are a **list** rather than one root, because a document
@@ -703,18 +853,20 @@ def check_every_document_is_reachable(subject: Subject) -> list:
         # every governed document would be reported unreachable -- one state
         # reported as many findings. The disclosure is `warnings`'s.
         return []
-    reached, frontier = set(), []
+    reached: set[str] = set()
+    frontier: list[str] = []
     for path in subject.set_now:
         if subject.is_entry(path):
             reached.add(path)
             frontier.append(path)
     while frontier:
         path = frontier.pop()
-        for named in subject.rows.get(path, {}).get("may_name") or ():
+        row = subject.rows.get(path)
+        for named in (row["may_name"] if row else None) or ():
             if named not in reached:
                 reached.add(named)
                 frontier.append(named)
-    problems = []
+    problems: list[str] = []
     if not reached and subject.set_now:
         problems.append(
             f"no governed document matches an entry point. The entry points are "
@@ -732,7 +884,8 @@ def check_every_document_is_reachable(subject: Subject) -> list:
     return problems
 
 
-def held_by(entry: dict, governed_now: list) -> tuple:
+def held_by(entry: Block,
+            governed_now: list[str]) -> tuple[list[str], list[tuple[str, str, str]]]:
     """The governed documents one forbidding entry holds, and its globs that match nothing.
 
     ⛔ An entry stating neither `covers` nor `exempt` holds every governed
@@ -741,20 +894,20 @@ def held_by(entry: dict, governed_now: list) -> tuple:
     so an exempt glob outside `covers` is reported rather than read as an
     exemption that did its job.
     """
-    stale = []
+    stale: list[tuple[str, str, str]] = []
     covers = entry.get("covers")
     if covers is None:
         candidates = list(governed_now)
     else:
         candidates = []
-        for at, glob in enumerate(covers):
+        for at, glob in enumerate(_texts(covers)):
             matched = [path for path in governed_now if glob_regex(glob).match(path)]
             if not matched:
                 stale.append((f"covers[{at}]", glob, "no governed document"))
             candidates.extend(path for path in matched if path not in candidates)
     held = list(candidates)
-    for at, item in enumerate(entry.get("exempt") or ()):
-        glob = item.get("glob") or ""
+    for at, item in enumerate(_blocks(entry.get("exempt"))):
+        glob = _text(item.get("glob"))
         matched = [path for path in candidates if glob_regex(glob).match(path)]
         if not matched:
             stale.append((f"exempt[{at}].glob", glob, "no document this entry holds"))
@@ -763,12 +916,12 @@ def held_by(entry: dict, governed_now: list) -> tuple:
     # exemptions take out all it covers -- the same scope holding nothing,
     # reached through globs each of which is live.
     if candidates and not held:
-        globs = ", ".join(str(item.get("glob")) for item in entry.get("exempt") or ())
+        globs = ", ".join(str(item.get("glob")) for item in _blocks(entry.get("exempt")))
         stale.append(("exempt", globs, "every document this entry would hold"))
     return sorted(held), stale
 
 
-def check_every_link_resolves(subject: Subject) -> list:
+def check_every_link_resolves(subject: Subject) -> list[str]:
     """Every relative link in a governed document reaching something the index holds.
 
     ⛔ Computed: the target is resolved against the index and the fragment
@@ -779,7 +932,7 @@ def check_every_link_resolves(subject: Subject) -> list:
     range, which the host answers and no heading carries, and one on a file that
     is not markdown, which has no headings to hold it to.
     """
-    problems = []
+    problems: list[str] = []
     present = subject.indexed
     for path in subject.set_now:
         text = subject.read(path)
@@ -831,11 +984,11 @@ def check_every_link_resolves(subject: Subject) -> list:
     return problems
 
 
-def check_no_forbidden_name_appears(subject: Subject) -> list:
+def check_no_forbidden_name_appears(subject: Subject) -> list[str]:
     """The forbidding kind, over the governed set, each entry as the project wrote it."""
-    problems = []
+    problems: list[str] = []
     for index, entry in enumerate(subject.forbidden):
-        pattern = entry.get("pattern") or ""
+        pattern = _text(entry.get("pattern"))
         try:
             compiled = re.compile(pattern)
         except re.error as exc:
@@ -912,9 +1065,10 @@ def cells(line: str) -> int:
     return found
 
 
-def _tables(text: str, inside) -> list:
+def _tables(text: str, inside: frozenset[int]) -> list[list[tuple[int, str]]]:
     """Every run of consecutive pipe lines outside a fence, each as [(number, line)]."""
-    runs, current = [], []
+    runs: list[list[tuple[int, str]]] = []
+    current: list[tuple[int, str]] = []
     for number, line in enumerate(text.splitlines(), 1):
         if number in inside:
             continue
@@ -929,14 +1083,14 @@ def _tables(text: str, inside) -> list:
     return runs
 
 
-def check_a_table_keeps_its_shape(subject: Subject) -> list:
+def check_a_table_keeps_its_shape(subject: Subject) -> list[str]:
     """Every row of a table carrying the same number of cells.
 
     ⛔ Computed, and the kind is the point: a row short of a cell renders with
     every value after the gap under the wrong column, which no forbidding check
     could express -- there is nothing to ban.
     """
-    problems = []
+    problems: list[str] = []
     for path in subject.set_now:
         text = subject.read(path)
         if isinstance(text, Exception):
@@ -960,7 +1114,7 @@ def check_a_table_keeps_its_shape(subject: Subject) -> list:
     return problems
 
 
-def check_a_table_row_keeps_its_table(subject: Subject) -> list:
+def check_a_table_row_keeps_its_table(subject: Subject) -> list[str]:
     """A line of pipes that is a paragraph, which is the measured hole.
 
     ⚠️ Measured on this repository: a ruling appended after the blank line that
@@ -972,7 +1126,7 @@ def check_a_table_row_keeps_its_table(subject: Subject) -> list:
     a table, so there is no name and no pattern to forbid: this is the kind a
     forbidding check cannot express.
     """
-    problems = []
+    problems: list[str] = []
     for path in subject.set_now:
         text = subject.read(path)
         if isinstance(text, Exception):
@@ -990,9 +1144,9 @@ def check_a_table_row_keeps_its_table(subject: Subject) -> list:
     return problems
 
 
-def check_no_document_leaves_a_fence_open(subject: Subject) -> list:
+def check_no_document_leaves_a_fence_open(subject: Subject) -> list[str]:
     """An unclosed fence, which stops every check after it seeing prose at all."""
-    problems = []
+    problems: list[str] = []
     for path in subject.set_now:
         text = subject.read(path)
         if isinstance(text, Exception):
@@ -1008,17 +1162,17 @@ def check_no_document_leaves_a_fence_open(subject: Subject) -> list:
     return problems
 
 
-def check_a_quoted_sentence_is_still_in_its_document(subject: Subject) -> list:
+def check_a_quoted_sentence_is_still_in_its_document(subject: Subject) -> list[str]:
     """The kind that does not work, performed as the project configured it.
 
     ⛔ Its warning is emitted on every run whatever this returns, by
     `warnings` below: what a project is owed here is the disclosure, not a
     refusal to run the check it asked for.
     """
-    problems = []
+    problems: list[str] = []
     for index, entry in enumerate(subject.quoted):
-        document, sentence = entry.get("document"), entry.get("sentence") or ""
-        text = subject.read(document)
+        document, sentence = entry.get("document"), _text(entry.get("sentence"))
+        text = subject.read(_text(document))
         if isinstance(text, Exception):
             problems.append(
                 f"documents.quoted[{index}]: {document!r} could not be read ({text}), so "
@@ -1058,7 +1212,7 @@ OPPOSITE = {"up": "down", "down": "up", "left": "right", "right": "left"}
 STEP = {"up": (-1, 0), "down": (1, 0), "left": (0, -1), "right": (0, 1)}
 
 
-def arms(char: str) -> frozenset:
+def arms(char: str) -> frozenset[str]:
     """The directions a character reaches, empty for anything that is not a line.
 
     ⚠️ An arrowhead is outside the block and carries no arm, so it reads as text:
@@ -1067,7 +1221,7 @@ def arms(char: str) -> frozenset:
     """
     if not "\u2500" <= char <= "\u257f":
         return frozenset()
-    found = set()
+    found: set[str] = set()
     for word in unicodedata.name(char, "").split():
         found |= ARM_WORDS.get(word, set())
     return frozenset(found)
@@ -1102,13 +1256,14 @@ def width(char: str) -> int:
     return 1
 
 
-def grid(line: str) -> dict:
+def grid(line: str) -> dict[int, str]:
     """Each display column of a line, to the character drawn there.
 
     The second column of a wide character maps to `""`, which carries no arm: a
     junction whose arm lands on half of a wide character meets nothing.
     """
-    cells, column = {}, 0
+    cells: dict[int, str] = {}
+    column = 0
     for char in line:
         if char == "\t":
             column += 8 - column % 8
@@ -1123,7 +1278,7 @@ def grid(line: str) -> dict:
     return cells
 
 
-def diagram_blocks(text: str) -> list:
+def diagram_blocks(text: str) -> list[list[tuple[int, str]]]:
     """Every fenced block carrying a box-drawing character, as [(number, line)].
 
     ⛔ **Fenced, and carrying one at all**: a block drawn in ASCII is not read,
@@ -1137,7 +1292,8 @@ def diagram_blocks(text: str) -> list:
     """
     inside, _open = fences(text)
     lines = text.splitlines()
-    blocks, current = [], []
+    blocks: list[list[tuple[int, str]]] = []
+    current: list[tuple[int, str]] = []
     for number in sorted(inside):
         if current and number != current[-1][0] + 1:
             blocks.append(current)
@@ -1151,10 +1307,12 @@ def diagram_blocks(text: str) -> list:
     ]
 
 
-def misalignments(block: list) -> list:
+def misalignments(
+    block: list[tuple[int, str]],
+) -> list[tuple[int, int, str, str, str | None]]:
     """Each junction arm in one block that meets no opposite arm, as (line, column, arm, met)."""
     rows = [grid(line) for _n, line in block]
-    found = []
+    found: list[tuple[int, int, str, str, str | None]] = []
     for index, cells in enumerate(rows):
         for column, char in sorted(cells.items()):
             if not char or not is_junction(char):
@@ -1169,7 +1327,7 @@ def misalignments(block: list) -> list:
     return found
 
 
-def meets_nothing(met, arm: str) -> bool:
+def meets_nothing(met: str | None, arm: str) -> bool:
     """Whether what a junction's arm lands on leaves that arm drawn to nothing.
 
     ⛔ **Text is a label and not a defect.** ⚠️ The measured case is `tree`'s own
@@ -1196,26 +1354,27 @@ def meets_nothing(met, arm: str) -> bool:
     return False
 
 
-def check_a_box_diagram_keeps_its_edges(subject: Subject) -> list:
+def check_a_box_diagram_keeps_its_edges(subject: Subject) -> list[str]:
     """Every junction of a box diagram meeting what it was drawn to, where held.
 
     ⛔ Computed: the defect is an arm meeting nothing, which has no name to
     forbid. Columns are display columns, and a red names the junction's line.
     """
-    if not subject.diagrams_held:
+    diagrams = subject.box_diagrams
+    if not subject.diagrams_held or diagrams is None:
         return []
-    problems = []
-    exemptions = []
-    for index, entry in enumerate(subject.box_diagrams["exempt"]):
+    problems: list[str] = []
+    exemptions: list[tuple[int, Block, re.Pattern[str]]] = []
+    for index, entry in enumerate(diagrams["exempt"]):
         try:
-            exemptions.append((index, entry, re.compile(entry.get("block") or "")))
+            exemptions.append((index, entry, re.compile(_text(entry.get("block")))))
         except re.error as exc:
             problems.append(
                 f"documents.box_diagrams.exempt[{index}]: {entry.get('block')!r} is not "
                 f"a usable expression ({exc}), so this exemption could not be evaluated. "
                 "An exemption that does not compile is never *matches nothing*."
             )
-    used = set()
+    used: set[int] = set()
     for path in subject.set_now:
         text = subject.read(path)
         if isinstance(text, Exception):
@@ -1251,7 +1410,627 @@ def check_a_box_diagram_keeps_its_edges(subject: Subject) -> list:
     return problems
 
 
-CHECKS = [
+
+# --- the budget (§ 38 → A document's size, held against a budget) -----------
+#
+# ⛔ **No size is written below.** Every target, ceiling and estimate is read off
+# `documents.budget`, and the suite asserts that none of the functions named in
+# `BUDGET_FUNCTIONS` carries a numeric literal: a number here would be a
+# judgement copied out of the configuration that states it.
+
+
+class Unreadable(Exception):
+    """A base, a file or a command the budget needed and could not read."""
+
+
+# How the branch a change is against is derived where the run's event names
+# none. `None` in a rendered copy, which runs on a pull-request event; the
+# toolkit's own copy sets the claim carrier's derivation below the sentinel.
+DERIVE_BASE: Optional[Callable[[str], str]] = None
+
+# How the budget at a base is read. `None` in a rendered copy, which reads its
+# own text at the base, since its facet is rendered into it; the toolkit's own
+# copy reads the configuration at the base below the sentinel.
+BUDGET_AT: Optional[Callable[[str, str], Optional[Block]]] = None
+
+
+def _git(root: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True,
+                          check=False)
+
+
+def integration(root: str) -> str:
+    """The branch this change is against: the event's, else the derivation's."""
+    stated = os.environ.get("GITHUB_BASE_REF")
+    if stated:
+        return stated[len("refs/heads/"):] if stated.startswith("refs/heads/") else stated
+    if DERIVE_BASE is None:
+        raise Unreadable(
+            "this run states no base branch (`GITHUB_BASE_REF`) and this copy carries no "
+            "derivation of one, so whether the change raises a ceiling is unread"
+        )
+    try:
+        return DERIVE_BASE(root)
+    except Exception as exc:  # the carrier names what it could not derive
+        raise Unreadable(f"the integration branch could not be derived: {exc}") from exc
+
+
+def merge_base(root: str, branch: str) -> str:
+    """The merge base with that branch, which may be the head itself after a merge."""
+    for ref in (f"origin/{branch}", branch):
+        if _git(root, "rev-parse", "--verify", "--quiet", ref).returncode != 0:
+            continue
+        found = _git(root, "merge-base", ref, "HEAD")
+        if found.returncode == 0 and found.stdout.strip():
+            return found.stdout.strip()
+    raise Unreadable(
+        f"no merge base against `{branch}` could be found. In a run, fetch the history "
+        "with depth 0; by hand, fetch the remote"
+    )
+
+
+def shown_at(root: str, base: str, path: str) -> str | None:
+    """A file's text at the base, `None` where the base does not carry it."""
+    # ⛔ `./`, so the path is read relative to `root` as `git ls-files` listed
+    # it there, and not relative to the top of the repository.
+    if _git(root, "cat-file", "-e", f"{base}:./{path}").returncode != 0:
+        return None
+    shown = _git(root, "show", f"{base}:./{path}")
+    if shown.returncode != 0:
+        raise Unreadable(f"{path} at {base} could not be read: {shown.stderr.strip()}")
+    return shown.stdout
+
+
+def rendered_budget_at(root: str, base: str) -> Optional[Block]:
+    """The budget a rendered copy held at the base: its own `STATED`, read there.
+
+    ⛔ The copy and not the configuration, since the checkout of an adopting
+    repository holds this file and the documents and nothing else. A base that
+    does not carry the copy states no budget.
+    """
+    here = os.path.abspath(__file__)
+    top = _git(os.path.dirname(here), "rev-parse", "--show-toplevel").stdout.strip()
+    if not top:
+        raise Unreadable("this copy is not inside a repository, so its base is unread")
+    text = shown_at(top, base, os.path.relpath(here, top).replace(os.sep, "/"))
+    if text is None:
+        return None
+    for node in ast.parse(text).body:
+        target = node.targets[0] if isinstance(node, ast.Assign) else (
+            node.target if isinstance(node, ast.AnnAssign) else None)
+        value = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
+        if isinstance(target, ast.Name) and target.id == "STATED" and value is not None:
+            stated: object = ast.literal_eval(value)
+            if isinstance(stated, dict):
+                facet = _block(_block(stated).get("facet"))
+                return None if facet.get("budget") is None else _block(facet.get("budget"))
+    return None
+
+
+def split_front(text: str) -> tuple[str, str]:
+    """A file's leading frontmatter block and the body after it."""
+    lines = text.splitlines(keepends=True)
+    if lines and lines[0].strip() == "---":
+        for number, line in enumerate(lines[1:], 1):
+            if line.strip() == "---":
+                return "".join(lines[:number + 1]), "".join(lines[number + 1:])
+    return "", text
+
+
+def size_of(text: str, per_token: int) -> tuple[int, int]:
+    """Lines, and characters divided by the configured estimate, rounded down."""
+    return len(text.splitlines()), len(text) // per_token
+
+
+# The heading levels a unit is cut at: `##` and `###`.
+UNIT_LEVELS = frozenset({2, 3})
+# The level a rules file's units are named at, where a move to a file read on demand is proposed.
+UNIT_LEVELS_TOP = min(UNIT_LEVELS)
+
+
+def units(body: str) -> dict[str, str]:
+    """Each `##` and `###` unit of a body, by its anchor, to its own text.
+
+    A unit's own text runs from its heading to the next heading at level three
+    or above, so a `####` below it is its own and a `###` below a `##` is not.
+    """
+    lines = body.splitlines(keepends=True)
+    found = headings(body)
+    out: dict[str, str] = {}
+    for index, (start, level, anchor) in enumerate(found):
+        if level not in UNIT_LEVELS:
+            continue
+        end = next((later for later, depth, _a in found[index + 1:]
+                    if depth <= max(UNIT_LEVELS)), len(lines))
+        out[anchor] = "".join(lines[start:end])
+    return out
+
+
+def _sizes(entry: Block, lines_key: str, tokens_key: str) -> tuple[int | None, int | None]:
+    def one(key: str) -> int | None:
+        value = entry.get(key)
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+    return one(lines_key), one(tokens_key)
+
+
+def _over(size: tuple[int, int], limit: tuple[int | None, int | None]) -> bool:
+    return any(bound is not None and measured > bound
+               for measured, bound in zip(size, limit))
+
+
+def _shown(limit: tuple[int | None, int | None]) -> str:
+    lines, tokens = limit
+    return (f"{'-' if lines is None else lines} lines / "
+            f"{'-' if tokens is None else tokens} tokens")
+
+
+def _named(path: str, unit: str | None) -> str:
+    return path if unit is None else f"{path}#{unit}"
+
+
+def _in_order(named: tuple[str, str | None]) -> tuple[str, str]:
+    return named[0], named[1] or ""
+
+
+def _entries(budget: Block | None) -> dict[tuple[str, str | None], Block]:
+    found: dict[tuple[str, str | None], Block] = {}
+    for entry in _blocks((budget or {}).get("baseline")):
+        unit = entry.get("unit")
+        found[(_text(entry.get("file")), unit if isinstance(unit, str) else None)] = entry
+    return found
+
+
+def _budgeted(subject: Subject) -> list[tuple[str, str | None, tuple[int, int],
+                                              tuple[int | None, int | None]]]:
+    """Every file and unit a class holds: its name, its size and its target."""
+    budget = _block(subject.budget)
+    per_token = budget.get("chars_per_token")
+    if not isinstance(per_token, int) or isinstance(per_token, bool) or per_token < 1:
+        raise Unreadable("`chars_per_token` is not a whole number above zero")
+    measured: list[tuple[str, str | None, tuple[int, int], tuple[int | None, int | None]]] = []
+    for held in _blocks(budget.get("classes")):
+        whole = _sizes(held, "lines", "tokens")
+        part = _sizes(held, "unit_lines", "unit_tokens")
+        for path in subject.tracked:
+            if not governed(path, _texts(held.get("files"))):
+                continue
+            text = subject.read(path)
+            if isinstance(text, Exception):
+                raise Unreadable(f"{path} could not be read: {text}")
+            body = split_front(text)[1]
+            if whole != (None, None):
+                measured.append((path, None, size_of(body, per_token), whole))
+            if part != (None, None):
+                for anchor, own in units(body).items():
+                    measured.append((path, anchor, size_of(own, per_token), part))
+    return measured
+
+
+def _on_a_match(text: str) -> bool:
+    """Whether a rules file's frontmatter states `paths`, so the harness loads it on a match."""
+    return any(line.split(":")[0].strip() == "paths" for line in split_front(text)[0].splitlines()
+               if line[:1] not in (" ", "\t", "-"))
+
+
+def _imports(path: str, text: str) -> list[str]:
+    """Each file an `@` import of a rules file names, outside fences and code spans.
+
+    Resolved relative to the importing file, as the harness resolves it (§ 38).
+    """
+    inside, _open = fences(text)
+    found: list[str] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if number in inside:
+            continue
+        for match in IMPORT.finditer(CODE_SPAN.sub("", line)):
+            named = _group(match, 1).rstrip(".")
+            found.append(posixpath.normpath(posixpath.join(posixpath.dirname(path), named)))
+    return found
+
+
+def _rule(subject: Subject, path: str, seen: list[str]) -> tuple[int, list[str]]:
+    """A rules file's characters with every tracked file its imports reach, and those files.
+
+    ⛔ An import is counted toward the file that imports it, once in the whole total, whatever
+    the depth: the harness loads it with that file and loads no file twice. A file already in
+    `seen`, another rules file's import or a rules file of its own, is not counted again. An
+    import naming no tracked file is not counted.
+    """
+    total, queue = 0, [path]
+    counted: list[str] = []
+    while queue:
+        one = queue.pop(0)
+        if one in seen or one not in subject.tracked:
+            continue
+        seen.append(one)
+        text = subject.read_target(one)
+        if isinstance(text, Exception):
+            raise Unreadable(f"{one} could not be read: {text}")
+        counted.append(one)
+        total += len(text)
+        queue.extend(_imports(one, text))
+    return total, counted
+
+
+def _rules(subject: Subject) -> list[tuple[str, int, list[str]]]:
+    """Each rules file the harness loads whole: its path, characters and the imports counted."""
+    loaded = _block(_block(subject.budget).get("always_loaded"))
+    found: list[tuple[str, int, list[str]]] = []
+    seen: list[str] = []
+    for path in subject.tracked:
+        if not governed(path, _texts(loaded.get("rules"))):
+            continue
+        text = subject.read_target(path)
+        if isinstance(text, Exception):
+            raise Unreadable(f"{path} could not be read: {text}")
+        if _on_a_match(text) or path in seen:
+            continue
+        size, counted = _rule(subject, path, seen)
+        found.append((path, size, counted[1:]))
+    return found
+
+
+def _largest_first(unit: tuple[str, int]) -> int:
+    return -unit[1]
+
+
+def _largest_rule_first(rule: tuple[str, int, list[str]]) -> int:
+    return -rule[1]
+
+
+def _sections(text: str) -> list[tuple[str, int]]:
+    """Each `##` unit of a rules file with its characters, the largest first."""
+    body = split_front(text)[1]
+    lines = body.splitlines(keepends=True)
+    found = headings(body)
+    out: list[tuple[str, int]] = []
+    for index, (start, level, anchor) in enumerate(found):
+        if level != UNIT_LEVELS_TOP:
+            continue
+        end = next((later for later, depth, _a in found[index + 1:]
+                    if depth <= UNIT_LEVELS_TOP), len(lines))
+        out.append((anchor, len("".join(lines[start:end]))))
+    return sorted(out, key=_largest_first)
+
+
+def _to_move(subject: Subject, excess: int) -> list[str]:
+    """Each rules file's size and the largest `##` units whose move covers an excess in tokens.
+
+    ⛔ The units named are the fewest, largest first, that bring the total back by the excess,
+    so no count of them is written here (§ 38).
+    """
+    per_token = _block(subject.budget).get("chars_per_token")
+    per = per_token if isinstance(per_token, int) and per_token > 0 else 1
+    said: list[str] = []
+    try:
+        rules = _rules(subject)
+    except Unreadable:
+        return said
+    for path, size, _counted in sorted(rules, key=_largest_rule_first):
+        text = subject.read_target(path)
+        units_named: list[str] = []
+        covered = 0
+        for anchor, chars in _sections(text if isinstance(text, str) else ""):
+            if covered // per >= excess:
+                break
+            units_named.append(f"{anchor} {chars // per}")
+            covered += chars
+        said.append(f"{path} is {size // per} tokens; its largest `##` units: "
+                    + (", ".join(units_named) or "none")
+                    + f". Move them into files read on demand, each with a line in {path} "
+                    "saying when to read it")
+    return said
+
+
+def _loaded(subject: Subject) -> tuple[int, list[str]]:
+    """The always-loaded total in characters, and each part making it up."""
+    loaded = _block(_block(subject.budget).get("always_loaded"))
+    total, parts = 0, []
+    for path, size, counted in _rules(subject):
+        total += size
+        parts.append(f"{path} {size}" + (f" (with {', '.join(counted)})" if counted else ""))
+    for path in subject.tracked:
+        if governed(path, _texts(loaded.get("frontmatter"))):
+            text = subject.read(path)
+            if isinstance(text, Exception):
+                raise Unreadable(f"{path} could not be read: {text}")
+            front = split_front(text)[0]
+            total += len(front)
+            parts.append(f"{path} {len(front)}")
+    for entry in _blocks(loaded.get("commands")):
+        command = _text(entry.get("command"))
+        printed = subject.printed.get(command, Unreadable("it was never run"))
+        if isinstance(printed, Exception):
+            raise Unreadable(f"`{command}` could not be read: {printed}")
+        total += len(printed)
+        parts.append(f"`{command}` {len(printed)}")
+    return total, parts
+
+
+def _sizes_read(subject: Subject) -> list[tuple[bool, str]]:
+    """Each budget finding, `True` where it is a red and `False` where it is a recommendation.
+
+    ⛔ A size above a target or a ceiling is recommended and never refused, so a target can
+    never force an instruction out of a document (§ 38). What stays red is not a size: input
+    that could not be read, a file two classes match, a governed document no class holds.
+    """
+    if subject.budget is None:
+        return []
+    try:
+        measured = _budgeted(subject)
+    except Unreadable as exc:
+        return [(True, f"the budget could not be read: {exc}. ⛔ Never read as within "
+                       "budget (§ 38).")]
+    problems: list[tuple[bool, str]] = []
+    entries = _entries(subject.budget)
+    claimed: dict[tuple[str, str | None], int] = {}
+    for path, unit, _size, _target in measured:
+        claimed[(path, unit)] = claimed.get((path, unit), 0) + 1
+    for path in sorted({path for (path, _unit), count in claimed.items() if count > 1}):
+        problems.append((True, f"{path} is matched by more than one class, so which target "
+                         "holds it is the order they are written in. Narrow a class's "
+                         "`files`."))
+    for path, unit, size, target in measured:
+        entry = entries.get((path, unit))
+        name = _named(path, unit)
+        if entry is None:
+            if _over(size, target):
+                problems.append((False, f"{name} is {_shown(size)}, above its target of "
+                                 f"{_shown(target)}, and the baseline names no ceiling for "
+                                 "it."))
+            continue
+        ceiling = _sizes(entry, "lines", "tokens")
+        if _over(size, ceiling):
+            problems.append((False, f"{name} is {_shown(size)}, above its ceiling of "
+                             f"{_shown(ceiling)} (target {_shown(target)})."))
+        elif not _over(size, target):
+            problems.append((False, f"{name} is {_shown(size)}, within its target of "
+                             f"{_shown(target)}, so its entry can come off the baseline."))
+    held = {(path, unit) for path, unit, _size, _target in measured}
+    globs = [_texts(one.get("files")) for one in _blocks(_block(subject.budget).get("classes"))]
+    # ⛔ A budget stating no class holds the always-loaded total alone, so no document is
+    # reported for want of one (§ 38).
+    for path in (subject.set_now if "classes" in _block(subject.budget) else []):
+        if not any(governed(path, files) for files in globs):
+            problems.append((True, f"{path} is a governed document and no class of the budget "
+                             "holds it, so it has no target. Add it to a class's `files`."))
+    for key in sorted(entries, key=_in_order):
+        if key not in held:
+            problems.append((False, f"the baseline names {_named(*key)}, which no class holds "
+                             "to a target: the file or the heading is gone, or its class "
+                             "states no target of that kind. The entry can be removed."))
+    loaded = _block(subject.budget).get("always_loaded")
+    if loaded is not None:
+        try:
+            total, parts = _loaded(subject)
+        except Unreadable as exc:
+            return problems + [(True, f"the always-loaded total could not be read: {exc}. "
+                                "⛔ Never read as within budget (§ 38).")]
+        per_token = _block(subject.budget).get("chars_per_token")
+        tokens = total // per_token if isinstance(per_token, int) else total
+        loaded_ceiling = _block(loaded).get("tokens")
+        if isinstance(loaded_ceiling, int) and tokens > loaded_ceiling:
+            problems.append((False, f"the always-loaded total is {tokens} tokens, above its "
+                             f"ceiling of {loaded_ceiling}; it is made up of "
+                             + ", ".join(parts) + " characters." + "".join(
+                                 f" {said}." for said in _to_move(subject,
+                                                                  tokens - loaded_ceiling))))
+    return problems
+
+
+
+def check_a_document_keeps_its_budget(subject: Subject) -> list[str]:
+    """The budget's reds, none of them a size: unreadable input, a file two classes match,
+    a governed document no class holds (§ 38)."""
+    return [said for red, said in _sizes_read(subject) if red]
+
+
+def _base_read(subject: Subject) -> list[tuple[bool, str]]:
+    """The budget against the base: `True` for a base that could not be read, the one red,
+    and `False` for each value raised, entry added or glob narrowed, which is recommended.
+
+    ⛔ A budget is a recommendation (§ 38), so growing it against the base refuses nothing;
+    the run says what grew, so a reviewer reads it in the change.
+    """
+    if subject.budget is None:
+        return []
+    base = subject.base
+    if base["unread"] is not None:
+        return [(True, f"the base could not be read: {base['unread']}. ⛔ So what this "
+                       "change does to the budget is unread, which is never read as it "
+                       "changing nothing (§ 38).")]
+    now = _block(subject.budget)
+    then = base["budget"]
+    found: list[str] = []
+    if then is None:
+        for path, unit in _entries(now):
+            before = base["texts"].get(path)
+            text = subject.read(path)
+            if before is None or isinstance(text, Exception):
+                found.append(f"the seed names {_named(path, unit)}, which is not at the "
+                             f"base {base['name']}, so its size could be this change's.")
+                continue
+            if unit is None:
+                same = split_front(before)[1] == split_front(text)[1]
+            else:
+                same = units(split_front(before)[1]).get(unit) == \
+                    units(split_front(text)[1]).get(unit)
+            if not same:
+                found.append(f"the seed names {_named(path, unit)}, which this change edits, "
+                             "so its size could be this change's.")
+        return [(False, said) for said in found]
+
+    def raised(key: str, was: Value, is_: Value) -> None:
+        if isinstance(was, int) and (not isinstance(is_, int) or is_ > was):
+            found.append(f"`{key}` is {is_!r} where the base {base['name']} states {was!r}.")
+
+    def narrowed(key: str, was: list[str], is_: list[str]) -> None:
+        for gone in [one for one in was if one not in is_]:
+            found.append(f"`{key}` no longer carries {gone!r}, which the base {base['name']} "
+                         "states: what it held is taken off the budget.")
+
+    raised("documents.budget.chars_per_token", then.get("chars_per_token"),
+           now.get("chars_per_token"))
+    at_base = _entries(then)
+    for key, entry in _entries(now).items():
+        was = at_base.get(key)
+        if was is None:
+            found.append(f"the baseline adds {_named(*key)}, which the base {base['name']} "
+                         "does not carry.")
+            continue
+        for size in ("lines", "tokens"):
+            raised(f"documents.budget.baseline {_named(*key)} {size}", was.get(size),
+                   entry.get(size))
+    classes = {_text(held.get("name")): held for held in _blocks(now.get("classes"))}
+    for held in _blocks(then.get("classes")):
+        name = _text(held.get("name"))
+        if name not in classes:
+            found.append(f"the class {name!r} the base {base['name']} states is gone, which "
+                         "takes its files off every target.")
+            continue
+        for size in ("lines", "tokens", "unit_lines", "unit_tokens"):
+            raised(f"documents.budget.classes {name!r} {size}", held.get(size),
+                   classes[name].get(size))
+        narrowed(f"documents.budget.classes {name!r} files", _texts(held.get("files")),
+                 _texts(classes[name].get("files")))
+    if then.get("always_loaded") is not None:
+        was_loaded, is_loaded = _block(then.get("always_loaded")), _block(now.get("always_loaded"))
+        for size in ("tokens", "target"):
+            raised(f"documents.budget.always_loaded.{size}", was_loaded.get(size),
+                   is_loaded.get(size))
+        narrowed("documents.budget.always_loaded.frontmatter",
+                 _texts(was_loaded.get("frontmatter")), _texts(is_loaded.get("frontmatter")))
+        narrowed("documents.budget.always_loaded.rules",
+                 _texts(was_loaded.get("rules")), _texts(is_loaded.get("rules")))
+        narrowed("documents.budget.always_loaded.commands",
+                 [_text(entry.get("command")) for entry in _blocks(was_loaded.get("commands"))],
+                 [_text(entry.get("command")) for entry in _blocks(is_loaded.get("commands"))])
+    return [(False, said) for said in found]
+
+
+def check_the_budgets_base_is_read(subject: Subject) -> list[str]:
+    """The budget at the base read, so what a change does to it is never read as nothing
+    (§ 38)."""
+    return [said for red, said in _base_read(subject) if red]
+
+
+def budget_recommendations(subject: Subject) -> list[str]:
+    """Every size above its target or ceiling, every entry that can come off, and what the
+    change grew against the base: printed, and never a problem (§ 38)."""
+    return [said for red, said in _sizes_read(subject) + _base_read(subject) if not red]
+
+
+def budget_report(subject: Subject) -> list[str]:
+    """How far each baselined size is from its target, and each lower ceiling to write."""
+    if subject.budget is None:
+        return []
+    try:
+        measured = _budgeted(subject)
+    except Unreadable:
+        return []
+    said: list[str] = []
+    entries = _entries(subject.budget)
+    for path, unit, size, target in measured:
+        entry = entries.get((path, unit))
+        if entry is None:
+            continue
+        ceiling = _sizes(entry, "lines", "tokens")
+        line = (f"{_named(path, unit)}: {_shown(size)}, ceiling {_shown(ceiling)}, "
+                f"target {_shown(target)}")
+        lower = (min(size[0], ceiling[0] if ceiling[0] is not None else size[0]),
+                 min(size[1], ceiling[1] if ceiling[1] is not None else size[1]))
+        if lower != ceiling:
+            line += f"; write the ceiling as {_shown(lower)}"
+        said.append(line)
+    loaded = _block(subject.budget).get("always_loaded")
+    if loaded is not None:
+        try:
+            total, _parts = _loaded(subject)
+        except Unreadable:
+            return said
+        per_token = _block(subject.budget).get("chars_per_token")
+        tokens = total // per_token if isinstance(per_token, int) else total
+        said.append(f"the always-loaded total: {tokens} tokens, ceiling "
+                    f"{_block(loaded).get('tokens')}, target {_block(loaded).get('target')}")
+        aimed = _block(loaded).get("target")
+        # ⛔ Reported and never refused: a total above its target names what to move (§ 38).
+        if isinstance(aimed, int) and tokens > aimed:
+            said.extend(f"above the target: {line}" for line in _to_move(subject,
+                                                                          tokens - aimed))
+    return said
+
+
+def footprint(subject: Subject) -> list[str]:
+    """Each governed document's lines and characters, where no budget is stated."""
+    found: list[str] = []
+    for path in subject.set_now:
+        text = subject.read(path)
+        if not isinstance(text, Exception):
+            found.append(f"{path}: {len(text.splitlines())} lines, {len(text)} characters")
+    return found
+
+
+# The functions on the budget's path, which carry no numeric literal and read
+# no module-level name bound to one (§ 38). ⚠️ `headings` is the link check's
+# as much as the budget's, and its numbers are line offsets rather than sizes,
+# so it is named in `NOT_SIZES` rather than listed here; `UNIT_LEVELS` is the
+# heading depth a unit is cut at, never a size.
+BUDGET_FUNCTIONS = (
+    "split_front", "size_of", "units", "_sizes", "_over", "_shown", "_named", "_in_order",
+    "_entries", "_budgeted", "_on_a_match", "_imports", "_rule", "_rules", "_sections",
+    "_to_move", "_loaded", "_sizes_read", "_base_read", "check_a_document_keeps_its_budget",
+    "check_the_budgets_base_is_read", "budget_recommendations", "budget_report", "footprint",
+    "read_budget",
+    "read_budget_inputs", "hold_budget", "budget_only",
+)
+NOT_SIZES = frozenset({"UNIT_LEVELS", "UNIT_LEVELS_TOP", "headings"})
+
+
+def read_budget(subject: Subject, root: str) -> None:
+    """What the budget reads beyond the governed set: its files, its commands, its base."""
+    read_budget_inputs(subject, root)
+    try:
+        name = merge_base(root, integration(root))
+        then = (BUDGET_AT or rendered_budget_at)(root, name)
+        named = {_text(entry.get("file"))
+                 for entry in _blocks(_block(subject.budget).get("baseline"))}
+        texts = {path: shown_at(root, name, path) for path in sorted(named)}
+    except Unreadable as exc:
+        subject.base = {"name": "", "budget": None, "texts": {}, "unread": str(exc)}
+        return
+    subject.base = {"name": name, "budget": then, "texts": texts, "unread": None}
+
+
+def read_budget_inputs(subject: Subject, root: str) -> None:
+    """The files the budget's globs match and what its commands print, without the base."""
+    budget = _block(subject.budget)
+    globs = [glob for held in _blocks(budget.get("classes")) for glob in _texts(held.get("files"))]
+    loaded = _block(budget.get("always_loaded"))
+    globs += _texts(loaded.get("frontmatter")) + _texts(loaded.get("rules"))
+    named = {_text(entry.get("file")) for entry in _blocks(budget.get("baseline"))}
+    for path in subject.tracked:
+        if path in subject.text or not (governed(path, globs) or path in named):
+            continue
+        try:
+            with open(os.path.join(root, path), encoding="utf-8") as handle:
+                subject.text[path] = handle.read()
+        except (OSError, UnicodeDecodeError) as exc:
+            subject.text[path] = exc
+    for entry in _blocks(loaded.get("commands")):
+        command = _text(entry.get("command"))
+        try:
+            ran = subprocess.run(shlex.split(command), cwd=root, input=_text(entry.get("input")),
+                                 capture_output=True, text=True, check=False)
+        except (OSError, ValueError) as exc:
+            subject.printed[command] = exc
+            continue
+        subject.printed[command] = (
+            ran.stdout if ran.returncode == 0
+            else Unreadable(f"it exited {ran.returncode}: {ran.stderr.strip()}")
+        )
+
+
+CHECKS: list[tuple[str, str, Callable[[Subject], list[str]]]] = [
     ("every governed document has a row", COMPUTED,
      check_every_governed_document_has_a_row),
     ("a document names only what its row allows", COMPUTED,
@@ -1268,21 +2047,23 @@ CHECKS = [
     ("a box diagram keeps its edges", COMPUTED, check_a_box_diagram_keeps_its_edges),
     ("a quoted sentence is still in its document", QUOTING,
      check_a_quoted_sentence_is_still_in_its_document),
+    ("a document keeps its budget", COMPUTED, check_a_document_keeps_its_budget),
+    ("the budget's base is read", COMPUTED, check_the_budgets_base_is_read),
 ]
 
 
-def run(subject: Subject) -> dict:
+def run(subject: Subject) -> dict[str, list[str]]:
     return {name: check(subject) for name, _kind, check in CHECKS}
 
 
-def warnings(subject: Subject) -> list:
+def warnings(subject: Subject) -> list[str]:
     """What the quoting kind obliges, said on every run rather than at the load.
 
     ⛔ **Both failure modes, in both directions**, because the one that matters is
     invisible: a project told only that quoting is fragile hears *this may go red
     on a reword* and not *this stays green when the claim is reversed*.
     """
-    said = []
+    said: list[str] = []
     # ⛔ The rows this project declines to enforce, counted on every run. Where
     # that is all of them, the three graph checks hold nothing and this is the
     # only place that says so -- a project reading their green as its documents
@@ -1316,6 +2097,181 @@ def warnings(subject: Subject) -> list:
     ]
 
 
+# --- copies: a run of words two governed documents share ----------------------
+#
+# ⛔ A report and never a check: it is not in `CHECKS`, it sets no exit status,
+# and nothing a copy turns out to be can turn a run red. The run length is the
+# project's (`documents.copied_words`) and no default is written here: absent,
+# the report does not run, and the run says so.
+
+
+class Copy(TypedDict):
+    """One run of words two governed documents carry verbatim."""
+
+    first: str
+    first_line: int
+    second: str
+    second_line: int
+    words: int
+    text: str
+
+
+def prose_words(text: str) -> list[tuple[int, str, int]]:
+    """Every word of a document's prose, as (segment, word, line).
+
+    ⛔ **A fenced line, a fence delimiter and a heading are not prose, and each
+    one ends a segment**, so a run can neither include one nor span one: a
+    command shown in two documents is an example rather than a copied rule, and
+    a heading repeated where it is cited is how a citation reads. A word is what
+    whitespace separates, compared exactly: the report is of verbatim copies.
+    """
+    inside, _open = fences(text)
+    lines = text.splitlines()
+    # ⛔ Frontmatter is the file's metadata, never its prose.
+    skipped: set[int] = set()
+    if lines and lines[0].strip() == "---":
+        for number, line in enumerate(lines[1:], 2):
+            if line.strip() in ("---", "..."):
+                skipped.update(range(1, number + 1))
+                break
+    found: list[tuple[int, str, int]] = []
+    segment = 0
+    paragraph: list[tuple[int, str]] = []
+
+    def flush(heading: bool) -> None:
+        if not heading:
+            found.extend(
+                (segment, word, number) for number, line in paragraph for word in line.split()
+            )
+        paragraph.clear()
+
+    for number, line in enumerate(lines, 1):
+        if number in skipped or number in inside or FENCE.match(line) or HEADING.match(line):
+            flush(False)
+            segment += 1
+        elif UNDERLINE.match(line):
+            # ⚠️ A setext underline makes the **whole paragraph** above it a
+            # heading, however many lines it wraps over; under a list item, a
+            # table row or a quote the same line is a thematic break instead.
+            flush(bool(paragraph) and not NOT_A_PARAGRAPH.match(paragraph[0][1]))
+            segment += 1
+        elif line.strip():
+            paragraph.append((number, line))
+        else:
+            flush(False)
+    flush(False)
+    return found
+
+
+def copies(subject: Subject) -> list[Copy]:
+    """Every maximal run of at least `copied_words` words two governed documents share.
+
+    Each window of that many words is keyed exactly. For each pair of documents,
+    the first one's windows the second also carries are walked in order, and
+    each is extended forward against the **first** place the second document
+    carries it, while the next word agrees, so one copy is one run however many
+    windows it spans. The words a run covers are not matched again.
+
+    ⚠️ Matched against one place and never against every pair of places: a
+    window repeated through two documents would otherwise be paired every way,
+    and the measured cost grew fourfold with each doubling of the repetition.
+    A run is reported once per pair, in the order the first document carries
+    it. ⛔ A run whose words lie inside a sentence a `quoted` entry declares is
+    left out: that copy is one the project already stated.
+    """
+    size = subject.copied_words
+    if size is None:
+        return []
+    streams: dict[str, list[tuple[int, str, int]]] = {}
+    for path in sorted(subject.set_now):
+        text = subject.read(path)
+        if not isinstance(text, Exception):
+            streams[path] = prose_words(text)
+    # Each window, to the places each document carries it, in order.
+    where: dict[tuple[str, ...], dict[str, list[int]]] = {}
+    for path, stream in streams.items():
+        for start in range(len(stream) - size + 1):
+            if stream[start][0] != stream[start + size - 1][0]:
+                continue
+            key = tuple(word for _segment, word, _line in stream[start:start + size])
+            where.setdefault(key, {}).setdefault(path, []).append(start)
+    starts: dict[tuple[str, str], set[int]] = {}
+    for places in where.values():
+        holders = sorted(places)
+        for index, first in enumerate(holders):
+            for second in holders[index + 1:]:
+                starts.setdefault((first, second), set()).update(places[first])
+    # Padded with a space each side, so a run lies inside a sentence word for
+    # word: a sentence carrying the run's first word as the end of a longer one
+    # does not exempt it.
+    quoted = [f" {flat(_text(entry.get('sentence')))} " for entry in subject.quoted]
+    found: list[Copy] = []
+    for (first, second), positions in sorted(starts.items()):
+        one, other = streams[first], streams[second]
+        covered = -1
+        for at in sorted(positions):
+            if at <= covered:
+                continue
+            key = tuple(word for _segment, word, _line in one[at:at + size])
+            there = where[key][second][0]
+            length = size
+            while (
+                at + length < len(one) and there + length < len(other)
+                and one[at + length][0] == one[at][0]
+                and other[there + length][0] == other[there][0]
+                and one[at + length][1] == other[there + length][1]
+            ):
+                length += 1
+            covered = at + length - 1
+            text = " ".join(word for _segment, word, _line in one[at:at + length])
+            if any(f" {text} " in sentence for sentence in quoted):
+                continue
+            found.append({
+                "first": first, "first_line": one[at][2],
+                "second": second, "second_line": other[there][2],
+                "words": length, "text": text,
+            })
+    return found
+
+
+def copy_report(subject: Subject) -> list[str]:
+    """The copies, grouped by pair of documents, the pair carrying most words first."""
+    if subject.copied_words is None:
+        return [
+            "copies: off -- `documents.copied_words` is not stated, so no run of words "
+            "two documents share is looked for. ⛔ Not a statement that nothing is copied."
+        ]
+    found = copies(subject)
+    pairs: dict[tuple[str, str], list[Copy]] = {}
+    for copy in found:
+        pairs.setdefault((copy["first"], copy["second"]), []).append(copy)
+    lines = [
+        f"copies: {len(found)} run(s) of {subject.copied_words} or more words carried "
+        f"verbatim by two governed documents, over {len(pairs)} pair(s). ⚠️ Reported and "
+        "never held: a copy may be a stock phrase or a citation's own wording, and only a "
+        "reader can tell a rule copied away from where it is stated."
+    ]
+    def most_words_first(
+        item: tuple[tuple[str, str], list[Copy]],
+    ) -> tuple[int, tuple[str, str]]:
+        return (-sum(copy["words"] for copy in item[1]), item[0])
+
+    def longest_first(copy: Copy) -> tuple[int, int, int]:
+        return (-copy["words"], copy["first_line"], copy["second_line"])
+
+    for (first, second), runs in sorted(pairs.items(), key=most_words_first):
+        lines.append(
+            f"  {first} <-> {second}: {len(runs)} run(s), "
+            f"{sum(c['words'] for c in runs)} words"
+        )
+        for copy in sorted(runs, key=longest_first):
+            lines.append(
+                f"    {copy['words']:>4} words  {first}:{copy['first_line']}  "
+                f"{second}:{copy['second_line']}  {copy['text'][:70]!r}"
+            )
+    return lines
+
+
 def hold(subject: Subject) -> int:
     """Run every check over one subject, print the verdict, and return the status.
 
@@ -1332,6 +2288,37 @@ def hold(subject: Subject) -> int:
         print()
         for warning in said:
             print(f"  warn  {warning}")
+    # ⛔ The footprint where no budget is stated, and the distance to each target
+    # where one is: a report, and never a verdict of its own (§ 38).
+    if subject.budget is None:
+        print("\n  size  no budget is stated (`documents.budget`), so no size is refused. "
+              "The footprint:")
+        for line in footprint(subject):
+            print(f"          {line}")
+    else:
+        print(f"\n  size  read against the base {subject.base['name'] or '(unread)'}:")
+        for line in budget_report(subject):
+            print(f"          {line}")
+        recommended = budget_recommendations(subject)
+        if recommended:
+            print("\n  size  recommended, and never refused: a size is not worth an "
+                  "instruction (§ 38):")
+            for line in recommended:
+                print(f"  warn  {line}")
+        # A budget stating no class holds no document to a size, so their footprint is
+        # printed as with no budget (§ 38).
+        if "classes" not in _block(subject.budget):
+            print("\n  size  the budget states no class, so no document's size is refused. "
+                  "The footprint:")
+            for line in footprint(subject):
+                print(f"          {line}")
+    # ⛔ Before the verdict and outside it: the copies are printed on the red
+    # path and the green one alike, and nothing here reads them to decide the
+    # status, which comes from `results` alone. The verdict is printed last, so
+    # a long report never pushes it out of the end of the log.
+    print()
+    for line in copy_report(subject):
+        print(f"  {line}")
     problems = [problem for found in results.values() for problem in found]
     if problems:
         print(f"\n{len(problems)} problem(s):\n")
@@ -1353,6 +2340,8 @@ def hold(subject: Subject) -> int:
         "every relative link reaches a file and a heading the index holds"
         + (f" or {len(subject.exempt)} exempt glob(s) cover" if subject.exempt else ""),
         "no forbidden name appears",
+        ("no size is refused, and every size above a target is printed as recommended"
+         if subject.budget is not None else "no size is held"),
         "and every one keeps its own blocks"
         + (
             ", its box diagrams' edges included" if subject.diagrams_held
@@ -1369,7 +2358,44 @@ def hold(subject: Subject) -> int:
     return 0
 
 
-def vendored_main(argv: list) -> int:
+# The checks a project governing no document still runs where it states a budget (§ 38).
+BUDGET_CHECKS = ("a document keeps its budget", "the budget's base is read")
+
+
+def budget_only(facet: Block) -> bool:
+    """Whether a facet governs no document and still states a budget, held alone (§ 38)."""
+    return facet.get("carrier") != LIST and facet.get("budget") is not None
+
+
+def hold_budget(subject: Subject) -> int:
+    """The budget's checks alone, for a project whose `documents.carrier` is `none` (§ 38).
+
+    ⛔ The same functions `hold` runs, over a subject with no governed document, so the
+    always-loaded total reads the same under either carrier.
+    """
+    problems: list[str] = []
+    for name, kind, check in CHECKS:
+        if name not in BUDGET_CHECKS:
+            continue
+        found = check(subject)
+        print(f"  {'FAIL' if found else 'ok  '}  [{kind:<10}] {name}")
+        problems.extend(found)
+    print(f"\n  size  read against the base {subject.base['name'] or '(unread)'}:")
+    for line in budget_report(subject):
+        print(f"          {line}")
+    for line in budget_recommendations(subject):
+        print(f"  warn  {line}")
+    if problems:
+        print(f"\n{len(problems)} problem(s):\n")
+        for problem in problems:
+            print(f"  - {problem}")
+        return 1
+    print("\nno document is governed (`documents.carrier: none`); the always-loaded total "
+          "was read, and a size above its ceiling is recommended, never refused.")
+    return 0
+
+
+def vendored_main(argv: list[str]) -> int:
     """The rendered copy's entry point: the facet rendered in, the checkout read.
 
     ⛔ **It reads no configuration and imports nothing of the toolkit's**, which
@@ -1393,8 +2419,11 @@ def vendored_main(argv: list) -> int:
         )
         return 2
     repository = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    root = os.path.normpath(os.path.join(repository, STATED["root"]))
-    return hold(read_subject(root, STATED["facet"]))
+    root = os.path.normpath(os.path.join(repository, _text(STATED["root"])))
+    facet = _block(STATED["facet"])
+    if budget_only(facet):
+        return hold_budget(read_subject(root, facet))
+    return hold(read_subject(root, facet))
 
 
 if __name__ == "__main__":
