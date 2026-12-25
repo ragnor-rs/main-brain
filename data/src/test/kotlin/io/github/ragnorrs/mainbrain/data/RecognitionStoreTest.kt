@@ -15,8 +15,11 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
 import io.github.ragnorrs.mainbrain.domain.record.IdentifierType
+import io.github.ragnorrs.mainbrain.domain.record.Membership
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Person
+import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -687,6 +690,30 @@ class RecognitionStoreTest {
     }
 
     @Test
+    fun `two people listed in one room at once are a forbidden pair, though neither wrote`(): Unit = runBlocking {
+        val one = writePerson("silent", "A Display Name", emptyList())
+        val other = writePerson("silent", "A Display Name", emptyList())
+        val room = writeRoom(emptyList())
+        conversations.recordMembership(room, listing(one, other))
+
+        val forbidden = messages.sharingAConversation(listOf(one, other)).single()
+
+        assertEquals(setOf(one, other), setOf(forbidden.first, forbidden.second))
+    }
+
+    @Test
+    fun `an account that replaced another in a room is no forbidden pair with it`(): Unit = runBlocking {
+        // One person who moved to a new account: the two were never there at once.
+        val before = writePerson("moved", "A Display Name", emptyList())
+        val after = writePerson("moved", "A Display Name", emptyList())
+        val room = writeRoom(emptyList())
+        conversations.recordMembership(room, listing(before))
+        conversations.recordMembership(room, listing(after))
+
+        assertTrue(messages.sharingAConversation(listOf(before, after)).isEmpty())
+    }
+
+    @Test
     fun `an account is never a forbidden pair with itself`(): Unit = runBlocking {
         // One account writing many messages in one room is the ordinary case, and a self-join
         // over its own rows is exactly where it would come back as its own hard negative.
@@ -757,6 +784,13 @@ class RecognitionStoreTest {
         )
         return room
     }
+
+    private fun listing(vararg members: ExternalId) = Membership(
+        account = SourceAccount(Source.TELEGRAM, SourceAccount.MAIN),
+        people = members.size,
+        members = members.toSet(),
+        complete = true,
+    )
 
     private fun phone() = Signal(SignalKind.PHONE, 1.0)
 

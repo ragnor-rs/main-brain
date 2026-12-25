@@ -397,7 +397,7 @@ A batch is a bundle of record updates, and messages are never free-floating:
 
 ```
 Batch {
-  conversations: [ Conversation { …, messages: [ Message { … } ] } ],
+  conversations: [ Conversation { …, messages: [ Message { … } ], membership? } ],
   persons:       [ Person   { … } ],
   documents:     [ Document { …, message_ref? } ],
   withdrawn:     [ record_id ]
@@ -496,6 +496,33 @@ pair and nothing else: it is not an event, so it has no source time, and its val
 part of its key, so a changed value is a different claim. A claim is never withdrawn —
 its last-seen standing still while its record's advances is what separates a current
 number from one abandoned years ago.
+
+### Who is in a conversation
+
+A conversation's membership is what its source says it is, and is held apart from who has
+written in it. It is two facts: how many people the source counts, and which of them it
+listed. Both are read through an account and held for it, because two accounts in one
+conversation are each told their own list.
+
+| Rule | Why |
+|---|---|
+| A member is named by record identifier, never by name | a displayed name is not identity, and the person record may arrive later |
+| Each stay is a period, with when it was first and last seen, and when it ended | nothing is deleted; somebody who comes back opens a new period |
+| Only a complete list ends a period, and only for the account that stated it | a short or refused list says nothing about whoever it leaves out |
+| The count is the source's number, never a count of the rows held | a list can be shorter than the conversation, and authorship measures who spoke |
+| A reading of members never moves the conversation's content time | its name has not changed, so nothing read from the name is owed again |
+
+**A person a list names becomes a person record**, by the same profile read an author gets,
+so somebody who has never written is a contact like any other and can be asked about by
+name. The people one pass asks about are bounded, and the rest follow on later passes.
+
+**For Telegram, a direct chat costs no request**: its identifier is the other person's, and
+the second member is the account the session reads through. A group or a channel is read at
+the pace history is read at, one a pass and ahead of the walk, once when the process starts
+and once a day after that. **A chat of more than 200 people keeps its number and no list**, and so
+does one whose list the platform does not show to a member. Somebody silent in such a chat is
+therefore not known from it. A topic states no membership of its own: the platform lists the
+members of the supergroup around it.
 
 ### The account a source was read through
 
@@ -1392,7 +1419,8 @@ Three rules decide whether this survives real data:
   pair to "different people".
 - **Hard negatives override the score.** Two person records that are simultaneously
   distinct members of one conversation are two humans, and no accumulation of weak
-  agreement may outvote that.
+  agreement may outvote that. Both having written in it says so, and so does both having
+  been listed in it at once, whether or not either wrote.
 - **Below the threshold a candidate pair is kept with its score** — not discarded, and
   not queued for a person to approve. The corpus grows, so a pair scoring halfway today
   crosses the line when a number appears on one side. Re-evaluation is triggered by a
@@ -1717,6 +1745,14 @@ conversation answer to the same name. They are matched as one subject — the co
 is the richer referent, and which the conversation is read from anyway. The test is that
 shared record identity and not the names agreeing, so a room somebody named after a person
 still competes with them.
+
+**A contact reaches the conversations they are in, and the ones they wrote in come first.** The
+order is the conversation with that person, then the threads they wrote in by when they last
+did, then the threads they are in and have not written in by when anybody last did. A room
+somebody only reads moves because others write in it, so ranked by recency alone it would
+displace the threads the subject took part in, and a question their own words answer would be
+answered from somebody else's. A membership that has ended reaches nothing, and neither does
+a conversation holding no message that may be shown.
 
 | Shape | Subject it accepts |
 |---|---|
@@ -2111,7 +2147,7 @@ person nobody named.
 with it.** A turn offered as material says who wrote it where the corpus names them and carries no
 name otherwise, for the reason recognition's own lines carry a name: a claim is kept only if it
 survives being read on its own, which is impossible where the model cannot tell who said anything. A
-shape following the threads a person appears in reads rooms they merely write in, so a stretch
+shape following the threads a person appears in reads rooms they merely sit in, so a stretch
 offered unattributed leaves the sender and the subject as the only agents available, and other
 participants' words are read as the subject's. Nothing downstream sees that: the grounding gate asks
 whether a cited span was retrieved and not whether it was the right span, which is the same
@@ -2301,8 +2337,8 @@ register and citable evidence cannot inherit those prohibitions.
 
 **What the rule is keyed on is the conversation a turn was said in, which is weaker than a claim
 about the whole material and is the claim that is true.** Only the route through a contact selects
-on authorship, so a thread reached through a client or a named conversation may be one the
-counterpart never wrote in, and a register example comes from outside the followed threads
+threads the counterpart is in, so one reached through a client or a named conversation may be one
+they were never in, and a register example comes from outside the followed threads
 altogether. Asserting the other party was present for everything marked as the sender's own would
 be false on those routes, and false in the direction that withholds material its readers never
 received — the defect inverted. It is also the question the rule needs, because a draft is composed

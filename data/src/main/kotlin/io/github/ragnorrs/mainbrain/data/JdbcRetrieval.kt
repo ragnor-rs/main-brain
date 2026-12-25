@@ -41,7 +41,7 @@ import java.util.UUID
 class JdbcRetrieval(private val database: Database) : Retrieval {
 
     /**
-     * Named conversations, then a client's own, then what the subject's contacts wrote in.
+     * Named conversations, then a client's own, then what the subject's contacts are in.
      *
      * The first two come out of the referents and need no query; only the third does, because a
      * contact is reached through the person record behind it and the threads that record appears in
@@ -65,11 +65,11 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                     statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
                 }
             }
-            val authored = if (contacts.isEmpty()) {
+            val reached = if (contacts.isEmpty()) {
                 emptyList()
             } else {
                 // Resolved to whole clusters first: a contact identifier names an account, and the
-                // threads a human writes in are the threads any of their accounts writes in. The head
+                // threads a human is in are the threads any of their accounts is in. The head
                 // travels with each row so the per-subject bound stays per human rather than becoming
                 // one allowance per account.
                 val cluster = connection.clustersOf(contacts).toList()
@@ -82,7 +82,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                     statement.executeQuery().use { rows -> rows.collect { it.toExternalId() } }
                 }
             }
-            (named + ofClients + authored).distinct()
+            (named + ofClients + reached).distinct()
         }
     }
 
@@ -621,22 +621,60 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                                AND c.record_native_id = m.author_native_id
         """.trimIndent()
 
+        /**
+         * The threads each human reaches, the ones they wrote in ahead of the ones they only sit in.
+         *
+         * **Written in first, whatever the recency**, after the conversation that is theirs. A
+         * silent room moves because other people write in it, so ordered by recency alone it would
+         * push out threads the subject took part in, and a question their own words answer would be
+         * answered from somebody else's.
+         *
+         * Only a membership that has not ended reaches a thread, and only a thread holding a message
+         * a reader may be shown: an empty one would spend a place under the bound on nothing.
+         */
         val CONTACT_CONVERSATIONS = """
             SELECT source, native_id FROM (
-                SELECT cv.source,
-                       cv.native_id,
+                SELECT reached.source,
+                       reached.native_id,
                        row_number() OVER (
-                           PARTITION BY cluster.head
-                           ORDER BY bool_or(cv.source = c.record_source
-                                        AND split_part(cv.native_id, '/', 1) = c.record_native_id) DESC,
-                                    max(m.source_time) DESC
+                           PARTITION BY reached.head
+                           ORDER BY reached.theirs DESC,
+                                    reached.wrote_at IS NULL,
+                                    coalesce(reached.wrote_at, moved.at) DESC
                        ) AS rank
-                FROM unnest(?::uuid[], ?::uuid[]) AS cluster (member, head)
-                JOIN contact c ON c.id = cluster.member
-                JOIN message m ON m.author_source = c.record_source
-                              AND m.author_native_id = c.record_native_id
-                JOIN conversation cv ON cv.id = m.conversation_id
-                GROUP BY cluster.head, cv.source, cv.native_id
+                FROM (
+                    SELECT cluster.head,
+                           cv.id,
+                           cv.source,
+                           cv.native_id,
+                           bool_or(cv.source = c.record_source
+                               AND split_part(cv.native_id, '/', 1) = c.record_native_id) AS theirs,
+                           max(thread.wrote_at) AS wrote_at
+                    FROM unnest(?::uuid[], ?::uuid[]) AS cluster (member, head)
+                    JOIN contact c ON c.id = cluster.member
+                    CROSS JOIN LATERAL (
+                        SELECT m.conversation_id, m.source_time AS wrote_at
+                        FROM message m
+                        WHERE m.author_source = c.record_source
+                          AND m.author_native_id = c.record_native_id
+                        UNION ALL
+                        SELECT cm.conversation_id, NULL::timestamptz
+                        FROM conversation_member cm
+                        WHERE cm.person_source = c.record_source
+                          AND cm.person_native_id = c.record_native_id
+                          AND cm.ended_at IS NULL
+                    ) thread
+                    JOIN conversation cv ON cv.id = thread.conversation_id
+                    GROUP BY cluster.head, cv.id, cv.source, cv.native_id
+                ) reached
+                LEFT JOIN LATERAL (
+                    SELECT max(m.source_time) AS at
+                    FROM message m
+                    WHERE reached.wrote_at IS NULL
+                      AND m.conversation_id = reached.id
+                      AND m.withdrawn_at IS NULL
+                ) moved ON true
+                WHERE reached.wrote_at IS NOT NULL OR moved.at IS NOT NULL
             ) ranked
             WHERE rank <= ?
             ORDER BY rank

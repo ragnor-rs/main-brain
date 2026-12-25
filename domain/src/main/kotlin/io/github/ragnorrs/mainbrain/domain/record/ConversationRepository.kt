@@ -24,6 +24,22 @@ interface ConversationRepository {
      */
     suspend fun upsert(conversation: Conversation)
 
+    /**
+     * Record who [membership] says is in [conversation], which has to be stored already.
+     *
+     * Somebody listed again has their last-seen advanced. Somebody a complete list no longer names
+     * is recorded as having left, by the account whose list it was and no other, and stays readable
+     * with the period they were present. The conversation's own content time does not move: who is
+     * in it is not what it is, and nothing derived from its name is owed again.
+     */
+    suspend fun recordMembership(conversation: ExternalId, membership: Membership)
+
+    /** Every period anybody was in this conversation, those that ended included. */
+    suspend fun membershipOf(conversation: ExternalId): List<MembershipPeriod>
+
+    /** How many people this conversation holds, as its source last said, or `null` where it has not. */
+    suspend fun peopleIn(conversation: ExternalId): Int?
+
     /** The conversation with this external identifier, with its claims, or `null`. */
     suspend fun find(externalId: ExternalId): Conversation?
 

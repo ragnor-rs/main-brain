@@ -214,6 +214,33 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
         return request(TdApi.GetMe()).id
     }
 
+    override suspend fun members(chatId: Long, limit: Int): TelegramMembership? {
+        refuseIfAPersonIsNeeded()
+        return when (val type = chat(chatId)?.type) {
+            // The whole list arrives with the group, and is empty for one this account has left.
+            is TdApi.ChatTypeBasicGroup -> request(TdApi.GetBasicGroupFullInfo(type.basicGroupId)).members
+                ?.takeIf { it.isNotEmpty() }
+                ?.toShape(counted = null)
+            is TdApi.ChatTypeSupergroup -> supergroupMembers(type.supergroupId, limit)
+            else -> null
+        }
+    }
+
+    /**
+     * The number first and the list only where it is short enough to ask for and ours to see.
+     *
+     * One request for the list and never a second page, so what a reading costs does not depend on
+     * the group. The protocol states no number as zero.
+     */
+    private suspend fun supergroupMembers(supergroupId: Long, limit: Int): TelegramMembership? {
+        val group = request(TdApi.GetSupergroupFullInfo(supergroupId))
+        if (!group.canGetMembers || group.memberCount > limit) {
+            return group.memberCount.takeIf { it > 0 }?.let { TelegramMembership(people = it) }
+        }
+        val listed = request(TdApi.GetSupergroupMembers(supergroupId, TdApi.SupergroupMembersFilterRecent(), 0, limit))
+        return listed.members.orEmpty().toShape(counted = listed.totalCount)
+    }
+
     override suspend fun people(userIds: Set<Long>): List<TelegramPerson> {
         refuseIfAPersonIsNeeded()
         return userIds.mapNotNull { userId ->

@@ -81,6 +81,8 @@ TABLES = (
     "client_admission",
     "client",
     "message",
+    "conversation_member",
+    "conversation_size",
     "conversation",
     "person",
     "document",

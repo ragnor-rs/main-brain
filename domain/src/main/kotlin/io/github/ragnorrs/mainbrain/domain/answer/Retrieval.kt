@@ -44,7 +44,8 @@ interface Retrieval {
      * clients and conversations, and resolving each kind to the conversations behind it is one query
      * against the store and three round trips from here. A contact is reached through the person
      * record behind it, a client through the conversation it was read from, and a conversation is
-     * itself.
+     * itself. A contact reaches the conversations they are in and not only the ones they wrote in, so
+     * somebody who only reads a thread is still answered from it.
      *
      * **A body of work reaches nothing of its own and needs nothing here.** It is composed from its
      * strands and they travel with it as [Subject.context] — each a client and the conversation that
@@ -61,7 +62,8 @@ interface Retrieval {
      * somebody named comes first; then, for a person, the one-to-one conversation with them, however
      * long it has been quiet — it is the thread that is *with* the subject rather than one they
      * happen to write in, and under a bound of a few threads recency alone would let rooms crowd it
-     * out. Everything else is most recently active first. Empty for the inbox, which has nothing
+     * out. Then the threads they wrote in, most recently active first, and after those the ones they
+     * are in and have not written in, in the same order. Empty for the inbox, which has nothing
      * behind it: that is its scope rather than a failure to resolve it.
      */
     suspend fun conversationsOf(subject: Subject, threads: Int): List<ExternalId>

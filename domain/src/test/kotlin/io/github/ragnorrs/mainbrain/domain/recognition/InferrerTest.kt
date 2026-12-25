@@ -3566,7 +3566,7 @@ class InferrerTest {
 
         override suspend fun identifiersOf(externalId: ExternalId): List<ObservedIdentifier> = unexpected()
 
-        override suspend fun sharingAConversation(authors: List<ExternalId>): List<Pair<ExternalId, ExternalId>> =
+        override suspend fun sharingAConversation(people: List<ExternalId>): List<Pair<ExternalId, ExternalId>> =
             unexpected()
 
         // A withdrawal is the source's statement, carried by ingestion. This pass reads the

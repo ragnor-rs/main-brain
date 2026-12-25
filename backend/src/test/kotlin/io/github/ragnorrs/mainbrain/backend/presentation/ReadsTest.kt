@@ -135,6 +135,18 @@ class ReadsTest {
     }
 
     @Test
+    fun `how many people a conversation holds is its source's number, absent where it gave none`(): Unit =
+        testApplication {
+            serving(Corpus())
+
+            val room = asked(CONVERSATION) { parameter("id", conversationId(ROOM)) }.body<ConversationRead>()
+            val quiet = asked(CONVERSATION) { parameter("id", conversationId(QUIET_ROOM)) }.body<ConversationRead>()
+
+            assertEquals(5, room.people)
+            assertNull(quiet.people)
+        }
+
+    @Test
     fun `a conversation longer than the page says there is more, and returns its tail`(): Unit = testApplication {
         serving(Corpus())
 
@@ -516,6 +528,7 @@ class ReadsTest {
                     directory = corpus,
                     lookup = if (lookup) Lookup(corpus, corpus) else null,
                     conversation = corpus::conversation,
+                    people = corpus::peopleIn,
                     clock = Clock.fixed(NOW, ZoneOffset.UTC),
                 ),
             )
@@ -575,6 +588,12 @@ class ReadsTest {
                     Conversation(externalId = QUIET_ROOM, kind = ConversationKind.GROUP, name = "A Quiet Room")
                 else -> null
             }
+        }
+
+        /** More than ever wrote in the room, and unknown for the quiet one. */
+        suspend fun peopleIn(id: ExternalId): Int? {
+            reads++
+            return 5.takeIf { id == ROOM }
         }
 
         override suspend fun recentMessages(conversations: List<ExternalId>, perConversation: Int): List<Message> {

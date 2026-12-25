@@ -432,12 +432,9 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
      * The contact is what survives, because it is the richer referent: it is an entity, so the
      * derived layer can be narrowed by it, and it carries the handle that tells two people of one
      * name apart. [JdbcRetrieval.conversationsOf] reaches that same direct chat from the contact and
-     * reads it ahead of every other thread, so dropping the candidate costs the answer nothing —
-     * with one condition worth knowing, because the reach is through authorship: a chat the person
-     * never wrote in is not among a contact's threads at all. Somebody who was messaged and never
-     * replied is therefore answered from what the derived layer holds about them and not from the
-     * thread. That was unreachable before this collapse too, since the menu it produced could not
-     * be answered.
+     * reads it ahead of every other thread, so dropping the candidate costs the answer nothing.
+     * That holds for somebody who was messaged and never replied, because the reach is through who
+     * is in a chat as well as who wrote in it.
      */
     private fun List<Match>.withoutDirectChats(): List<Match> {
         val people = mapNotNull { it.contactRecord() }.toSet()

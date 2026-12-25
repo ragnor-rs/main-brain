@@ -54,7 +54,8 @@ internal const val SEARCH = "/index/search"
  *
  * [conversation] is the record a conversation identifier names, or `null` where the corpus holds
  * none — a function rather than the record port, which also writes. It is what tells a conversation
- * nobody holds from one holding no message this surface may show.
+ * nobody holds from one holding no message this surface may show. [people] is how many are in one,
+ * or `null` where its source has not said, and is a function for the same reason.
  *
  * [clock] places the event windows. A parameter so the suite can stand at a fixed instant.
  */
@@ -63,6 +64,7 @@ internal class Reads(
     val directory: Directory,
     val lookup: Lookup?,
     val conversation: suspend (ExternalId) -> Conversation?,
+    val people: suspend (ExternalId) -> Int?,
     val clock: Clock = Clock.systemUTC(),
 )
 
@@ -129,6 +131,7 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
             withoutText = share.withoutText,
             attachments = share.attachments,
             unrecorded = share.unrecorded,
+            people = reads.people(named.record),
         ),
     )
 }

@@ -262,7 +262,7 @@ class IndexerTest {
         override suspend fun identifiersOf(externalId: ExternalId): List<ObservedIdentifier> = emptyList()
 
         override suspend fun sharingAConversation(
-            authors: List<ExternalId>,
+            people: List<ExternalId>,
         ): List<Pair<ExternalId, ExternalId>> = emptyList()
 
         // Ingestion's business, not the indexer's: these tests drive the derived pass, which

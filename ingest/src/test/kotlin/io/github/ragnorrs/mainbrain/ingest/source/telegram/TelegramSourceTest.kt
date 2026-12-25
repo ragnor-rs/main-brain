@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
@@ -98,6 +99,10 @@ class TelegramSourceTest {
             title = title,
             lastMessageAt = newest,
         )
+
+    private fun group(id: Long) = TelegramConversation(chatId = id, kind = TelegramConversationKind.GROUP)
+
+    private fun person(id: Long) = ExternalId(Source.TELEGRAM, "$id")
 
     /**
      * The plan a previous process left behind: this unit walked to the end and complete to a time.
@@ -909,7 +914,7 @@ class TelegramSourceTest {
         client.feed(TelegramChange.Upserted(message(100, 10, author = 77)))
         telegram.next()
 
-        assertEquals(listOf(setOf(ScriptedTelegramClient.SIGNED_IN_AS), setOf(77L)), client.peopleAsks)
+        assertEquals(listOf(setOf(ScriptedTelegramClient.SIGNED_IN_AS), setOf(100L), setOf(77L)), client.peopleAsks)
     }
 
     /**
@@ -970,6 +975,117 @@ class TelegramSourceTest {
         val marked = telegram.next()!!.persons.single()
         assertEquals(ExternalId(Source.TELEGRAM, "900"), marked.externalId)
         assertEquals(true, marked.isSelf)
+    }
+
+    /**
+     * A counterparty who has written nothing is still a person the corpus holds.
+     *
+     * Read off the chat's own identifier, so it costs no request: the only question asked is for
+     * the profile.
+     */
+    @Test
+    fun `a direct chat states both people in it, whoever has written`(): Unit = runBlocking {
+        client.chats = listOf(chat(100))
+        client.profiles = mapOf(100L to TelegramPerson(100, displayName = "somebody silent"))
+        client.archive = mapOf(100L to listOf(message(100, 1, author = ScriptedTelegramClient.SIGNED_IN_AS)))
+
+        val batch = source().next()!!
+
+        val membership = batch.conversations.single().membership!!
+        assertEquals(setOf(person(100), person(ScriptedTelegramClient.SIGNED_IN_AS)), membership.members)
+        assertEquals(2, membership.people)
+        assertTrue(membership.complete)
+        assertEquals(listOf("somebody silent"), batch.persons.mapNotNull { it.displayName })
+        assertTrue(client.memberAsks.isEmpty())
+    }
+
+    @Test
+    fun `a group states who is in it, and everybody there gets a person record`(): Unit = runBlocking {
+        client.chats = listOf(group(-500))
+        client.members = mapOf(-500L to TelegramMembership(people = 2, userIds = setOf(77, 78), complete = true))
+        client.profiles = mapOf(
+            77L to TelegramPerson(77, displayName = "somebody silent"),
+            78L to TelegramPerson(78, displayName = "somebody else"),
+        )
+
+        val batch = source().next()!!
+
+        val membership = batch.conversations.single().membership!!
+        assertEquals(setOf(person(77), person(78)), membership.members)
+        assertEquals(MAIN, membership.account)
+        assertEquals(setOf(person(77), person(78)), batch.persons.map { it.externalId }.toSet())
+    }
+
+    /** One a pass, once each, and again only when the list is old enough to have changed. */
+    @Test
+    fun `each group's members are read once and again after a day`(): Unit = runBlocking {
+        client.chats = listOf(group(-500), group(-600))
+        client.members = listOf(-500L, -600L).associateWith {
+            TelegramMembership(people = 1, userIds = setOf(77), complete = true)
+        }
+        val telegram = source()
+        repeat(4) { telegram.next() }
+        assertEquals(listOf(-500L, -600L), client.memberAsks)
+
+        clock.advance(1.days)
+        repeat(3) { telegram.next() }
+
+        assertEquals(listOf(-500L, -600L, -500L, -600L), client.memberAsks)
+    }
+
+    /** A batch the corpus has not acknowledged is one a crash can lose, so nothing is settled by it. */
+    @Test
+    fun `a wait stated over the members costs the pass and leaves the group owed`(): Unit = runBlocking {
+        client.chats = listOf(group(-500))
+        client.members = mapOf(-500L to TelegramMembership(people = 9))
+        client.faultOnMembers = TelegramFloodWait(30.seconds)
+        val telegram = source()
+
+        assertNull(telegram.next())
+        assertEquals(0, client.drains)
+        clock.advance(31.seconds)
+
+        assertEquals(9, telegram.next()!!.conversations.single().membership!!.people)
+    }
+
+    @Test
+    fun `a group the platform will not describe is passed over and still read`(): Unit = runBlocking {
+        client.chats = listOf(group(-500), group(-600))
+        client.archive = mapOf(-500L to listOf(message(-500, 1)))
+        client.members = mapOf(-600L to TelegramMembership(people = 1, userIds = setOf(77), complete = true))
+        client.faultOnMembers = TelegramRequestFailed("not a member")
+        val telegram = source()
+
+        val first = telegram.next()!!.conversations.associateBy { it.conversation.externalId.nativeId }
+        assertNull(first.getValue("-500").membership)
+        assertEquals(listOf("-500/1"), nativeIds(first.getValue("-500")))
+
+        assertEquals("-600", telegram.next()!!.conversations.single().conversation.externalId.nativeId)
+    }
+
+    /** One pass can meet everybody an account has ever written to. */
+    @Test
+    fun `profiles of people met are asked for a page at a time until none is left`(): Unit = runBlocking {
+        client.chats = (1L..5L).map { chat(it) }
+        client.profiles = (1L..5L).associateWith { TelegramPerson(it, displayName = "person $it") }
+        val telegram = source(limits = limits().copy(profilePage = 2))
+
+        val met = (1..3).flatMap { telegram.next()!!.persons.map { person -> person.externalId.nativeId } }
+
+        assertEquals((1..5).map { "$it" }, met)
+    }
+
+    @Test
+    fun `a refusal over people met costs no author their profile and no later pass its batch`(): Unit = runBlocking {
+        client.chats = listOf(chat(100))
+        client.archive = mapOf(100L to listOf(message(100, 1, author = 77)))
+        client.profiles = mapOf(77L to TelegramPerson(77, displayName = "an author"))
+        client.faultOnPeopleIncluding = 100
+        val telegram = source()
+
+        assertEquals(listOf(person(77)), telegram.next()!!.persons.map { it.externalId })
+        client.feed(TelegramChange.Upserted(message(100, 9)))
+        assertEquals(listOf("100/9"), nativeIds(telegram.next()!!.conversations.single()))
     }
 
     @Test
@@ -1056,7 +1172,7 @@ class TelegramSourceTest {
         // it only the pending acknowledgement would be under test, and the cache it feeds could be
         // left uncleared with this test still green.
         telegram.next()
-        assertEquals(listOf(setOf(ScriptedTelegramClient.SIGNED_IN_AS), setOf(77L)), client.peopleAsks)
+        assertEquals(listOf(setOf(ScriptedTelegramClient.SIGNED_IN_AS), setOf(100L), setOf(77L)), client.peopleAsks)
 
         telegram.reread(unit)
         client.feed(TelegramChange.Upserted(message(100, 10, author = 77)))
@@ -1066,7 +1182,7 @@ class TelegramSourceTest {
         // through is in that ask as well, because clearing what was fetched forgets it too — and
         // re-sending a record with the mark on it is what a re-read of this field would be.
         val own = ScriptedTelegramClient.SIGNED_IN_AS
-        assertEquals(listOf(setOf(own), setOf(77L), setOf(77L, own)), client.peopleAsks)
+        assertEquals(listOf(setOf(own), setOf(100L), setOf(77L), setOf(77L, own), setOf(100L)), client.peopleAsks)
     }
 
     /**

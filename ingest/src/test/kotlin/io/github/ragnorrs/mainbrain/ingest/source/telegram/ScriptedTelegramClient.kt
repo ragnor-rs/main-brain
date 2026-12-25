@@ -32,6 +32,8 @@ internal class ScriptedTelegramClient(
      * [faultOnAccount], because that is the state the adapter has to leave a mark unset for.
      */
     var account: Long = SIGNED_IN_AS,
+    /** Who is in each group, for the ones the platform will say anything about. */
+    var members: Map<Long, TelegramMembership> = emptyMap(),
 ) : TelegramClient {
 
     private val feed = mutableListOf<TelegramChange>()
@@ -51,6 +53,12 @@ internal class ScriptedTelegramClient(
     val positionAsks = mutableListOf<Pair<Long, Instant>>()
 
     val peopleAsks = mutableListOf<Set<Long>>()
+
+    /** Every chat whose members were asked for, in order. */
+    val memberAsks = mutableListOf<Long>()
+
+    /** Thrown by the next question about a chat's members, once. */
+    var faultOnMembers: Exception? = null
 
     /** Every time the adapter asked which account the session reads through. */
     var accountAsks = 0
@@ -73,6 +81,9 @@ internal class ScriptedTelegramClient(
 
     /** Thrown by the next profile lookup, once. */
     var faultOnPeople: Exception? = null
+
+    /** Refuse every profile lookup naming this person, as one the platform will not give does. */
+    var faultOnPeopleIncluding: Long? = null
 
     /** Thrown by every chat-list request while set, as a session that is not signed in does. */
     var faultOnChats: Exception? = null
@@ -131,12 +142,22 @@ internal class ScriptedTelegramClient(
             ?.messageId
     }
 
+    override suspend fun members(chatId: Long, limit: Int): TelegramMembership? {
+        memberAsks += chatId
+        faultOnMembers?.let {
+            faultOnMembers = null
+            throw it
+        }
+        return members[chatId]
+    }
+
     override suspend fun people(userIds: Set<Long>): List<TelegramPerson> {
         peopleAsks += userIds
         faultOnPeople?.let {
             faultOnPeople = null
             throw it
         }
+        if (faultOnPeopleIncluding in userIds) throw TelegramRequestFailed("the profile is not given")
         return userIds.mapNotNull { profiles[it] }
     }
 

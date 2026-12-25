@@ -33,8 +33,14 @@ data class Batch(
     val withdrawn: List<ExternalId> = emptyList(),
 )
 
-/** A conversation's header together with whichever of its messages this batch carries. */
+/**
+ * A conversation's header together with whichever of its messages this batch carries.
+ *
+ * [membership] is who is in it, where the source has just said so. `null` is *not stated in this
+ * batch* and never *nobody is in it*.
+ */
 data class ConversationUpdate(
     val conversation: Conversation,
     val messages: List<Message> = emptyList(),
+    val membership: Membership? = null,
 )

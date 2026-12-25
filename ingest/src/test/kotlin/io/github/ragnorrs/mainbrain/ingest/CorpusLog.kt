@@ -11,6 +11,7 @@ import io.github.ragnorrs.mainbrain.domain.record.Document
 import io.github.ragnorrs.mainbrain.domain.record.DocumentRepository
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Identifier
+import io.github.ragnorrs.mainbrain.domain.record.Membership
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.Person
@@ -36,6 +37,12 @@ internal class CorpusLog {
     val messages = mutableListOf<Pair<ExternalId, List<Message>>>()
     val persons = mutableListOf<Person>()
     val documents = mutableListOf<Document>()
+
+    /** Who was said to be in each conversation, in the order the calls arrived. */
+    val memberships = mutableListOf<Pair<ExternalId, Membership>>()
+
+    /** How many persons had been written when each of those arrived. */
+    val personsBeforeMembership = mutableListOf<Int>()
 
     /** Identifiers recorded as withdrawn, flattened in the order the calls arrived. */
     val withdrawn = mutableListOf<ExternalId>()
@@ -64,6 +71,15 @@ internal class LoggingConversationRepository(private val log: CorpusLog) : Conve
         log.conversations += conversation
     }
 
+    /** Refuses a conversation it has not seen written, as the store does. */
+    override suspend fun recordMembership(conversation: ExternalId, membership: Membership) {
+        if (log.conversations.none { it.externalId == conversation }) throw UnknownConversation(conversation)
+        log.memberships += conversation to membership
+        log.personsBeforeMembership += log.persons.size
+    }
+
+    override suspend fun membershipOf(conversation: ExternalId) = unread()
+    override suspend fun peopleIn(conversation: ExternalId) = unread()
     override suspend fun find(externalId: ExternalId): Conversation = unread()
     override suspend fun timesOf(externalId: ExternalId) = unread()
     override suspend fun identifiersOf(externalId: ExternalId) = unread()
@@ -97,7 +113,7 @@ internal class LoggingMessageRepository(private val log: CorpusLog) : MessageRep
     override suspend fun conversationsOf(messages: List<ExternalId>) = unread()
     override suspend fun timesOf(externalId: ExternalId) = unread()
     override suspend fun identifiersOf(externalId: ExternalId) = unread()
-    override suspend fun sharingAConversation(authors: List<ExternalId>) = unread()
+    override suspend fun sharingAConversation(people: List<ExternalId>) = unread()
 }
 
 internal class LoggingPersonRepository(private val log: CorpusLog) : PersonRepository {

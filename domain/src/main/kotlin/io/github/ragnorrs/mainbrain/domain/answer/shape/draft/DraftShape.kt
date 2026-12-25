@@ -213,8 +213,8 @@ class DraftShape(
          *
          * **What makes the rule applicable is the conversation a turn was said in, which is a
          * marker the material carries.** The weaker claim is deliberate: only the contact route
-         * through [Retrieval.conversationsOf] selects on authorship, so a thread reached through a
-         * client or a named conversation may be one the counterpart never wrote in, and a register
+         * through [Retrieval.conversationsOf] selects threads the counterpart is in, so one reached
+         * through a client or a named conversation may be one they were never in, and a register
          * example comes from outside the followed threads entirely. *Was the sender's turn read by
          * the people this draft is going to* is therefore answered per conversation rather than by
          * a universal over the material — which is also the question the rule needs, since most of
@@ -710,7 +710,7 @@ private class RetrieveDraft(
 
         // What the corpus holds about every turn this shape has in hand, in one read for both kinds
         // at once. **This shape reads more threads than any other and is the one that needs it
-        // most**: the threads past the first are rooms the counterpart happens to write in, so an
+        // most**: the threads past the first are rooms the counterpart happens to be in, so an
         // unattributed stretch of one of them is read as the counterpart's own words — a draft
         // replying to things they never said, cited correctly and passed clean by the grounding
         // gate.

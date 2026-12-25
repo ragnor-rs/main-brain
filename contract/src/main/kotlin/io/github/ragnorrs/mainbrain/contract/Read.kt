@@ -20,6 +20,9 @@ import kotlinx.serialization.Serializable
  * the page's: how many messages it holds, how many of them carry no text, how many of those carried
  * an attachment, and how many record no kind at all — which is unknown, not absent. A thread
  * conducted largely in pictures says so here rather than reading as a quiet one.
+ *
+ * [people] is how many are in the conversation, as its source said, whoever has written in it.
+ * Absent where the source has not said.
  */
 @Serializable
 data class ConversationRead(
@@ -31,6 +34,7 @@ data class ConversationRead(
     val withoutText: Int,
     val attachments: Int,
     val unrecorded: Int,
+    val people: Int? = null,
 )
 
 /**

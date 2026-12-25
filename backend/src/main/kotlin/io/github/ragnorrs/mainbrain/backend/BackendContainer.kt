@@ -232,6 +232,7 @@ internal class BackendContainer private constructor(
         directory = JdbcDirectory(database),
         lookup = embeddings?.let { Lookup(embeddings = it, index = JdbcIndexRepository(database)) },
         conversation = JdbcConversationRepository(database)::find,
+        people = JdbcConversationRepository(database)::peopleIn,
     )
 
     /**

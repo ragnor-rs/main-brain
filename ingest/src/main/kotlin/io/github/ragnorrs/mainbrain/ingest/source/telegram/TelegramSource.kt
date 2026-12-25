@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory
 import java.time.Clock
 import java.time.Instant
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
@@ -101,6 +102,9 @@ internal class TelegramSource(
      * batch to leave behind.
      */
     private var signedInAs: Long? = null
+
+    /** Whose members are due to be read, and who has been met there and not yet asked about. */
+    private val memberships = Memberships(limits.membersEvery)
 
     /** Work units this process has already registered with the plan, for the same reason. */
     private val planned = mutableSetOf<WorkUnitId>()
@@ -269,6 +273,7 @@ internal class TelegramSource(
         // it exactly as it was.
         if (unit != null && plan.planFor(account, unit) == null) throw UnknownWorkUnit(unit)
         fetched.clear()
+        memberships.forget()
         // And the headers, for the same reason the profiles go: a re-read asked for because a
         // header field was never captured would otherwise skip every conversation whose history is
         // finished and whose chat is quiet, which is most of them.
@@ -276,7 +281,7 @@ internal class TelegramSource(
         // What an unacknowledged batch would license us to stop sending goes with them. Clearing
         // only what is already believed would let the pending acknowledgement reinstate the belief
         // one ask later — the same hole one field along.
-        unacknowledged = unacknowledged?.copy(people = emptySet(), offered = emptyMap())
+        unacknowledged = unacknowledged?.copy(people = emptySet(), offered = emptyMap(), membersOf = null)
         if (unit == null) {
             plan.reopen(account)
             cursors.clear()
@@ -334,6 +339,9 @@ internal class TelegramSource(
         // Before either walk and after the enumeration, which is the only moment both halves of
         // the comparison are in hand and nothing has been consumed yet.
         findFrontGaps(listed)
+        // Before the walks too, for the reason they come before the drain: a wait stated here costs a
+        // pass with nothing consumed in it.
+        val stated = readMembers(listed)
         // A gap first, when there is one. It is the bounded work and the material an answer reads.
         val gap = catchUp()
         val walked = if (gap == null) readHistory(listed) else walkGap(gap.first, gap.second)
@@ -345,14 +353,7 @@ internal class TelegramSource(
 
         val placed = place(held.latest(), listed)
         val carried = placed.carried
-        val updates = listed.values
-            .filter { it.key() in carried || it.headerIsNews() }
-            .map { conversation ->
-                ConversationUpdate(
-                    conversation = conversation.toRecord(account),
-                    messages = carried[conversation.key()].orEmpty().map { it.toRecord(account) },
-                )
-            }
+        val updates = updatesOf(listed.values, carried, stated, self)
         val ground = walked.groundReached(carried)
         // A page the platform would not describe a conversation for earns no ground — and, left at
         // that, nothing else: the plan offers the least-failed unit first, so the same unit would
@@ -386,7 +387,7 @@ internal class TelegramSource(
         // wrote — which, on a walk that has finished and a chat that has gone quiet, is never. It is
         // asked for once like any other profile: [fetched] is what stops a second ask.
         val wanted = (carried.values.flatten().mapNotNull { it.authorId } + listOfNotNull(self)).toSet()
-        val profiles = profiles(wanted - fetched, self)
+        val profiles = profiles(wanted - fetched, self) + membersProfiles(known = fetched + wanted, self)
         // A withdrawal whose message is still waiting waits with it. The two buffers were emptied
         // together while nothing was ever kept, and keeping one without the other loses the
         // statement: the message is not in the batch, so the store matches no row, and when the
@@ -409,6 +410,7 @@ internal class TelegramSource(
             front = front,
             people = profiles.asked,
             offered = listed,
+            membersOf = stated?.first?.chatId,
         )
         // **Profiles count towards a batch being worth sending.** A pass that carried no message
         // can still have something to say — the account this session reads through is asked for
@@ -418,6 +420,30 @@ internal class TelegramSource(
             it.conversations.isNotEmpty() || it.withdrawn.isNotEmpty() || it.persons.isNotEmpty()
         }
     }
+
+    /**
+     * The conversations this pass has something to say about, each with its messages and its members.
+     *
+     * One is carried for its messages, for a header the store has not been handed, or for being the
+     * chat whose members this pass read ([stated]).
+     */
+    private fun updatesOf(
+        listed: Collection<TelegramConversation>,
+        carried: Map<ConversationKey, List<TelegramMessage>>,
+        stated: Pair<ConversationKey, TelegramMembership>?,
+        self: Long?,
+    ): List<ConversationUpdate> = listed
+        .filter { it.key() in carried || it.key() == stated?.first || it.headerIsNews() }
+        .map { conversation ->
+            val membership = stated?.takeIf { (of, _) -> of == conversation.key() }?.second
+                ?: conversation.directMembership(self)
+            memberships.meet(membership?.userIds.orEmpty())
+            ConversationUpdate(
+                conversation = conversation.toRecord(account),
+                messages = carried[conversation.key()].orEmpty().map { it.toRecord(account) },
+                membership = membership?.toRecord(account),
+            )
+        }
 
     /**
      * Every message under the conversation it belongs to, asking the platform where it must.
@@ -583,6 +609,7 @@ internal class TelegramSource(
         handedOver.front?.let { applyGapProgress(it) }
         fetched += handedOver.people
         offered = handedOver.offered
+        handedOver.membersOf?.let { memberships.settled(it, timing.clock.instant()) }
         unacknowledged = null
     }
 
@@ -954,6 +981,40 @@ internal class TelegramSource(
     }
 
     /**
+     * Who is in one group or channel, for the first whose list is owed a reading.
+     *
+     * One a pass and at the pace of a history page, because it is a request to the same platform
+     * against the same limits. A chat it will not describe is settled as though it had been read:
+     * the answer is about that chat, and asking again every pass would hold up the others.
+     */
+    private suspend fun readMembers(
+        listed: Map<ConversationKey, TelegramConversation>,
+    ): Pair<ConversationKey, TelegramMembership>? {
+        val chatId = memberships.due(listed.values, timing.clock.instant()) ?: return null
+        waitForThePace()
+        lastPageAt = timing.clock.instant()
+        val membership = try {
+            client.members(chatId, limits.membersListed)
+        } catch (failure: TelegramRequestFailed) {
+            log.warn("Could not read who is in {}; it is asked again in {}.", chatId, limits.membersEvery, failure)
+            null
+        }
+        if (membership == null) memberships.settled(chatId, timing.clock.instant())
+        return membership?.let { ConversationKey(chatId, topicId = null) to it }
+    }
+
+    /**
+     * The profiles behind people met in a list, a page of them a pass.
+     *
+     * Asked apart from the authors', so that a refusal over somebody who has written nothing does
+     * not cost the profile of somebody who has.
+     */
+    private suspend fun membersProfiles(known: Set<Long>, self: Long?): Profiles {
+        val met = memberships.unprofiled(known, limits.profilePage)
+        return profiles(met, self).also { if (it.asked.isEmpty()) memberships.giveUpOn(met) }
+    }
+
+    /**
      * The account this session reads through, asked for at most once per pass.
      *
      * **Asked in a pass rather than at startup**, because a pass is where a refusal is already an
@@ -1095,6 +1156,7 @@ internal class TelegramSource(
         val front: FrontProgress?,
         val people: Set<Long>,
         val offered: Map<ConversationKey, TelegramConversation>,
+        val membersOf: Long?,
     )
 
     /**
@@ -1129,7 +1191,9 @@ internal class TelegramSource(
     private data class Profiles(
         val records: List<Person> = emptyList(),
         val asked: Set<Long> = emptySet(),
-    )
+    ) {
+        operator fun plus(other: Profiles) = Profiles(records + other.records, asked + other.asked)
+    }
 
     /**
      * What a history read produced: the messages, and the ground to record once they are stored.
@@ -1228,6 +1292,11 @@ internal data class Timing(
  * @property heldCeiling how many messages may wait on chats the platform will not answer about.
  *   A bound rather than a policy: the material is worth keeping while a refusal might be
  *   transient, and worth dropping loudly rather than accumulating for the life of the process.
+ * @property membersListed the largest chat whose members are read by name. Past it only the number is
+ *   kept: a room of thousands is an audience, and a contact for each of them would make every name
+ *   they share harder to resolve. It is also the most one request returns.
+ * @property membersEvery how long a chat's list is believed before it is read again.
+ * @property profilePage how many profiles of people met in a list one pass asks for.
  * @property reachBackTo the source time to stop walking at, or `null` for as far as the archive
  *   allows. **This is depth, not the recency horizon**: what it bounds is request budget, because
  *   indexing whatever a walk returns is local compute while fetching it is not. The horizon
@@ -1242,6 +1311,9 @@ internal data class TelegramLimits(
     val outstandingPage: Int = 16,
     val reportEvery: Duration = 1.minutes,
     val heldCeiling: Int = 1_000,
+    val membersListed: Int = 200,
+    val membersEvery: Duration = 1.days,
+    val profilePage: Int = 200,
     val reachBackTo: Instant? = null,
 ) {
 

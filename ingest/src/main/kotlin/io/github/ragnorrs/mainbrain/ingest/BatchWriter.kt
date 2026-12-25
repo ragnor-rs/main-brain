@@ -53,6 +53,11 @@ class BatchWriter(
                 messages.upsert(update.conversation.externalId, update.messages)
             }
         }
+        // Before the persons, so that nobody a batch introduces can be read as a person while the
+        // conversation they share with somebody else of their name is still unrecorded.
+        batch.conversations.forEach { update ->
+            update.membership?.let { conversations.recordMembership(update.conversation.externalId, it) }
+        }
         batch.persons.forEach { persons.upsert(it) }
         batch.documents.forEach { documents.upsert(it) }
         // Last, and unconditionally last: a message withdrawn in the same batch that carried it

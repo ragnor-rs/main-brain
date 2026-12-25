@@ -90,16 +90,19 @@ internal fun Connection.readNameFrequency(names: List<String>): Map<String, Int>
     }
 
 /**
- * The pairs among [authors] that both wrote in one conversation — the hard negative.
+ * The pairs among [people] that were both in one conversation — the hard negative.
  *
  * The participants are reduced to one row per author per conversation before being joined
  * against each other, because a pair who exchanged a thousand messages would otherwise be a
  * million rows on the way to one answer. The row-value comparison yields each pair once, in one
  * order, and drops the self-pairs the join produces.
+ *
+ * Members count as a pair only where their periods overlap: one person who left an account behind
+ * and came back under another was never in the room twice at once.
  */
-internal fun Connection.readSharedConversations(authors: List<ExternalId>): List<Pair<ExternalId, ExternalId>> =
+internal fun Connection.readSharedConversations(people: List<ExternalId>): List<Pair<ExternalId, ExternalId>> =
     prepareStatement(SHARED_CONVERSATIONS).use { statement ->
-        val wanted = authors.distinct()
+        val wanted = people.distinct()
         statement.bind {
             strings(wanted.map { it.source.name })
             strings(wanted.map { it.nativeId })
@@ -194,15 +197,30 @@ private val NAME_FREQUENCY = """
 """.trimIndent()
 
 private val SHARED_CONVERSATIONS = """
-    WITH participant AS (
+    WITH wanted AS (
+        SELECT * FROM unnest(?::text[], ?::text[]) AS asked (source, native_id)
+    ),
+    participant AS (
         SELECT DISTINCT m.conversation_id, m.author_source AS source, m.author_native_id AS native_id
         FROM message m
-        JOIN unnest(?::text[], ?::text[]) AS wanted (source, native_id)
-          ON m.author_source = wanted.source AND m.author_native_id = wanted.native_id
+        JOIN wanted ON m.author_source = wanted.source AND m.author_native_id = wanted.native_id
+    ),
+    member AS (
+        SELECT cm.conversation_id, cm.person_source AS source, cm.person_native_id AS native_id,
+               cm.first_seen_at, cm.last_seen_at
+        FROM conversation_member cm
+        JOIN wanted ON cm.person_source = wanted.source AND cm.person_native_id = wanted.native_id
     )
-    SELECT DISTINCT a.source AS one_source, a.native_id AS one_native_id,
-                    b.source AS other_source, b.native_id AS other_native_id
+    SELECT a.source AS one_source, a.native_id AS one_native_id,
+           b.source AS other_source, b.native_id AS other_native_id
     FROM participant a
     JOIN participant b ON b.conversation_id = a.conversation_id
+    WHERE (a.source, a.native_id) < (b.source, b.native_id)
+    UNION
+    SELECT a.source, a.native_id, b.source, b.native_id
+    FROM member a
+    JOIN member b ON b.conversation_id = a.conversation_id
+                 AND a.first_seen_at <= b.last_seen_at
+                 AND b.first_seen_at <= a.last_seen_at
     WHERE (a.source, a.native_id) < (b.source, b.native_id)
 """.trimIndent()

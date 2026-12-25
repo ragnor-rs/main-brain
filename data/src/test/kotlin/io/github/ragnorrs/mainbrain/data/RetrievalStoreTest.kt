@@ -27,9 +27,12 @@ import io.github.ragnorrs.mainbrain.domain.record.ContentKind
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
+import io.github.ragnorrs.mainbrain.domain.record.Membership
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Person
 import io.github.ragnorrs.mainbrain.domain.record.RecordKind
+import io.github.ragnorrs.mainbrain.domain.record.Source
+import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -220,6 +223,84 @@ class RetrievalStoreTest {
             found,
             "The one thread that is with this person lost its place to rooms they also write in.",
         )
+    }
+
+    @Test
+    fun `a contact who has never written reaches the conversations they are in`(): Unit = runBlocking {
+        val silent = aPerson("silent")
+        val room = aConversation("a room they sit in")
+        write(room, listOf(message(room, "somebody else's words", author = aPerson("speaker"), at = LATEST)))
+        listed(room, silent)
+
+        assertEquals(listOf(room), reachedBy(silent, threads = 5))
+    }
+
+    @Test
+    fun `a thread somebody wrote in is read ahead of a busier one they only sit in`(): Unit = runBlocking {
+        // What keeps a question their own words answer reading what it read before: under a bound of
+        // one, the room that moved this week would otherwise take the place.
+        val author = aPerson("wrote-once")
+        val wrote = aConversation("wrote-in")
+        val sits = aConversation("sits-in")
+        write(wrote, listOf(message(wrote, "long ago", author = author, at = EARLIEST)))
+        write(sits, listOf(message(sits, "this week", author = aPerson("speaker"), at = LATEST)))
+        listed(wrote, author)
+        listed(sits, author)
+
+        val subject = subjectOf(Referent.OfContact(aContact(author)))
+        assertEquals(listOf(wrote), retrieval.conversationsOf(subject, threads = 1))
+        assertEquals(listOf(wrote, sits), retrieval.conversationsOf(subject, threads = 5))
+    }
+
+    @Test
+    fun `somebody who has never written is found by name and answered from the room they are in`(): Unit =
+        runBlocking {
+            val silent = aPerson("never-wrote")
+            val room = aRoom("room-of-the-silent", name = null)
+            write(room, listOf(message(room, "said by somebody else", author = aPerson("talker"), at = LATEST)))
+            listed(room, silent)
+            val name = "Quiet ${silent.nativeId}"
+            aContact(silent, displayName = name)
+
+            val found = JdbcSubjectSearch(StoreRig.database).matching(name).single()
+
+            assertEquals(listOf(room), retrieval.conversationsOf(subjectOf(found.referent), threads = 5))
+        }
+
+    @Test
+    fun `a direct chat its counterpart never answered is still read first`(): Unit = runBlocking {
+        val counterpart = aPerson("never-answered")
+        val direct = aDirectChat(counterpart)
+        write(direct, listOf(message(direct, "from this side", author = aPerson("sender"), at = EARLIEST)))
+        listed(direct, counterpart)
+        val room = aConversation("a room they wrote in")
+        write(room, listOf(message(room, "in a room", author = counterpart, at = LATEST)))
+
+        assertEquals(listOf(direct, room), reachedBy(counterpart, threads = 5))
+    }
+
+    @Test
+    fun `silent threads come back most recently active first, and an empty one not at all`(): Unit = runBlocking {
+        val silent = aPerson("silent-in-several")
+        val old = aConversation("silent-old")
+        val recent = aConversation("silent-recent")
+        val empty = aConversation("silent-empty")
+        write(old, listOf(message(old, "long ago", at = EARLIEST)))
+        write(recent, listOf(message(recent, "this week", at = LATEST)))
+        listOf(old, recent, empty).forEach { listed(it, silent) }
+
+        assertEquals(listOf(recent, old), reachedBy(silent, threads = 5))
+    }
+
+    @Test
+    fun `a conversation somebody silent has left no longer answers for them`(): Unit = runBlocking {
+        val gone = aPerson("gone")
+        val room = aConversation("a room they left")
+        write(room, listOf(message(room, "words", at = LATEST)))
+        listed(room, gone, aPerson("stayed"))
+        listed(room, aPerson("came later"))
+
+        assertEquals(emptyList<ExternalId>(), reachedBy(gone, threads = 5))
     }
 
     @Test
@@ -1458,6 +1539,21 @@ class RetrievalStoreTest {
 
         assertEquals(emptyList<Closed>(), retrieval.closuresOf(listOf(commitment.id)))
     }
+
+    /** Records these as everybody in [conversation], as one whole list from its source. */
+    private suspend fun listed(conversation: ExternalId, vararg members: ExternalId) =
+        conversations.recordMembership(
+            conversation,
+            Membership(
+                account = SourceAccount(Source.TELEGRAM, SourceAccount.MAIN),
+                people = members.size,
+                members = members.toSet(),
+                complete = true,
+            ),
+        )
+
+    private suspend fun reachedBy(person: ExternalId, threads: Int): List<ExternalId> =
+        retrieval.conversationsOf(subjectOf(Referent.OfContact(aContact(person))), threads)
 
     private suspend fun aConversation(label: String): ExternalId {
         val externalId = StoreRig.externalId(label)
