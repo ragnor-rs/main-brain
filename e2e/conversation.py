@@ -427,15 +427,10 @@ def ask(account, request: str, window: int = REPLY_SECONDS) -> list[str]:
 
 
 def kinds(message) -> list[type]:
-    """The kinds of formatting the platform renders in `message`."""
     return [type(entity) for entity in (message.entities or [])]
 
 
 def hidden_addresses(message) -> list[tuple[int, int, str]]:
-    """Each run of `message` that opens an address it does not show: where, how long, and which.
-
-    In the platform's own units, for `reading.written_out` to place.
-    """
     return [
         (entity.offset, entity.length, entity.url)
         for entity in (message.entities or [])

@@ -302,11 +302,8 @@ class SplittingTest {
         }
     }
 
-    // ---- links ------------------------------------------------------------------------------
-
     @Test
     fun `a link is whole on one piece, wherever the cut would have fallen`() {
-        // Swept, because which part of a link a cut meets depends on what stands before it.
         val link = """<a href="https://a.example/a-page">the name of it</a>"""
         (0..160).forEach { before ->
             val body = "word ".repeat(before / 5) + "x".repeat(before % 5) + " ($link) and what follows it, at length"

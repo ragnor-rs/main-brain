@@ -553,8 +553,6 @@ def test_a_source_is_counted_once_however_often_it_is_cited():
 
 
 def test_an_address_behind_a_name_is_read_and_one_in_the_prose_is_told_apart():
-    """The readings over a source shown by its name, whose address is not in the text."""
-    # The first character is two of the platform's units, so counting characters misplaces both.
     text = "😀 Ставка: Минфин, порог: Служба."
     hidden = [(11, 6, "https://a.example/x"), (26, 6, "https://b.example/y")]
 

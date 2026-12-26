@@ -98,8 +98,7 @@ class ResearchShape(
          *
          * Two instructions here are not obvious. The first is the split between the two kinds of
          * source. A claim line is checked against the material the system retrieved, so it can only
-         * ever cite the corpus; a web finding carries its source in the prose instead, in a form an
-         * interface can tell from the words around it and show as a name to open.
+         * ever cite the corpus; a web finding carries its source in the prose instead.
          *
          * **The second is that the held material is named as a sample, which this shape was measured
          * needing.** Asked about a person through the interface, it reported that they appeared in

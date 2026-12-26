@@ -286,11 +286,6 @@ _NUMBERED = re.compile(r"\[\d+\]")
 
 
 def written_out(text: str, hidden: list[tuple[int, int, str]]) -> str:
-    """`text` with each hidden address written after the name that opens it.
-
-    `hidden` is where each name starts, how long it is and its address, counted in UTF-16 code units
-    because the platform counts in them.
-    """
     raw = text.encode("utf-16-le")
     for offset, length, address in sorted(hidden, reverse=True):
         end = (offset + length) * 2
@@ -299,7 +294,6 @@ def written_out(text: str, hidden: list[tuple[int, int, str]]) -> str:
 
 
 def shown_raw(answer: str, marker: str) -> tuple[str, ...]:
-    """Every address `answer` shows outside its claim lines, which may repeat a held message's."""
     return tuple(
         link
         for line in answer.splitlines()

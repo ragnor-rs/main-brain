@@ -145,7 +145,6 @@ class OutcomeRendererTest {
 
     @Test
     fun `a source in the prose is a name to open, and one in a heading is text`() {
-        // A link inside a heading's emphasis would leave two elements open at a cut.
         val source = "[Service](https://a.example/vat)"
         val answer = Outcome.SendText(
             body = listOf(Block.Heading("By $source"), Block.Prose("18% ($source)"), Block.Assertion("Sent $source")),

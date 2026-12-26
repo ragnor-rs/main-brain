@@ -192,8 +192,6 @@ sealed interface Block {
      * One part rather than one per line, because the lines of a section are read together and
      * splitting them here would put a decision about layout on the wire. An interface that wants
      * them separately splits on the newlines it was given.
-     *
-     * A source on the web is written `[name](address)`, and how it is shown is the interface's.
      */
     @Serializable
     @SerialName("prose")

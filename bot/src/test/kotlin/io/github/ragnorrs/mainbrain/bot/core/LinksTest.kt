@@ -3,7 +3,6 @@ package io.github.ragnorrs.mainbrain.bot.core
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/** A source written with its address, shown as a name that opens it. */
 class LinksTest {
 
     @Test
@@ -55,7 +54,6 @@ class LinksTest {
 
     @Test
     fun `an address the platform would not open is shown beside the name`() {
-        // The platform drops such a link and delivers the name alone, so the source would be gone.
         listOf(
             "ftp://a.example/x",
             "javascript:alert",
@@ -81,6 +79,15 @@ class LinksTest {
         listOf("[draft](see below)", "[draft](below)", "[a] (b)", "[open](https://a.example/x", "f[0](x)").forEach {
             assertEquals(it, linked(it))
         }
+    }
+
+    @Test
+    fun `a very long run after a bracket is read without running out of stack`() {
+        val words = "word ".repeat(20_000)
+
+        assertEquals("[$words", linked("[$words"))
+        val address = "https://a.example/" + "x".repeat(50_000)
+        assertEquals("""<a href="$address">N</a>""", linked("[N]($address)"))
     }
 
     @Test
