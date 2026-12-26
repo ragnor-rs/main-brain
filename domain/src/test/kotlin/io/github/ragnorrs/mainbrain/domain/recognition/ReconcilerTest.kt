@@ -13,6 +13,7 @@ import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.entity.MergeLink
 import io.github.ragnorrs.mainbrain.domain.entity.Separation
 import io.github.ragnorrs.mainbrain.domain.entity.SignalKind
+import io.github.ragnorrs.mainbrain.domain.entity.Split
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
 import io.github.ragnorrs.mainbrain.domain.record.ConversationRepository
@@ -251,11 +252,10 @@ class ReconcilerTest {
             stored = listOf(person(one, "A Name", number), person(other, "Another Name", number)),
         )
         world.reconciler().reconcileBatch()
-        val merged = world.contacts.links.single().merged
-        world.contacts.unmerge(merged)
-        world.contacts.links.clear()
+        val link = world.contacts.links.single()
+        assertTrue(world.contacts.separate(link.merged, link.canonical))
 
-        world.derivations.pendingIds = listOf(one)
+        world.derivations.pendingIds = listOf(one, other)
         world.reconciler().reconcileBatch()
 
         assertTrue(
@@ -263,6 +263,67 @@ class ReconcilerTest {
             "The pass re-merged a pair a correction had separated. A correction outranks " +
                 "re-recognition and is never overwritten.",
         )
+    }
+
+    @Test
+    fun `a correction is not undone by a pass under changed weights`(): Unit = runBlocking {
+        val one = id("one")
+        val other = id("other")
+        val handle = claim(IdentifierType.HANDLE, "@shared")
+        val stored = listOf(person(one, "A Name", handle), person(other, "Another Name", handle))
+        val changed = Weights.STARTING.copy(handle = Weights.STARTING.threshold)
+        val uncorrected = World(pending = listOf(one, other), stored = stored)
+        uncorrected.reconciler(changed).reconcileBatch()
+        assertEquals(1, uncorrected.contacts.links.size, "The changed weights join nothing, so nothing is tested.")
+
+        val world = World(pending = listOf(one, other), stored = stored)
+        world.reconciler(changed).reconcileBatch()
+        val link = world.contacts.links.single()
+        assertTrue(world.contacts.separate(link.merged, link.canonical))
+        val moved = changed.copy(handle = changed.handle + 0.1)
+        world.derivations.pendingIds = listOf(one, other)
+        world.reconciler(moved).reconcileBatch()
+
+        assertTrue(moved.identityVersion() != changed.identityVersion(), "The identity version did not move.")
+        assertTrue(moved.identityVersion() in world.derivations.versionsSeen)
+        assertTrue(world.contacts.links.isEmpty(), "Changed weights re-merged a pair a correction had separated.")
+    }
+
+    @Test
+    fun `two accounts a third had joined stay apart after the third is separated too`(): Unit = runBlocking {
+        val middle = id("middle")
+        val first = id("first")
+        val second = id("second")
+        val withFirst = claim(IdentifierType.PHONE, "+995322000001")
+        val withSecond = claim(IdentifierType.PHONE, "+995322000002")
+        val between = claim(IdentifierType.PHONE, "+995322000003")
+        val world = World(
+            pending = listOf(middle, first, second),
+            stored = listOf(
+                person(middle, "A Name", withFirst, withSecond),
+                person(first, "Another Name", withFirst, between),
+                person(second, "A Third Name", withSecond, between),
+            ),
+        )
+        world.reconciler().reconcileBatch()
+        val (a, b, c) = listOf(middle, first, second).map { world.contacts.stored.getValue(it).id }
+        assertEquals(listOf(setOf(a, b, c)), world.contacts.clustered(), "The three were meant to start as one.")
+        val moved = Weights.STARTING.copy(phone = Weights.STARTING.phone + 0.1)
+
+        assertTrue(world.contacts.separate(b, c))
+        listOf(Weights.STARTING, moved).forEach { weights ->
+            world.derivations.pendingIds = listOf(middle, first, second)
+            world.reconciler(weights).reconcileBatch()
+            assertTrue(world.contacts.clustered().none { b in it && c in it }, "The named pair was joined again.")
+        }
+
+        val beside = if (world.contacts.clustered().any { a in it && b in it }) b else c
+        assertTrue(world.contacts.separate(a, beside))
+        listOf(Weights.STARTING, moved).forEach { weights ->
+            world.derivations.pendingIds = listOf(middle, first, second)
+            world.reconciler(weights).reconcileBatch()
+            assertTrue(world.contacts.clustered().none { b in it && c in it }, "The named pair was joined again.")
+        }
     }
 
     @Test
@@ -981,12 +1042,14 @@ class ReconcilerTest {
             links.forEach { link -> if (this.links.none { it.merged == link.merged }) this.links += link }
         }
 
-        override suspend fun linkOf(contact: EntityId): MergeLink? = links.firstOrNull { it.merged == contact }
+        override suspend fun links(among: List<EntityId>): List<MergeLink> =
+            links.filter { it.merged in among.toSet() }
 
-        override suspend fun unmerge(contact: EntityId) {
-            val link = links.firstOrNull { it.merged == contact } ?: return
-            links -= link
-            separated += Separation.of(link.merged, link.canonical)
+        override suspend fun separate(one: EntityId, other: EntityId): Boolean {
+            val split = Split.between(links, one, other) ?: return false
+            links -= split.cut
+            separated += Separation.of(one, other)
+            return true
         }
 
         override suspend fun heads(contacts: List<EntityId>): Map<EntityId, EntityId> =

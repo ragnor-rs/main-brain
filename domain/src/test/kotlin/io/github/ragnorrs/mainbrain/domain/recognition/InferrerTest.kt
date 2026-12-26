@@ -3593,9 +3593,9 @@ class InferrerTest {
 
         override suspend fun merge(links: List<MergeLink>) = unexpected()
 
-        override suspend fun linkOf(contact: EntityId): MergeLink? = unexpected()
+        override suspend fun links(among: List<EntityId>): List<MergeLink> = unexpected()
 
-        override suspend fun unmerge(contact: EntityId) = unexpected()
+        override suspend fun separate(one: EntityId, other: EntityId): Boolean = unexpected()
 
         override suspend fun heads(contacts: List<EntityId>): Map<EntityId, EntityId> = unexpected()
 

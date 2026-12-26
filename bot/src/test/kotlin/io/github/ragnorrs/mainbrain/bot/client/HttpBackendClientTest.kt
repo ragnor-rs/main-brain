@@ -1,6 +1,8 @@
 package io.github.ragnorrs.mainbrain.bot.client
 
 import io.github.ragnorrs.mainbrain.bot.config.BackendSettings
+import io.github.ragnorrs.mainbrain.contract.AccountView
+import io.github.ragnorrs.mainbrain.contract.AccountsHeld
 import io.github.ragnorrs.mainbrain.contract.AnswerAccepted
 import io.github.ragnorrs.mainbrain.contract.AnswerRequest
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
@@ -9,6 +11,8 @@ import io.github.ragnorrs.mainbrain.contract.Failure
 import io.github.ragnorrs.mainbrain.contract.Freshness
 import io.github.ragnorrs.mainbrain.contract.MessageKey
 import io.github.ragnorrs.mainbrain.contract.Outcome
+import io.github.ragnorrs.mainbrain.contract.SeparationRequest
+import io.github.ragnorrs.mainbrain.contract.SeparationView
 import io.github.ragnorrs.mainbrain.contract.SignInCode
 import io.github.ragnorrs.mainbrain.contract.SignInCodeRequest
 import io.ktor.client.engine.mock.MockEngine
@@ -407,6 +411,67 @@ class HttpBackendClientTest {
             MessageKey.CANNOT_ANSWER_RIGHT_NOW,
             assertIs<Coded.Refused>(runBlocking { unreached.signInCode("421") }).key,
         )
+    }
+
+    @Test
+    fun `accounts are asked for by name, with the secret, and come back whole`() {
+        val seen = mutableListOf<HttpRequestData>()
+        val held = AccountsHeld(listOf(listOf(AccountView("100", "A Name", "first"))), more = true)
+        val client = client("http://backend:8080", GENEROUS_BUDGET_MILLIS) { request ->
+            seen += request
+            respond(
+                content = json.encodeToString(held),
+                status = HttpStatusCode.OK,
+                headers = headersOf("Content-Type", ContentType.Application.Json.toString()),
+            )
+        }
+
+        assertEquals(Listed.Found(held), runBlocking { client.accounts("A Name & Co") })
+        assertEquals("/accounts", seen.single().url.encodedPath)
+        assertEquals("A Name & Co", seen.single().url.parameters["name"])
+        assertEquals(SECRET, seen.single().headers["X-Main-Brain-Secret"])
+    }
+
+    @Test
+    fun `a separation is asked for as it was given, with the secret`() {
+        val seen = mutableListOf<HttpRequestData>()
+        val shown = SeparationView(listOf(AccountView("100")), listOf(AccountView("200")), made = false)
+        val client = clientSubmitting { request ->
+            seen += request
+            respond(
+                content = json.encodeToString(shown),
+                status = HttpStatusCode.OK,
+                headers = headersOf("Content-Type", ContentType.Application.Json.toString()),
+            )
+        }
+        val asked = SeparationRequest("100", "200", confirmed = true)
+
+        assertEquals(Separated.Shown(shown), runBlocking { client.separate(asked) })
+        assertEquals("/accounts/separate", seen.single().url.encodedPath)
+        assertEquals(SECRET, seen.single().headers["X-Main-Brain-Secret"])
+        assertEquals(asked, json.decodeFromString<SeparationRequest>((seen.single().body as TextContent).text))
+    }
+
+    @Test
+    fun `accounts refused, or not reached, are something to say`() {
+        val refused = client("http://backend:8080", GENEROUS_BUDGET_MILLIS) {
+            respond(
+                content = json.encodeToString(Failure(MessageKey.ACCOUNTS_THE_SAME)),
+                status = HttpStatusCode.Conflict,
+                headers = headersOf("Content-Type", ContentType.Application.Json.toString()),
+            )
+        }
+        val unreached = client("http://backend:8080", GENEROUS_BUDGET_MILLIS) {
+            throw java.io.IOException("connection refused")
+        }
+        val asked = SeparationRequest("100", "100")
+
+        runBlocking {
+            assertEquals(Listed.Refused(MessageKey.ACCOUNTS_THE_SAME), refused.accounts("A"))
+            assertEquals(Separated.Refused(MessageKey.ACCOUNTS_THE_SAME), refused.separate(asked))
+            assertEquals(Listed.Refused(MessageKey.CANNOT_ANSWER_RIGHT_NOW), unreached.accounts("A"))
+            assertEquals(Separated.Refused(MessageKey.CANNOT_ANSWER_RIGHT_NOW), unreached.separate(asked))
+        }
     }
 
     @Test

@@ -309,7 +309,7 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
                 // row a near spelling of every name ever typed — and that row projects a label that
                 // may be null, which is the one state the reply cannot render. Refused on the row
                 // rather than argued from what a source writes.
-                .filterNot { it.byHandle }
+                .filterNot { it.byKey }
                 .withoutDirectChats()
                 .let { rows ->
                     val heads = connection.headsOf(rows.mapNotNull { it.contactEntity() })
@@ -460,13 +460,13 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
         val label: String?,
         val name: String,
         /**
-         * Whether [name] is this subject's handle rather than its label.
+         * Whether [name] is this subject's handle or account number rather than its label.
          *
          * Carried because scoring has to compare against the query the row was matched with, and
-         * the handle branch matched a marker-less form of it. Read from the statement rather than
-         * inferred from [kind], since a contact row can arrive from either branch.
+         * the key branches matched a marker-less form of it. Read from the statement rather than
+         * inferred from [kind], since a contact row can arrive from any of them.
          */
-        val byHandle: Boolean,
+        val byKey: Boolean,
         val clientOfRecord: UUID?,
         /**
          * The body of work this row's label names, for a client row, lowercased.
@@ -501,7 +501,7 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
             handles: Map<ExternalId, String>,
             selfHeads: Set<EntityId>,
         ): Candidate {
-            val agreement = strength(if (byHandle) handleQuery else labelQuery, name)
+            val agreement = strength(if (byKey) handleQuery else labelQuery, name)
             return Candidate(
                 referent = referent(heads),
                 name = label,
@@ -641,8 +641,8 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
 
         const val HANDLE_MARKER = "@"
 
-        /** What [MATCHING]'s fourth branch writes into `matched_as`, naming the string it compared. */
-        const val MATCHED_AS_HANDLE = "HANDLE"
+        /** What [MATCHING]'s handle and account-number branches write into `matched_as`: a key was compared. */
+        const val MATCHED_AS_KEY = "KEY"
 
         /**
          * Trim, collapse runs of whitespace, lowercase.
@@ -947,10 +947,14 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
          * reachable and leaves a typed `_` a literal rather than the single-character wildcard a
          * `LIKE` would have read it as.
          *
+         * **The fifth matches a person by the number their platform gives the account**, compared
+         * whole and unfolded because it is a key too. It is the only name two accounts have apart
+         * where they share a label and no handle tells them from each other.
+         *
          * **`matched_as` says which string each row agreed with, and scoring needs it.** A contact
-         * row arrives from either the first branch or the fourth, and the two were compared against
-         * different forms of the query — the fourth against the marker-less one, and now also
-         * against an unfolded one. Inferring it from the kind is not possible, and comparing against
+         * row arrives from the first branch or from either key branch, and these were compared
+         * against different forms of the query — the key branches against the marker-less, unfolded
+         * one. Inferring it from the kind is not possible, and comparing against
          * the wrong form costs an exactly-typed handle its exact-match band.
          */
         val MATCHING = """
@@ -999,7 +1003,7 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
                        c.record_source, c.record_native_id,
                        c.display_name,
                        lower(regexp_replace(btrim(i.value), '\s+', ' ', 'g')),
-                       '${MATCHED_AS_HANDLE}',
+                       '${MATCHED_AS_KEY}',
                        NULL::uuid,
                        NULL::text
                 FROM contact c
@@ -1009,6 +1013,16 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
                                  AND i.record_id = p.id
                                  AND i.type = '${IdentifierType.HANDLE.name}'
                 WHERE position(? IN lower(regexp_replace(btrim(i.value), '\s+', ' ', 'g'))) > 0
+                UNION ALL
+                SELECT 'CONTACT', c.id,
+                       c.record_source, c.record_native_id,
+                       c.display_name,
+                       lower(c.record_native_id),
+                       '${MATCHED_AS_KEY}',
+                       NULL::uuid,
+                       NULL::text
+                FROM contact c
+                WHERE lower(c.record_native_id) = ?
             )
             SELECT kind, entity, source, native_id, label, name, matched_as, client_of_record, body
             FROM matched
@@ -1171,6 +1185,7 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
                 string(labelPattern)
                 string(labelPattern)
                 string(handleQuery)
+                string(handleQuery)
                 int(limit)
             }
             statement.executeQuery().use { rows -> rows.collect { it.toMatch() } }
@@ -1182,7 +1197,7 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
         record = ExternalId(Source.valueOf(getString("source")), getString("native_id")),
         label = getString("label")?.withSecretsWithheld(),
         name = getString("name"),
-        byHandle = getString("matched_as") == MATCHED_AS_HANDLE,
+        byKey = getString("matched_as") == MATCHED_AS_KEY,
         clientOfRecord = getObject("client_of_record", UUID::class.java),
         body = getString("body"),
     )

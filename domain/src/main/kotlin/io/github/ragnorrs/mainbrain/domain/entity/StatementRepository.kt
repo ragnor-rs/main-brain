@@ -36,7 +36,7 @@ interface StatementRepository {
      *
      * **Removing a superseded row is not a removal this layer forbids.** The corpus rule is about
      * what a source said and nothing here touches it; this is a judgement this layer made, unmade
-     * by a better reading of the same evidence — the same unmaking an unmerge performs on a merge
+     * by a better reading of the same evidence — the same unmaking a separation performs on a merge
      * link. No evidence pointer is lost with it: the surviving statement carries the union, which
      * is why the removal happens after the writes rather than before.
      *

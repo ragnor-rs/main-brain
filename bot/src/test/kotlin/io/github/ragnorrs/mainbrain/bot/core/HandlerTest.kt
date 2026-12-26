@@ -2,7 +2,9 @@ package io.github.ragnorrs.mainbrain.bot.core
 
 import io.github.ragnorrs.mainbrain.bot.client.BackendClient
 import io.github.ragnorrs.mainbrain.bot.client.Coded
+import io.github.ragnorrs.mainbrain.bot.client.Listed
 import io.github.ragnorrs.mainbrain.bot.client.Reached
+import io.github.ragnorrs.mainbrain.bot.client.Separated
 import io.github.ragnorrs.mainbrain.bot.i18n.BotKey
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
 import io.github.ragnorrs.mainbrain.bot.port.ChatRef
@@ -10,6 +12,8 @@ import io.github.ragnorrs.mainbrain.bot.port.IncomingMessage
 import io.github.ragnorrs.mainbrain.bot.port.MessagingPort
 import io.github.ragnorrs.mainbrain.bot.port.Reply
 import io.github.ragnorrs.mainbrain.bot.port.SenderId
+import io.github.ragnorrs.mainbrain.contract.AccountView
+import io.github.ragnorrs.mainbrain.contract.AccountsHeld
 import io.github.ragnorrs.mainbrain.contract.AnswerRequest
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
 import io.github.ragnorrs.mainbrain.contract.Block
@@ -18,6 +22,8 @@ import io.github.ragnorrs.mainbrain.contract.Freshness
 import io.github.ragnorrs.mainbrain.contract.MenuOption
 import io.github.ragnorrs.mainbrain.contract.MessageKey
 import io.github.ragnorrs.mainbrain.contract.Outcome
+import io.github.ragnorrs.mainbrain.contract.SeparationRequest
+import io.github.ragnorrs.mainbrain.contract.SeparationView
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -102,6 +108,91 @@ class HandlerTest {
             listOf(catalogue.text(MessageKey.CANNOT_ANSWER_RIGHT_NOW, null)),
             messaging.sent.map { it.second.body },
         )
+    }
+
+    @Test
+    fun `the accounts of one human are listed, with only what to type set off`() {
+        val held = AccountsHeld(listOf(listOf(AccountView("100", "<One>", "first"), AccountView("200"))))
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)), listed = Listed.Found(held))
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/accounts One Name")) }
+
+        val body = messaging.sent.single().second.body
+        assertEquals(listOf("One Name"), backend.accountsOf)
+        assertEquals(listOf("@first", "200"), boldIn(body))
+        assertTrue("&lt;One&gt;" in body) { body }
+        assertTrue("100" in body) { body }
+        assertTrue(catalogue.text(BotKey.ACCOUNT_UNNAMED, null) in body) { body }
+        assertTrue(catalogue.text(BotKey.ACCOUNTS_HOW_TO_SEPARATE, null) in body) { body }
+        assertTrue(catalogue.text(BotKey.ACCOUNTS_MORE, null) !in body) { body }
+    }
+
+    @Test
+    fun `several humans of one name are listed apart, and more than are listed is said`() {
+        val held = AccountsHeld(listOf(listOf(AccountView("100", "A")), listOf(AccountView("200", "A"))), more = true)
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)), listed = Listed.Found(held))
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/accounts A")) }
+
+        val body = messaging.sent.single().second.body
+        val second = catalogue.text(BotKey.ACCOUNT_GROUP, null, "2")
+        assertTrue("100" in body.substringBefore(second) && "200" in body.substringAfter(second)) { body }
+        assertTrue(catalogue.text(BotKey.ACCOUNTS_MORE, null) in body) { body }
+        assertTrue(catalogue.text(BotKey.ACCOUNTS_HOW_TO_SEPARATE, null) !in body) { body }
+    }
+
+    @Test
+    fun `an unconfirmed separation shows both groups and the command that makes it`() {
+        val shown = SeparationView(listOf(AccountView("100", "A")), listOf(AccountView("200", "B")), made = false)
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)), separated = Separated.Shown(shown))
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/separate 100 200")) }
+
+        val body = messaging.sent.single().second.body
+        assertEquals(listOf(SeparationRequest("100", "200", confirmed = false)), backend.separations)
+        assertEquals("/separate 100 200 confirm", boldIn(body).last())
+        assertTrue(body.startsWith(catalogue.text(BotKey.ACCOUNTS_WOULD_PART, null))) { body }
+    }
+
+    @Test
+    fun `a confirmed separation is asked for as confirmed and said to be made`() {
+        val made = SeparationView(listOf(AccountView("100", "A")), listOf(AccountView("200", "B")), made = true)
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)), separated = Separated.Shown(made))
+        val messaging = RecordingMessaging()
+        runBlocking { handler(backend, messaging).handle(message("/separate 100 200 confirm")) }
+
+        val body = messaging.sent.single().second.body
+        assertEquals(listOf(SeparationRequest("100", "200", confirmed = true)), backend.separations)
+        assertTrue(body.startsWith(catalogue.text(BotKey.ACCOUNTS_PARTED, null))) { body }
+        assertTrue("confirm" !in body) { body }
+    }
+
+    @Test
+    fun `accounts the backend refused are said by its key`() {
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)))
+        val messaging = RecordingMessaging()
+        runBlocking {
+            handler(backend, messaging).handle(message("/accounts Nobody"))
+            handler(backend, messaging).handle(message("/separate 1 2"))
+        }
+
+        assertEquals(
+            listOf(MessageKey.SUBJECT_NOT_FOUND, MessageKey.ACCOUNT_NOT_FOUND).map { catalogue.text(it, null) },
+            messaging.sent.map { it.second.body },
+        )
+    }
+
+    @Test
+    fun `a sender who is not admitted lists and separates nothing`() {
+        val backend = ScriptedBackend(Reached.Answered(answerOf(anAnswer)))
+        val messaging = RecordingMessaging()
+        runBlocking {
+            handler(backend, messaging).handle(message("/accounts A", sender = "999"))
+            handler(backend, messaging).handle(message("/separate 1 2 confirm", sender = "999"))
+        }
+
+        assertTrue(backend.accountsOf.isEmpty() && backend.separations.isEmpty())
+        assertTrue(messaging.sent.isEmpty())
     }
 
     @Test
@@ -382,6 +473,9 @@ class HandlerTest {
         assertEquals("Pick one.", messaging.sent.single().second.body)
     }
 
+    private fun boldIn(body: String): List<String> =
+        body.split(BOLD_OPEN).drop(1).map { it.substringBefore(BOLD_CLOSE) }
+
     private val catalogue = Catalogue.loaded()
 
     private val partial = Catalogue.loaded(listOf(Catalogue.FLOOR, "xx"))
@@ -419,6 +513,8 @@ class HandlerTest {
         private val reached: Reached,
         private val coded: Coded = Coded.Issued("ABCD2345"),
         private val signedOut: MessageKey? = null,
+        private val listed: Listed = Listed.Refused(MessageKey.SUBJECT_NOT_FOUND),
+        private val separated: Separated = Separated.Refused(MessageKey.ACCOUNT_NOT_FOUND),
     ) : BackendClient {
 
         val asked = mutableListOf<AnswerRequest>()
@@ -426,6 +522,20 @@ class HandlerTest {
         val codesFor = mutableListOf<String>()
 
         val signedOutFor = mutableListOf<String>()
+
+        val accountsOf = mutableListOf<String>()
+
+        val separations = mutableListOf<SeparationRequest>()
+
+        override suspend fun accounts(name: String): Listed {
+            accountsOf += name
+            return listed
+        }
+
+        override suspend fun separate(request: SeparationRequest): Separated {
+            separations += request
+            return separated
+        }
 
         override suspend fun answer(request: AnswerRequest): Reached {
             asked += request

@@ -1,8 +1,11 @@
 package io.github.ragnorrs.mainbrain.bot.client
 
+import io.github.ragnorrs.mainbrain.contract.AccountsHeld
 import io.github.ragnorrs.mainbrain.contract.AnswerRequest
 import io.github.ragnorrs.mainbrain.contract.AnswerResponse
 import io.github.ragnorrs.mainbrain.contract.MessageKey
+import io.github.ragnorrs.mainbrain.contract.SeparationRequest
+import io.github.ragnorrs.mainbrain.contract.SeparationView
 
 /**
  * What came of asking.
@@ -73,6 +76,24 @@ internal interface BackendClient {
 
     /** End every app session [person] holds, on every device; `null` when that was done. */
     suspend fun signOutEverywhere(person: String): MessageKey?
+
+    suspend fun accounts(name: String): Listed
+
+    suspend fun separate(request: SeparationRequest): Separated
+}
+
+internal sealed interface Listed {
+
+    data class Found(val held: AccountsHeld) : Listed
+
+    data class Refused(val key: MessageKey) : Listed
+}
+
+internal sealed interface Separated {
+
+    data class Shown(val separation: SeparationView) : Separated
+
+    data class Refused(val key: MessageKey) : Separated
 }
 
 /** What came of asking for a sign-in code. */

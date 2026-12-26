@@ -1,5 +1,8 @@
 package io.github.ragnorrs.mainbrain.data
 
+import io.github.ragnorrs.mainbrain.domain.Derivation
+import io.github.ragnorrs.mainbrain.domain.DerivationStateRepository
+import io.github.ragnorrs.mainbrain.domain.Pending
 import io.github.ragnorrs.mainbrain.domain.entity.CandidateMerge
 import io.github.ragnorrs.mainbrain.domain.entity.Client
 import io.github.ragnorrs.mainbrain.domain.entity.Contact
@@ -9,6 +12,9 @@ import io.github.ragnorrs.mainbrain.domain.entity.MergeLink
 import io.github.ragnorrs.mainbrain.domain.entity.Separation
 import io.github.ragnorrs.mainbrain.domain.entity.Signal
 import io.github.ragnorrs.mainbrain.domain.entity.SignalKind
+import io.github.ragnorrs.mainbrain.domain.recognition.Corpus
+import io.github.ragnorrs.mainbrain.domain.recognition.Reconciler
+import io.github.ragnorrs.mainbrain.domain.recognition.Weights
 import io.github.ragnorrs.mainbrain.domain.recognition.nameKey
 import io.github.ragnorrs.mainbrain.domain.record.Conversation
 import io.github.ragnorrs.mainbrain.domain.record.ConversationKind
@@ -18,16 +24,17 @@ import io.github.ragnorrs.mainbrain.domain.record.IdentifierType
 import io.github.ragnorrs.mainbrain.domain.record.Membership
 import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.Person
+import io.github.ragnorrs.mainbrain.domain.record.RecordKind
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
+import kotlin.test.assertFalse
 
 /**
  * The identity half of the entity layer, against a real Postgres.
@@ -206,40 +213,116 @@ class RecognitionStoreTest {
         // A later pass scoring the same pair differently must not rewrite why the merge happened.
         contacts.merge(listOf(MergeLink(one.id, other.id, score = 9.0, signals = emptyList())))
 
-        val link = assertNotNull(contacts.linkOf(one.id))
+        val link = contacts.links(listOf(one.id, other.id)).single()
         assertEquals(1.35, link.score, TOLERANCE, "A stored link was rescored by a later pass.")
         assertEquals(evidence, link.signals, "The signals behind a merge did not survive the round trip.")
     }
 
     @Test
-    fun `unmerging restores both sides and forbids the pair from merging again`(): Unit = runBlocking {
+    fun `separating restores both sides and forbids the pair from merging again`(): Unit = runBlocking {
         // Removing the link alone is not enough: the evidence that carried the merge is still in
         // the corpus and still says what it said, so the next pass would merge them straight
         // back. A correction outranks re-recognition, and the separation is how it does.
         val (one, other) = twoContacts()
         contacts.merge(listOf(MergeLink(one.id, other.id, score = 1.2, signals = listOf(phone()))))
 
-        contacts.unmerge(one.id)
+        assertTrue(contacts.separate(other.id, one.id))
 
-        assertEquals(one.id, contacts.headOf(one.id), "The contact still resolved to the head it was unmerged from.")
-        assertNull(contacts.linkOf(one.id))
+        assertEquals(one.id, contacts.headOf(one.id), "The contact still resolved to the head it was separated from.")
+        assertTrue(contacts.links(listOf(one.id, other.id)).isEmpty())
         assertEquals(
             listOf(Separation.of(one.id, other.id)),
             contacts.separations(listOf(one.id, other.id)),
-            "Unmerging recorded no separation, so the next pass is free to merge the pair again.",
+            "Separating recorded no separation, so the next pass is free to merge the pair again.",
         )
     }
 
     @Test
-    fun `unmerging a contact that was never merged records nothing`(): Unit = runBlocking {
+    fun `separating two contacts that are already apart writes nothing`(): Unit = runBlocking {
         val (one, other) = twoContacts()
 
-        contacts.unmerge(one.id)
+        assertFalse(contacts.separate(one.id, other.id))
 
         assertTrue(
             contacts.separations(listOf(one.id, other.id)).isEmpty(),
-            "Unmerging a head invented a constraint between two contacts nothing had joined.",
+            "Separating two heads invented a constraint between two contacts nothing had joined.",
         )
+    }
+
+    @Test
+    fun `accounts a third had joined are parted at the weaker link, and the pair named is recorded`(): Unit =
+        runBlocking {
+            val (one, middle) = twoContacts()
+            val (other, beside) = twoContacts()
+            contacts.merge(
+                listOf(
+                    MergeLink(one.id, middle.id, score = 1.4, signals = listOf(phone())),
+                    MergeLink(other.id, middle.id, score = 1.0, signals = listOf(phone())),
+                    MergeLink(beside.id, other.id, score = 1.2, signals = listOf(phone())),
+                ),
+            )
+            val all = listOf(one, middle, other, beside).map { it.id }
+
+            assertTrue(contacts.separate(one.id, other.id))
+
+            assertEquals(
+                setOf(setOf(one.id, middle.id), setOf(other.id, beside.id)),
+                contacts.clusters(all).map { group -> group.members.map { it.id }.toSet() }.toSet(),
+            )
+            assertEquals(
+                listOf(Separation.of(one.id, other.id)),
+                contacts.separations(all),
+                "The ends of the link that was cut were recorded, and not the two that were named.",
+            )
+        }
+
+    @Test
+    fun `a separation changes one link and one recorded pair, and nothing a source said`(): Unit = runBlocking {
+        val shared = requireNotNull(Identifier.of(IdentifierType.PHONE, "+995322000333"))
+        val oneRecord = writePerson("kept", "A Display Name", listOf(shared))
+        val otherRecord = writePerson("kept", "Another Display Name", listOf(shared))
+        val one = Contact(EntityId.mint(), oneRecord, "A Display Name")
+        val other = Contact(EntityId.mint(), otherRecord, "Another Display Name")
+        contacts.upsert(listOf(one, other))
+        writeRoom(listOf(oneRecord))
+        writeRoom(listOf(otherRecord))
+        contacts.merge(listOf(MergeLink(one.id, other.id, score = 1.2, signals = listOf(phone()))))
+        val before = everyTable()
+
+        assertTrue(contacts.separate(one.id, other.id))
+
+        val after = everyTable()
+        assertEquals(
+            setOf("merge_link", "separation"),
+            before.keys.filter { before[it] != after[it] }.toSet(),
+            "A separation wrote to a table that is not its own.",
+        )
+        assertEquals(1, (before.getValue("merge_link") - after.getValue("merge_link").toSet()).size)
+        assertEquals(1, (after.getValue("separation") - before.getValue("separation").toSet()).size)
+        assertTrue(
+            listOf("contact", "person", "identifier", "message", "ingest_state").all { it in before.keys },
+            "The tables compared leave out one this case is about: ${before.keys}",
+        )
+    }
+
+    @Test
+    fun `a separation outlives re-derivation under the same weights and under changed ones`(): Unit = runBlocking {
+        val shared = requireNotNull(Identifier.of(IdentifierType.PHONE, "+995322${System.nanoTime() % 1_000_000}"))
+        val records = listOf("rederived", "rederived", "rederived").map { label ->
+            writePerson(label, StoreRig.externalId("name").nativeId, listOf(shared))
+        }
+        val eager = Weights.STARTING.copy(phone = Weights.STARTING.threshold * records.size)
+        rederive(records, eager)
+        val (one, middle, other) = records.map { record -> contacts.of(listOf(record)).single().id }
+        assertEquals(1, contacts.clusters(listOf(one, middle, other)).size, "The three were meant to start as one.")
+
+        assertTrue(contacts.separate(one, other))
+
+        val moved = eager.copy(phone = eager.phone + 1)
+        listOf(eager, moved).forEach { weights ->
+            rederive(records, weights)
+            assertNotEquals(contacts.headOf(one), contacts.headOf(other), "A re-derivation joined the pair again.")
+        }
     }
 
     @Test
@@ -296,7 +379,7 @@ class RecognitionStoreTest {
 
         contacts.keep(listOf(CandidateMerge.of(topBitSet, topBitClear, score = 0.5, signals = emptyList())))
         contacts.merge(listOf(MergeLink(topBitSet, topBitClear, score = 1.2, signals = listOf(phone()))))
-        contacts.unmerge(topBitSet)
+        contacts.separate(topBitSet, topBitClear)
 
         assertEquals(1, contacts.candidates(listOf(topBitClear)).count { it.involves(topBitClear) })
         assertEquals(
@@ -626,7 +709,7 @@ class RecognitionStoreTest {
         // a reader who has already answered the question.
         val (one, other) = twoContacts()
         contacts.merge(listOf(MergeLink(one.id, other.id, 1.0, listOf(Signal(SignalKind.PHONE, 1.0)))))
-        contacts.unmerge(one.id)
+        contacts.separate(one.id, other.id)
         contacts.keep(listOf(CandidateMerge.of(one.id, other.id, 0.6, listOf(Signal(SignalKind.HANDLE, 0.6)))))
 
         assertTrue(
@@ -746,6 +829,52 @@ class RecognitionStoreTest {
      */
     private suspend fun ContactRepository.headOf(contact: EntityId): EntityId =
         heads(listOf(contact)).getValue(contact)
+
+    private suspend fun rederive(records: List<ExternalId>, weights: Weights) {
+        val owed = object : DerivationStateRepository {
+            private var left = records
+
+            override suspend fun pending(
+                derivation: Derivation,
+                kind: RecordKind,
+                limit: Int,
+                notBefore: Instant?,
+            ) = Pending(if (kind == RecordKind.PERSON) left.take(limit) else emptyList(), Instant.now())
+
+            override suspend fun mark(
+                derivation: Derivation,
+                kind: RecordKind,
+                records: List<ExternalId>,
+                asOf: Instant,
+            ) {
+                left = left - records.toSet()
+            }
+
+            override suspend fun owed(derivation: Derivation, kind: RecordKind, notBefore: Instant?) = left.size
+        }
+        Reconciler(
+            derivations = owed,
+            corpus = Corpus(persons, conversations, messages),
+            contacts = contacts,
+            clients = clients,
+            weights = weights,
+        ).reconcileBatch()
+    }
+
+    private suspend fun everyTable(): Map<String, List<String>> = StoreRig.database.query { connection ->
+        val tables = connection.createStatement().use { statement ->
+            statement.executeQuery("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").use { rows ->
+                rows.collect { it.getString(1) }
+            }
+        }
+        tables.associateWith { table ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT t::text AS held FROM \"$table\" t ORDER BY held").use { rows ->
+                    rows.collect { it.getString(1) }
+                }
+            }
+        }
+    }
 
     private suspend fun twoContacts(): Pair<Contact, Contact> {
         val one = Contact(EntityId.mint(), StoreRig.externalId("merged"), "A Display Name")

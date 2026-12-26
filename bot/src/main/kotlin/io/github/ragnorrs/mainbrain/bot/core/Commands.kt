@@ -36,6 +36,10 @@ internal sealed interface Asked {
 
     /** Every app session of whoever sent this, ended — how a lost device is cut off. */
     data object SignOutEverywhere : Asked
+
+    data class Accounts(val name: String) : Asked
+
+    data class Separate(val one: String, val other: String, val confirmed: Boolean) : Asked
 }
 
 /**
@@ -88,12 +92,18 @@ internal object Commands {
     /** The word that ends every app session of the sender. */
     internal const val SIGN_OUT = "logout"
 
+    internal const val ACCOUNTS = "accounts"
+
+    internal const val SEPARATE = "separate"
+
+    internal const val CONFIRM = "confirm"
+
     /**
      * Every word this interface offers that the backend does not declare as a [Command].
      *
      * What the help text is held to, beside the declared commands.
      */
-    internal val ownWords: Set<String> = atTheEdge.keys + SIGN_IN + SIGN_OUT
+    internal val ownWords: Set<String> = atTheEdge.keys + SIGN_IN + SIGN_OUT + ACCOUNTS + SEPARATE
 
     /**
      * Read [text], which is whatever a person sent.
@@ -113,6 +123,10 @@ internal object Commands {
             command == SIGN_IN -> Asked.SignInCode
 
             command == SIGN_OUT -> Asked.SignOutEverywhere
+
+            command == ACCOUNTS -> argumentIn(trimmed)?.let { Asked.Accounts(it) } ?: howToSeparate
+
+            command == SEPARATE -> separationIn(argumentIn(trimmed).orEmpty())
 
             // Free text, with no subject separated out. Finding a name in a sentence is work
             // nothing here can do well, and the classifier is what decides which shape this is.
@@ -156,6 +170,19 @@ internal object Commands {
         return word.takeIf { it.isNotBlank() }
     }
 
+    private fun separationIn(argument: String): Asked {
+        val words = argument.split(WHITESPACE)
+        val confirmed = words.size == CONFIRMED_WORDS && words.last().equals(CONFIRM, ignoreCase = true)
+        val named = if (confirmed) words.dropLast(1) else words
+        return if (named.size == ACCOUNTS_NAMED) {
+            Asked.Separate(one = named.first(), other = named.last(), confirmed = confirmed)
+        } else {
+            howToSeparate
+        }
+    }
+
+    private val howToSeparate = Asked.AtTheEdge(BotKey.ACCOUNTS_USAGE)
+
     /** Whatever followed the command word, which is the name to resolve a subject from. */
     private fun argumentIn(trimmed: String): String? = trimmed.drop(1)
         .substringAfter(' ', missingDelimiterValue = "")
@@ -163,6 +190,12 @@ internal object Commands {
         .takeIf { it.isNotBlank() }
 
     private const val COMMAND_PREFIX = "/"
+
+    private const val ACCOUNTS_NAMED = 2
+
+    private const val CONFIRMED_WORDS = 3
+
+    private val WHITESPACE = Regex("\\s+")
 
     private const val RECIPIENT_SEPARATOR = '@'
 }

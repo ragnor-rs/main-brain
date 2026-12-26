@@ -224,7 +224,7 @@ recorded in [`decisions.md`](decisions.md). Nothing in the topology differs betw
 |---|---|
 | **ingest** | One adapter per source, with an instance for each account it is read through, each yielding records and nothing else. Telegram's adapter speaks MTProto as a *user*, not a bot. Every instance owns its own backfill plan, its incremental position and its rate-limit posture. Holds every source credential and no model credential. |
 | **backend** | Everything heavy: retrieval, the answer pipelines, the model client, persistence, and the derived-layer passes — indexing, recognition and admission — as advisory-locked scheduled jobs. No Telegram types cross into it, and no source credential either. |
-| **bot** | The chat frontend. Normalises Telegram updates into commands and messages, calls the backend, renders returned outcomes. Enforces the allowlist at the edge, and answers there what reaches no backend: the command list, and a command it does not offer. Renders **multi-variant answers as selectable alternatives** — two or three drafts or packages are a first-class outcome shape, not one long message — and **never sends anything onward**: what the drafting command produces is a reply the person sends themselves, and every other command answers to the reader alone. Outbound messaging to counterparties is version 3.0. |
+| **bot** | The chat frontend. Normalises Telegram updates into commands and messages, calls the backend, renders returned outcomes. Enforces the allowlist at the edge, and answers there what reaches no backend: the command list, and a command it does not offer. Renders **multi-variant answers as selectable alternatives** — two or three drafts or packages are a first-class outcome shape, not one long message — and **never sends anything onward**: what the drafting command produces is a reply the person sends themselves, and every other command answers to the reader alone. One command corrects what was derived: `/separate` parts two accounts held as one human. Outbound messaging to counterparties is version 3.0. |
 | **embeddings** | A sidecar wrapping the embedding model, called from the derived layer to embed corpus spans and from the answer path to embed a query. Anthropic has no embeddings endpoint, which is why this is a separate process rather than another call to the model provider. |
 | **postgres** | `pgvector`. Both the relational store and the vector store; reached only by the backend and the ingest worker. |
 
@@ -306,7 +306,8 @@ no password to set, rotate or leak.
 The backend admits a request carrying either the secret or a live session, and nothing else
 reaches a route but health and the sign-in itself. A session reaches what the secret reaches
 except the route that issues codes, so a client that signed in cannot mint itself another way
-in.
+in. That includes the accounts held as one human and the separation of two of them; the bot is
+the interface that offers both.
 
 **Who is admitted is asked at every request, not only at sign-in.** The backend reads the bot's own
 allowlist, so a session whose person has been taken off it opens nothing from the next deploy on,
@@ -1550,8 +1551,23 @@ the pair was settled, it is the read that withholds it rather than the pass.
 
 **Merging destroys nothing.** Both contacts keep their rows and their identifiers; one
 carries a link naming the other as canonical, and retrieval follows links to the head.
-Unmerging removes a link. Internal identifiers never change, so nothing downstream
-renumbers.
+Separating two accounts removes one link. Internal identifiers never change, so nothing
+downstream renumbers.
+
+**A person parts two accounts wrongly held as one human, in the bot.** `/accounts` with a name
+lists every account of that human, each by a username no other listed account carries or by the
+account number, so two accounts of one display name can be told apart. `/separate` with two of
+them shows the two groups that would result and changes nothing; the same command with `confirm`
+after it makes the separation. It is asked for twice because nothing reverses it.
+
+**One link is cut, and the pair recorded is the pair named.** The links of a human form a tree,
+so one path joins the two accounts, and the cut falls on the link with the lowest score on it.
+Every other account stays with the side it is still linked to. The separation is recorded
+between the two accounts the person named and not between the ends of the link, in the same
+transaction: where a third account joined them, a record of the ends would leave the two free to
+be joined again. No person record, message or identifier is written, and no source is read again.
+A word that fits no account, or more than one, and two accounts already apart are each refused
+with nothing written.
 
 **Confidence lives on the link, not on the contact**, because the uncertainty is in the
 join rather than in either person. A contact assembled from four records has three
@@ -1590,7 +1606,8 @@ to. The read is advisory in the strict sense: nothing waits on it, no pass block
 person having read it, and a pair is kept whether or not it is ever reported — the floor
 bounds what a reader is shown and discards nothing from the store. There is deliberately no
 shape for acting on a reported pair, because a list of pairs to approve is the queue this
-design rejects on the grounds that nobody would work it.
+design rejects on the grounds that nobody would work it. Separating two accounts is not such a
+shape: a person starts it from an answer they saw was wrong, and nothing lists pairs for them.
 
 ### Conflict resolution
 
@@ -1605,7 +1622,7 @@ current facts with stale ones.
 | Two sources disagree | Keep both. Prefer the later validity start; on a tie prefer a labelled origin over an inferred one, because a profile field outranks a passing mention |
 | A correction against re-recognition | The correction wins. A conflicting proposal is recorded as a visible disagreement and not applied |
 | A commitment open, then met | Not a conflict. A later message evidencing the closure is recorded beside the commitment rather than on it, so the reading of the message that stated the promise is untouched and removing the link restores it |
-| Contacts wrongly joined | Remove the link, which is possible because the merge recorded the score and signals behind it |
+| Contacts wrongly joined | A person names the two accounts. The weakest link between them is removed, and the pair is recorded as separate, which no later pass overrides |
 
 ### Re-running changes nothing by itself
 
@@ -1780,7 +1797,7 @@ adding one a package and a line. The commands an interface answers from its own 
 are not here either, and listing those is its own business.
 
 **A command the interface does not offer is answered at its own edge, with the command
-list.** What it offers is the declared commands and the two it answers itself, so the set it
+list.** What it offers is the declared commands and its own beside them, so the set it
 accepts and the set it lists are one set, held both ways by a test. The reply is a catalogue
 entry taking the command list as its argument rather than carrying one, so the words
 somebody who has just mistyped a command is sent to cannot be a second, staler list than the
@@ -1813,8 +1830,9 @@ true of the fallback is not that nothing names it but that no command list offer
 Every answerable shape starts from a subject, and a subject may be an entity or a
 record: a contact, a client, a body of work across several of those, a conversation, or
 the inbox, which has no entity behind it at all. Matching runs across all kinds at once,
-scored the way reconciliation is scored. A person's handle is matched alongside the names,
-and counts as the strongest agreement there is, because one subject carries it.
+scored the way reconciliation is scored. A person's handle and the number of their account are
+matched alongside the names, and count as the strongest agreement there is, because one subject
+carries them.
 
 **A body of work is the one scope nothing stores, and it carries every strand of the
 work.** Identity reads one label from one conversation, so a piece of work keeping a
@@ -1928,7 +1946,7 @@ In order:
   carries the handle its subject goes by where there is one: a label is not a key, and two
   people who share one would otherwise be offered a choice whose every answer returns the
   same question. Where nothing on offer can be told apart that way, it is said rather than
-  asked.
+  asked, and the reply points to `/accounts`, whose numbers name each of them.
 - **Unacceptable kind, reachable in one hop — traverse.** A preparation requested for a
   client resolves to that client's contacts and re-applies these rules, rather than
   objecting that a meeting is not held with an organisation. A draft accepts a client only
@@ -2028,6 +2046,11 @@ handle has no words and a reader may write only the part of it they remember. Re
 would make two handles that differ by one letter into one string, and turn its separator
 into a word break — which is to say it would cost the property that makes a menu answerable
 at all.
+
+**An account number is a key too, and is matched only whole.** It is what names an account that
+shares its display name and carries no handle, so after a separation it is how a person asks
+about one of the two. Part of a number finds nothing, and a number is never offered as a similar
+name.
 
 Resolution is the one read that crosses the corpus and the entity layer in a single
 operation, because a conversation is a record while a contact is an entity and both are
@@ -3405,6 +3428,7 @@ main-brain/
 │
 ├── contract/                        # the backend's wire DTOs.       depends on no module
 │   └── <src>/contract/
+│       ├── Accounts.kt              # the accounts held as one human, and a separation of two
 │       ├── Api.kt                   # request/response DTOs
 │       ├── Command.kt               # the commands the backend answers, and what each takes
 │       ├── MessageKey.kt            # localisation codes the backend emits
@@ -3431,12 +3455,14 @@ main-brain/
 │       │   ├── Statement.kt         # subject, predicate, value, validity interval
 │       │   ├── Evidence.kt          # a span in the corpus; cannot dangle
 │       │   ├── MergeLink.kt         # canonical head, score, signals — reversible
+│       │   ├── Split.kt             # which link parts two accounts, and who goes with each
 │       │   ├── EntityId.kt          # one internal id, many resolved external ones
 │       │   └── ContactRepository.kt · StatementRepository.kt
 │       │       · CommitmentRepository.kt · EventRepository.kt
 │       ├── recognition/             # the passes that make entities
 │       │   ├── Window.kt · Proposal.kt           # proposals name no entity
 │       │   ├── MatchScorer.kt · Reconciler.kt    # scores; then applies
+│       │   ├── Accounts.kt           # the accounts of one human, and parting two of them
 │       │   ├── Extractor.kt          # the only model call in recognition
 │       │   ├── Resolution.kt         # readings → adjacent validity windows
 │       │   └── Inferrer.kt           # one batch of the pass; schedules nothing
@@ -3659,7 +3685,7 @@ through rather than a second statement of the design.
 | `ModelProvider` | port | Every LLM call goes through it, a turn that offers this system's own tools included: the port hands a waiting turn back and the caller decides what happens between two of them, so a loop's bounds are the caller's and the exchange is the adapter's. Swapping or benchmarking a second provider is a new implementation, not a refactor |
 | `EmbeddingProvider` | port | A hosted model rather than a local one is one more implementation in `:data`, and no caller moves either way. What the port does not make free is the *model*: the index is declared at one model's dense width, so changing it is a migration and a re-index rather than an environment variable. The answer path and the derived layer both go through it |
 | `Stage` (domain, `answer/`) | port | A pipeline is an ordered list of pure stages, and `Runner` owns the lifecycle |
-| `Reconciler` (domain, `recognition/`) | layer boundary | The only place entity identity is assigned — internal identifiers, external identifiers, and merges. Records carry claims and extraction emits proposals; only this crossing turns either into identity |
+| `Reconciler` (domain, `recognition/`) | layer boundary | The only place entity identity is assigned — internal identifiers, external identifiers, and merges. A person's separation of two accounts goes through `Accounts` beside it, which removes a merge and assigns nothing. Records carry claims and extraction emits proposals; only this crossing turns either into identity |
 
 ## Localisation
 

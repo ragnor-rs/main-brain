@@ -4,8 +4,8 @@ package io.github.ragnorrs.mainbrain.domain.entity
  * A decision that two contacts are one human, held as a link rather than as a rewrite.
  *
  * **Merging destroys nothing.** Both contacts keep their rows and their claims; this says that
- * [merged] now resolves to [canonical], and retrieval follows links to the head. Unmerging
- * removes the link and both sides are as they were, which is only possible because nothing was
+ * [merged] now resolves to [canonical], and retrieval follows links to the head. Separating
+ * removes one link and both sides are as they were, which is only possible because nothing was
  * fused in the first place. Internal identifiers never change, so nothing that already referred
  * to either side has to be found and rewritten.
  *
@@ -36,7 +36,7 @@ data class MergeLink(
  * Two things produce one, and only one of them is stored. **A hard negative** — two person
  * records that are simultaneously distinct members of one conversation — is computed from the
  * corpus on every pass, because the corpus is where it is visible and it cannot go stale. **A
- * correction** is stored, because nothing in the corpus records it: a human who unmerged a pair
+ * correction** is stored, because nothing in the corpus records it: a human who separated a pair
  * has said something the evidence does not say, and a pass that only read the evidence would
  * merge them again on the next run. A correction outranks re-recognition and is never
  * overwritten.

@@ -154,6 +154,25 @@ class CommandsTest {
     }
 
     @Test
+    fun `accounts asks for the accounts of whoever is named`() {
+        assertEquals(Asked.Accounts("First Last"), Commands.read("/accounts First Last"))
+    }
+
+    @Test
+    fun `separate takes two accounts, and is confirmed only by the confirming word`() {
+        assertEquals(Asked.Separate("@one", "200", confirmed = false), Commands.read("/separate @one  200"))
+        assertEquals(Asked.Separate("@one", "200", confirmed = true), Commands.read("/separate @one 200 Confirm"))
+    }
+
+    @Test
+    fun `either command short of what it needs, or given more, is answered with how to use it`() {
+        listOf("/accounts", "/separate", "/separate 100", "/separate 100 200 yes", "/separate 100 200 300 confirm")
+            .forEach { typed ->
+                assertEquals(Asked.AtTheEdge(BotKey.ACCOUNTS_USAGE), Commands.read(typed), typed)
+            }
+    }
+
+    @Test
     fun `help and start are answered here rather than sent on`() {
         assertEquals(BotKey.HELP, assertIs<Asked.AtTheEdge>(Commands.read("/help")).key)
         assertEquals(BotKey.HELP, assertIs<Asked.AtTheEdge>(Commands.read("/start")).key)

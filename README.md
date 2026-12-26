@@ -43,6 +43,8 @@ flowchart LR
 | `/draft` | Two or three ready replies to a thread, in its register |
 | `/prepare` | A brief before a call: history, open undertakings, questions to ask |
 | `/research` | A question answered from the open web, every claim sourced |
+| `/accounts` | Which accounts are held as one person |
+| `/separate` | Parts two accounts wrongly held as one person, once confirmed |
 
 ```mermaid
 sequenceDiagram
