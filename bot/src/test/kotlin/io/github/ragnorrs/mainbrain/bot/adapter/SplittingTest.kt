@@ -302,6 +302,83 @@ class SplittingTest {
         }
     }
 
+    @Test
+    fun `a lead-in is not cut from the list it introduces`() {
+        val body = "what was found, first\n\nwhat is held:\n\n• the price was agreed\n\n• the date was not"
+
+        assertEquals(
+            listOf("what was found, first", "what is held:\n\n• the price was agreed", "• the date was not"),
+            pieces(body, limit = 40),
+        )
+    }
+
+    @Test
+    fun `a lead-in travels with its list whatever mark the list carries`() {
+        listOf("•", "-", "*", "–", "—", "1.", "1)").forEach { mark ->
+            val body = "what was found, first\n\nwhat is held:\n\n$mark the price was agreed"
+
+            assertEquals(
+                listOf("what was found, first", "what is held:\n\n$mark the price was agreed"),
+                pieces(body, limit = 44),
+            ) { "a list marked '$mark' lost its lead-in" }
+        }
+    }
+
+    @Test
+    fun `a heading, its lead-in and the first item travel together`() {
+        val body = "what was found, first\n\n<b>Held</b>\n\nwhat is held:\n\n• the price was agreed"
+
+        assertEquals(
+            listOf("what was found, first", "<b>Held</b>\n\nwhat is held:\n\n• the price was agreed"),
+            pieces(body, limit = 56),
+        )
+    }
+
+    @Test
+    fun `a lead-in carrying a mark of its own travels with its list`() {
+        listOf(
+            "1. what is held:" to "•",
+            "- what is held:" to "•",
+            "2) what is held:" to "1.",
+        ).forEach { (leadIn, mark) ->
+            val body = "what was found, first\n\n$leadIn\n\n$mark the price was agreed"
+
+            assertEquals(
+                listOf("what was found, first", "$leadIn\n\n$mark the price was agreed"),
+                pieces(body, limit = 46),
+            ) { "'$leadIn' lost the list under it" }
+        }
+    }
+
+    @Test
+    fun `a numbered title travels with the bullets under it`() {
+        val body = "• what was found, first\n\n2. what is held\n\n• the price was agreed"
+
+        assertEquals(
+            listOf("• what was found, first", "2. what is held\n\n• the price was agreed"),
+            pieces(body, limit = 46),
+        )
+    }
+
+    @Test
+    fun `a list still splits between its items`() {
+        listOf("•" to "•", "1." to "2.", "•" to "2.").forEach { (first, second) ->
+            val body = "$first the price was agreed\n\n$second the date was not"
+
+            assertEquals(
+                listOf("$first the price was agreed", "$second the date was not"),
+                pieces(body, limit = 30),
+            ) { "no cut between '$first' and '$second'" }
+        }
+    }
+
+    @Test
+    fun `an answer whose only break is under a lead-in is still delivered`() {
+        val body = "what is held:\n\n• the price was agreed"
+
+        assertEquals(listOf("what is held:", "• the price was agreed"), pieces(body, limit = 24))
+    }
+
     private companion object {
 
         /**

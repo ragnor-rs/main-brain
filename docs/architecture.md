@@ -2703,7 +2703,8 @@ obeyed, which is why the order is computed as well as stated. So the answer is a
 line first — whether anything needs attention, or that nothing does — then what was undertaken, then
 what moved. Leading with the conclusion rather than the activity is also what a brief written for
 somebody who has to act on it does, and on a phone it is layering rather than ordering: the adapter
-splits at the largest boundary that fits, so the first message is what gets read.
+splits at the largest boundary that fits without parting a heading or a list's lead-in from what it
+introduces, so the first message is what gets read.
 
 **The brief read before a call states its length as a count, because brevity asked for as a
 judgement loses to the rest of the prompt.** Every other rule that prompt carries adds material —
