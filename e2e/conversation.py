@@ -62,7 +62,7 @@ def telegram_client(account) -> TelegramClient:
 #:
 #: It is also what must *not* appear in a drafted reply. The marker is the one thing that is
 #: identical in both directions, which is why the two rules can be asserted the same way.
-ASSERTION = "•"
+ASSERTION = "• "
 
 #: Long enough that a model call and a retrieval both fit, including a cold moment on a loaded
 #: machine. Short enough that a bot which will never answer is reported rather than waited on.

@@ -165,13 +165,13 @@ private fun candidates(text: String, window: Int, separator: String): Sequence<I
 }
 
 /**
- * Whether cutting at [at] would strand a line that is nothing but a whole emphasised run.
+ * Whether cutting at [at] would leave a message carrying a label and not the thing it labels.
  *
- * **Two arms, and each was a defect read off a real reply.** This interface emphasises a whole line
- * and nothing else — a section's heading, and the line saying what the answer rests on — so a line
- * that is one emphasised run is one of those, and a line with emphasis *inside* it is prose and is
- * left alone. Both arms are about the same mistake from opposite ends: a message that carries a
- * label and not the thing it labels.
+ * **Three arms, and each was a defect read off a real reply.** Two are about a line that is nothing
+ * but a whole emphasised run. This interface emphasises a whole line and nothing else — a section's
+ * heading, and the line saying what the answer rests on — so a line that is one emphasised run is
+ * one of those, and a line with emphasis *inside* it is prose and is left alone. The third is a line
+ * that leads into a list, parted from the list's first item.
  *
  * **Ending on one.** The interface sets a heading off from its section with a blank line beneath it,
  * which made the gap between a heading and its first item a paragraph boundary like any other — and
@@ -193,7 +193,14 @@ private fun strands(text: String, at: Int): Boolean {
             line.removeSurrounding(opener, closer).none { it == '\n' } &&
             !line.removeSurrounding(opener, closer).contains(opener)
     }
-    return whole(text.take(at).trimEnd().substringAfterLast('\n')) || whole(text.drop(at).trim())
+    val above = text.take(at).trimEnd().substringAfterLast('\n')
+    val below = text.drop(at).trim()
+    val item = below.substringBefore('\n')
+    val opensList = (BULLET.matchesAt(item, 0) || NUMBER.matchesAt(item, 0)) && !item.endsWith(':')
+    val bulletsUnderNumber = NUMBER.matchesAt(above, 0) && BULLET.matchesAt(item, 0)
+    val withinList = BULLET.matchesAt(above, 0) || NUMBER.matchesAt(above, 0)
+    val leadsIntoList = opensList && (above.endsWith(':') || bulletsUnderNumber || !withinList)
+    return whole(above) || whole(below) || leadsIntoList
 }
 
 /**
@@ -264,6 +271,10 @@ private fun closing(opener: String): String = requireNotNull(CLOSERS[opener]) {
 
 /** Largest first, so a paragraph break is preferred to a line break and that to a space. */
 private val BOUNDARIES = listOf("\n\n", "\n", " ")
+
+private val BULLET = Regex("""[•*–—-]\s""")
+
+private val NUMBER = Regex("""\d{1,3}[.)]\s""")
 
 /**
  * Which opener each closer answers.

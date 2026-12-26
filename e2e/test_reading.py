@@ -524,6 +524,12 @@ def test_an_item_is_read_as_reported_only_where_its_token_is_its_own():
     assert not reading.present(cut, LEADING_DUE, LEADING_DAYS, (LATER_DAYS,))
 
 
+def test_a_withheld_secret_is_not_read_as_an_assertion():
+    withheld = "Пароль: [•••] и вход по нему."
+    assert ASSERTION not in withheld, "the marker for a withheld secret read as an assertion"
+    assert ASSERTION in "• Договорились о сроке.", "an assertion was not read as one"
+
+
 def test_a_source_is_counted_once_however_often_it_is_cited():
     """The reading behind the floor on a researched answer's sources.
 
@@ -602,20 +608,20 @@ def test_a_web_source_in_a_claim_line_is_told_from_a_claim_about_held_material()
     been obeyed anywhere, and that is the ordinary case for a question the held sample bears nothing
     on. Read without that question asked, a green here means only that there was nothing to read.
     """
-    held = f"Обзор рынка (https://a.example/x).\n{ASSERTION} Регистрацию отнесли к марту."
+    held = f"Обзор рынка (https://a.example/x).\n{ASSERTION}Регистрацию отнесли к марту."
     assert not reading.claims_carrying_a_source(held, ASSERTION), (
         "A claim line about held material read as a web finding, so the relation reds on a reply "
         "obeying the rule."
     )
     assert reading.claims(held, ASSERTION), "the fixture does carry a claim line to read"
 
-    web = f"Обзор.\n{ASSERTION} Ставка 18 процентов (https://a.example/x)"
+    web = f"Обзор.\n{ASSERTION}Ставка 18 процентов (https://a.example/x)"
     assert reading.claims_carrying_a_source(web, ASSERTION), (
         "A web finding inside a claim line read as absent, so the relation passes on the defect "
         "it names."
     )
 
-    own = f"{ASSERTION} Прислан расчёт (https://a.example/x)."
+    own = f"{ASSERTION}Прислан расчёт (https://a.example/x)."
     held_links = {"https://a.example/x"}.__contains__
     assert not reading.claims_carrying_a_source(own, ASSERTION, held_links), own
     assert reading.claims_carrying_a_source(
