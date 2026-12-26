@@ -137,11 +137,13 @@ class LocalPictureReader(private val baseUrl: String, engine: HttpClientEngine) 
         /** Changes with [PROMPT] or [MAX_TOKENS], because either changes every description. */
         const val PROMPT_VERSION = "describe-1"
 
+        /** Georgian is left uncopied because the model writes other words in its place, and quotes them. */
         private const val PROMPT =
             "Describe what this image shows, in at most four sentences. Say what kind of image it is: a photo, " +
                 "a screenshot, a scanned document, a chart. Copy out the text that matters exactly as written, " +
-                "in its own language: titles, names, amounts, dates. Say only what is visible. Do not guess who " +
-                "a person is, what happened before or after, or why it was sent."
+                "in its own language: titles, names, amounts, dates. Text in Georgian letters is the exception: say " +
+                "that there is Georgian text, and do not copy, translate or explain it. Say only what is " +
+                "visible. Do not guess who a person is, what happened before or after, or why it was sent."
 
         private const val MAX_TOKENS = 400
         private const val REQUEST_TIMEOUT_MILLIS = 600_000L
