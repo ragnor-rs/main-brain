@@ -144,6 +144,21 @@ class OutcomeRendererTest {
     }
 
     @Test
+    fun `a source in the prose is a name to open, and one in a heading is text`() {
+        // A link inside a heading's emphasis would leave two elements open at a cut.
+        val source = "[Service](https://a.example/vat)"
+        val answer = Outcome.SendText(
+            body = listOf(Block.Heading("By $source"), Block.Prose("18% ($source)"), Block.Assertion("Sent $source")),
+        )
+
+        val link = """<a href="https://a.example/vat">Service</a>"""
+        assertEquals(
+            listOf(bold("By Service (https://a.example/vat)"), "18% ($link)", "${ASSERTION}Sent $link"),
+            renderer.render(responseOf(answer), null).single().body.split("\n\n"),
+        )
+    }
+
+    @Test
     fun `an assertion says in words whether it is owed or happened, and one of no kind says nothing`() {
         // What somebody owes is the part a reader acts on and what happened is context; only the
         // model knew which an item was, and this is where a reader is told. The word is the

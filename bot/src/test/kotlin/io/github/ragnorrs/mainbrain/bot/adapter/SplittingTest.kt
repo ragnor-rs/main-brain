@@ -302,6 +302,48 @@ class SplittingTest {
         }
     }
 
+    // ---- links ------------------------------------------------------------------------------
+
+    @Test
+    fun `a link is whole on one piece, wherever the cut would have fallen`() {
+        // Swept, because which part of a link a cut meets depends on what stands before it.
+        val link = """<a href="https://a.example/a-page">the name of it</a>"""
+        (0..160).forEach { before ->
+            val body = "word ".repeat(before / 5) + "x".repeat(before % 5) + " ($link) and what follows it, at length"
+
+            val parts = pieces(body, limit = 80)
+
+            assertTrue(parts.any { link in it }) { "$before characters before it broke the link: $parts" }
+            parts.forEach { part ->
+                assertTrue(part.length <= 80) { "a piece overran the limit at ${part.length}: $part" }
+                assertFalse(part.replace(link, "").contains(Regex("[<>]"))) { "half a link is left: $part" }
+            }
+            assertEquals(body.filterNot(Char::isWhitespace), parts.joinToString("").filterNot(Char::isWhitespace))
+        }
+    }
+
+    @Test
+    fun `a researched reply past the platform's limit keeps every link`() {
+        val links = (1..80).map { """<a href="https://a.example/${"page/".repeat(it % 9)}$it">Source $it</a>""" }
+        val body = links.joinToString("\n\n") { "A finding of ordinary length, stated in a sentence ($it)." }
+
+        val parts = messages(body, footer = "a note")
+
+        assertTrue(parts.size > 1) { "the body did not split, so this proves nothing" }
+        links.forEach { link -> assertEquals(1, parts.count { link in it }) { "lost or cut: $link" } }
+        parts.forEach { assertTrue(it.length <= TELEGRAM_MESSAGE_LIMIT) { "a piece of ${it.length}" } }
+    }
+
+    @Test
+    fun `a link no message has room for is written as text rather than cut`() {
+        val address = "https://a.example/" + "x".repeat(100)
+
+        val parts = pieces("""before <a href="$address">the name</a> after""", limit = 60)
+
+        assertEquals("beforethename($address)after", parts.joinToString("").filterNot(Char::isWhitespace))
+        parts.forEach { assertTrue(it.length <= 60) { "a piece of ${it.length}: $it" } }
+    }
+
     private companion object {
 
         /**

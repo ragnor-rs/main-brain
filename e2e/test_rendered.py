@@ -69,6 +69,7 @@ from conversation import (
     catalogue_entries,
     catalogue_text,
     delivered,
+    hidden_addresses,
 )
 
 #: How many alternatives the drafting shape promises. Asserted as a floor rather than a range,
@@ -807,19 +808,21 @@ def test_researched_findings_carry_their_sources_in_the_prose(telegram_account, 
     **Then the form, which is this shape's own rule.** The cases above read answers whose findings
     are about the corpus, so each holds the claim marker to its own shape's rule — present where the
     findings *are* the answer, absent from a draft somebody sends. This shape's findings are from
-    the web: they carry their source in the prose, as a name and a link beside the finding, and a
+    the web: they carry their source in the prose, as a name that opens it beside the finding, and a
     claim line here is only ever about the sample of held material offered alongside. So the marker
     is held to neither, and the sources block is not counted — a reply about something the corpus
     has never heard of correctly has no claim line and no block.
 
-    **Three readings: a floor on the sources, an absence, and a relation between two features of
-    the reply.** A reply carrying no links is one whose sources were dropped between the model and
+    **Four readings: a floor on the sources, two absences, and a relation between two features of
+    the reply.** The addresses are read off the platform's own record of its links, since a reader
+    is shown the names alone, and an address in the prose is one that was not made a link. A reply
+    carrying no links is one whose sources were dropped between the model and
     the reader, which is this build's unaffordable failure in the one shape whose sources are all
     it has. A bracketed figure is a source written the one way it may not be, and reaches a reader
     as a reference into a list that nothing renders. A claim line carrying a link is a web finding
     written where a reader reads it as corpus-supported, unless a stored message holds that link.
 
-    **The third has material behind it and says so when it has none.** A reply with no claim lines
+    **The last has material behind it and says so when it has none.** A reply with no claim lines
     satisfies it without the rule having been obeyed anywhere, and that is the ordinary case for
     this question rather than a corner: the shape's instruction routes a sample bearing on nothing
     into uncited prose, and the question here is deliberately about nobody the corpus knows. A
@@ -843,11 +846,17 @@ def test_researched_findings_carry_their_sources_in_the_prose(telegram_account, 
 
     # The interface's own bound rather than this suite's ordinary one, passed to both calls so that
     # a failure names the seconds that actually elapsed.
-    texts = ask(telegram_account, request, window=RESEARCH_SECONDS)
+    messages = delivered(
+        telegram_account, request, window=RESEARCH_SECONDS, read=hidden_addresses
+    )
+    composed = answered([text for text, _ in messages], request, window=RESEARCH_SECONDS)
     # Joined for the reason every case above joins: a researched answer runs past the platform's
     # limit and arrives in pieces, and a source in the second piece is a source nowhere to a
     # reading of the first.
-    answer = "\n".join(answered(texts, request, window=RESEARCH_SECONDS))
+    shown = "\n".join(composed)
+    answer = "\n".join(
+        reading.written_out(text, hidden) for text, hidden in messages if text in composed
+    )
 
     found = reading.sources(answer)
     assert len(found) >= SOURCES_AT_LEAST, (
@@ -856,6 +865,13 @@ def test_researched_findings_carry_their_sources_in_the_prose(telegram_account, 
         f"arrive beside the source it rests on, and those sources are the whole of what makes it "
         f"checkable — a reply without them is an unsourced assertion about the open web, which is "
         f"the one thing this shape must not hand anybody. Answer: {answer!r}"
+    )
+
+    raw = reading.shown_raw(shown, ASSERTION)
+    assert not raw, (
+        f"The answer shows {len(raw)} address(es) in its prose — {raw} — where a source is a name "
+        f"that opens it. Either the model wrote one outside the form it is asked for, or the "
+        f"interface took one for an address the platform would not open. Answer: {shown!r}"
     )
 
     numbered = reading.numbered_sources(answer)

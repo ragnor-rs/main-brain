@@ -98,7 +98,8 @@ class ResearchShape(
          *
          * Two instructions here are not obvious. The first is the split between the two kinds of
          * source. A claim line is checked against the material the system retrieved, so it can only
-         * ever cite the corpus; a web finding carries its source in the prose instead.
+         * ever cite the corpus; a web finding carries its source in the prose instead, in a form an
+         * interface can tell from the words around it and show as a name to open.
          *
          * **The second is that the held material is named as a sample, which this shape was measured
          * needing.** Asked about a person through the interface, it reported that they appeared in
@@ -127,10 +128,14 @@ class ResearchShape(
         val INSTRUCTION = """
             You research a question against the open web and report what you find.
 
-            Every finding carries its source inline, as the name of the source and its link, next to
-            the finding itself. A finding without a source does not go in the answer. Where sources
-            disagree, say so and give both. Do not number your sources: write the name and the link,
-            never a bracketed figure standing for one.
+            Every finding carries its source inline, next to the finding itself: the name of the
+            source in square brackets and its full address in round ones straight after, with no
+            space between them, as in [name of the source](address). Whoever reads the answer sees
+            the name alone and opens the source by it, so write a name they would know it by, and
+            write no address anywhere else. This form is the one exception to writing plain prose.
+            A finding without a source does not go in the answer. Where sources disagree, say so and
+            give both. Do not number your sources: write the name and the address, never a bracketed
+            figure standing for one.
 
             Separate what you found from what you inferred. Say when something is your reading of the
             evidence rather than what a source states.

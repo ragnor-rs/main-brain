@@ -1,6 +1,8 @@
 package io.github.ragnorrs.mainbrain.bot.adapter
 
+import io.github.ragnorrs.mainbrain.bot.core.LINK
 import io.github.ragnorrs.mainbrain.bot.core.MARKUP
+import io.github.ragnorrs.mainbrain.bot.core.spelledOut
 
 /**
  * The platform's message-length limit, and what to do about it.
@@ -34,6 +36,10 @@ import io.github.ragnorrs.mainbrain.bot.core.MARKUP
  * validated, both in a bundle entry and across the seam where this interface wraps an entry in
  * emphasis of its own. A piece that somehow needs more room is a body this function was not built
  * for, and it says so rather than sending something the platform will reject.
+ *
+ * **A link is never cut, so it is never open at a cut either.** Its opening tag carries an address
+ * of any length, which no fixed reservation covers, so a cut that would fall inside one is moved in
+ * front of it. One too long for any message to hold whole is written as text before the cutting.
  *
  * **A footer is reserved for before the body is cut, which is what keeps it attached.** A note
  * appended to the last piece after the cutting could overflow it and become a message of its own —
@@ -84,14 +90,17 @@ internal fun pieces(body: String, limit: Int = TELEGRAM_MESSAGE_LIMIT): List<Str
         "A limit of $limit leaves no room for a piece that carries markup and makes progress."
     }
     if (body.length <= limit) return listOf(body)
+    // Short enough that one opening a piece always ends inside it, which is what lets a cut step
+    // past a link it cannot step back from.
+    val whole = spelledOut(body, longest = limit - FLOOR - LONGEST_CLOSER)
 
     // Nothing to balance and nothing to reserve. Most replies are this: a body with no `<` in it
     // at all cannot open an element, so the reservation below would spend four characters of
     // every message to guarantee something that was never in question.
-    val reserve = if (body.contains('<')) LONGEST_CLOSER else 0
+    val reserve = if (whole.contains('<')) LONGEST_CLOSER else 0
 
     val pieces = mutableListOf<String>()
-    var rest = body
+    var rest = whole
     while (rest.length > limit) {
         val cut = boundary(rest, limit - reserve)
         val piece = rest.take(cut).trimEnd()
@@ -121,10 +130,11 @@ internal fun pieces(body: String, limit: Int = TELEGRAM_MESSAGE_LIMIT): List<Str
 /**
  * Where to cut, preferring the largest boundary within [window].
  *
- * Never inside a tag — a cut between the angle brackets leaves a fragment on both sides, and the
- * opening bracket becomes text the platform shows rather than markup it reads — and never so
- * early that the piece would be shorter than what gets reopened after it, which is what makes
- * each turn of the loop shrink the remainder.
+ * Never inside a link: the cut is chosen again within the text before it, so that the bracket or the
+ * word leading into it goes with it. Never inside a tag — a cut between the angle brackets leaves a
+ * fragment on both sides, and the opening bracket becomes text the platform shows rather than markup
+ * it reads. And never so early that the piece would be shorter than what gets reopened after it,
+ * which is what makes each turn of the loop shrink the remainder.
  *
  * Falls back to [window] itself when no boundary is found, which cuts mid-word: correct for a run
  * of characters with nothing to break on, and the only case that reaches it.
@@ -134,7 +144,12 @@ private fun boundary(text: String, window: Int): Int {
         candidates(text, window, separator).firstOrNull { !strands(text, it) }
             ?: candidates(text, window, separator).firstOrNull()
     } ?: window
-    val clear = if (insideTag(text, preferred)) outOfTag(text, preferred) else preferred
+    val link = LINK.findAll(text).map { it.range }.firstOrNull { preferred > it.first && preferred <= it.last }
+    val clear = when {
+        link != null -> if (link.first >= FLOOR) boundary(text, link.first) else link.last + 1
+        insideTag(text, preferred) -> outOfTag(text, preferred)
+        else -> preferred
+    }
     // The floor wins over the preference, because a prettier cut that does not advance is not a
     // cut at all. `window` is above the floor by the requirement in `pieces`.
     return if (clear >= FLOOR) clear else window
