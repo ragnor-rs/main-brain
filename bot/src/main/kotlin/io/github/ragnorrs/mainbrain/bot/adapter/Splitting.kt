@@ -130,13 +130,10 @@ internal fun pieces(body: String, limit: Int = TELEGRAM_MESSAGE_LIMIT): List<Str
  * of characters with nothing to break on, and the only case that reaches it.
  */
 private fun boundary(text: String, window: Int): Int {
-    val largest = BOUNDARIES.firstOrNull { candidates(text, window, it).any() } ?: BOUNDARIES.last()
-    val latest = candidates(text, window, largest).firstOrNull() ?: window
-    val preferred = candidates(text, window, largest).firstOrNull { !strands(text, it) }
-        ?: BOUNDARIES.firstNotNullOfOrNull { separator ->
-            candidates(text, window, separator).takeWhile { it > latest }.firstOrNull { !strands(text, it) }
-        }
-        ?: latest
+    val preferred = BOUNDARIES.firstNotNullOfOrNull { separator ->
+        candidates(text, window, separator).firstOrNull { !strands(text, it) }
+            ?: candidates(text, window, separator).firstOrNull()
+    } ?: window
     val clear = if (insideTag(text, preferred)) outOfTag(text, preferred) else preferred
     // The floor wins over the preference, because a prettier cut that does not advance is not a
     // cut at all. `window` is above the floor by the requirement in `pieces`.
@@ -190,8 +187,12 @@ private fun strands(text: String, at: Int): Boolean {
     }
     val above = text.take(at).trimEnd().substringAfterLast('\n')
     val below = text.drop(at).trim()
-    val leadsIn = LIST_ITEM_OPENING.matchesAt(below, 0) && !LIST_ITEM_OPENING.matchesAt(above, 0)
-    return whole(above) || whole(below) || leadsIn
+    val item = below.substringBefore('\n')
+    val opensList = (BULLET.matchesAt(item, 0) || NUMBER.matchesAt(item, 0)) && !item.endsWith(':')
+    val bulletsUnderNumber = NUMBER.matchesAt(above, 0) && BULLET.matchesAt(item, 0)
+    val withinList = BULLET.matchesAt(above, 0) || NUMBER.matchesAt(above, 0)
+    val leadsIntoList = opensList && (above.endsWith(':') || bulletsUnderNumber || !withinList)
+    return whole(above) || whole(below) || leadsIntoList
 }
 
 /**
@@ -263,7 +264,9 @@ private fun closing(opener: String): String = requireNotNull(CLOSERS[opener]) {
 /** Largest first, so a paragraph break is preferred to a line break and that to a space. */
 private val BOUNDARIES = listOf("\n\n", "\n", " ")
 
-private val LIST_ITEM_OPENING = Regex("""(?:[•*–—-]|\d{1,3}[.)])\s""")
+private val BULLET = Regex("""[•*–—-]\s""")
+
+private val NUMBER = Regex("""\d{1,3}[.)]\s""")
 
 /**
  * Which opener each closer answers.

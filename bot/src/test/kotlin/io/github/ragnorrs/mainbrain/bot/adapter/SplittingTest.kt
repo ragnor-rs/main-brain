@@ -335,23 +335,48 @@ class SplittingTest {
     }
 
     @Test
-    fun `an item too long to follow its lead-in whole is cut inside itself`() {
-        val item = (1..12).joinToString(" ") { "word$it" }
-        val parts = pieces("what is held:\n\n• $item", limit = 40)
+    fun `a lead-in carrying a mark of its own travels with its list`() {
+        listOf(
+            "1. what is held:" to "•",
+            "- what is held:" to "•",
+            "2) what is held:" to "1.",
+        ).forEach { (leadIn, mark) ->
+            val body = "what was found, first\n\n$leadIn\n\n$mark the price was agreed"
 
-        assertTrue(parts.first().startsWith("what is held:\n\n• word1")) { "the lead-in went alone: $parts" }
-        parts.forEach { assertTrue(it.length <= 40) { "too long: $it" } }
-        assertEquals("what is held:\n\n• $item", parts.joinToString(" "))
+            assertEquals(
+                listOf("what was found, first", "$leadIn\n\n$mark the price was agreed"),
+                pieces(body, limit = 46),
+            ) { "'$leadIn' lost the list under it" }
+        }
     }
 
     @Test
-    fun `a list with no boundary to cut at but the one under its lead-in is still delivered`() {
-        val body = "held:\n\n•${"x".repeat(60)}"
+    fun `a numbered title travels with the bullets under it`() {
+        val body = "• what was found, first\n\n2. what is held\n\n• the price was agreed"
 
-        val parts = pieces(body, limit = 20)
+        assertEquals(
+            listOf("• what was found, first", "2. what is held\n\n• the price was agreed"),
+            pieces(body, limit = 46),
+        )
+    }
 
-        assertEquals(body.filterNot { it.isWhitespace() }, parts.joinToString("").filterNot { it.isWhitespace() })
-        parts.forEach { assertTrue(it.length <= 20) { "too long: $it" } }
+    @Test
+    fun `a list still splits between its items`() {
+        listOf("•" to "•", "1." to "2.", "•" to "2.").forEach { (first, second) ->
+            val body = "$first the price was agreed\n\n$second the date was not"
+
+            assertEquals(
+                listOf("$first the price was agreed", "$second the date was not"),
+                pieces(body, limit = 30),
+            ) { "no cut between '$first' and '$second'" }
+        }
+    }
+
+    @Test
+    fun `an answer whose only break is under a lead-in is still delivered`() {
+        val body = "what is held:\n\n• the price was agreed"
+
+        assertEquals(listOf("what is held:", "• the price was agreed"), pieces(body, limit = 24))
     }
 
     private companion object {
