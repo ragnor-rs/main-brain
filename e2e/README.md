@@ -277,6 +277,11 @@ read leaves such a row out, and that one found again comes back as itself, is he
 store by `RetirementStoreTest`; that each way of settling a message asks for it, by
 `InferrerTest`; and the count in the sweep's line, by `InferenceLineTest`.
 
+**No case for where a long answer is cut.** Whether a reply runs past the platform's limit, and
+whether a list's lead-in falls at the cut, is the model's wording on the day, so a case would pass on
+most runs without meeting either. That a lead-in and a heading each stay with what they introduce is
+held in-process by `SplittingTest`, and over a composed reply cut at many lengths by `LongReplyTest`.
+
 **No case for a source read through several accounts.** The stack it drives reads the accounts its
 machine is configured with, and a second one takes a person's registration and sign-in. That two are
 read into one corpus and that one failing or waiting holds up no other are held by

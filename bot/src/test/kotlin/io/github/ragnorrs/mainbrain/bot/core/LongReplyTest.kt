@@ -151,6 +151,11 @@ class LongReplyTest {
                 "At a limit of $limit, ${orphaned.size} message(s) end on a heading, so a reader " +
                     "gets a section's title and has to open the next message for anything under it."
             }
+            val announcing = cut.filter { it.trimEnd().endsWith(LEAD_IN) }
+            assertTrue(announcing.isEmpty()) {
+                "At a limit of $limit, ${announcing.size} message(s) end on the line introducing a " +
+                    "list, and the list opens the next message."
+            }
             // **And the other end of the same mistake, read off a real reply.** The block saying
             // where the material came from is itself one emphasised run, so the arithmetic that
             // stranded a heading at the end of a message put this one alone in a message of its
