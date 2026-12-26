@@ -20,6 +20,7 @@ flowchart LR
     bot <--> backend
     backend <--> pg
     backend <--> emb["Embeddings sidecar<br/>(local model)"]
+    backend <--> vision["Vision model<br/>(local)"]
     backend <--> claude["Claude API"]
 ```
 
@@ -74,7 +75,7 @@ cp accounts/telegram/account.env.example accounts/telegram/main.env   # the Tele
 ./scripts/deploy.sh --env dev
 ```
 
-The deploy starts five containers, waits for indexing and recognition, and runs the end-to-end
+The deploy starts six containers, waits for indexing and recognition, and runs the end-to-end
 suite; `--eval` adds the evaluation set. Until the backfill is indexed the bot says it has
 nothing to answer from.
 

@@ -224,6 +224,9 @@ internal enum class BotKey {
     /** One asserted finding that reports an occurrence, past or ahead; see [ASSERTED_COMMITMENT]. */
     ASSERTED_EVENT,
 
+    /** An assertion resting on a model's description of a picture, taking its words. */
+    ASSERTED_FROM_PICTURE,
+
     /**
      * Whole hours, taking the count — in the three grammatical numbers the floor locale needs.
      *

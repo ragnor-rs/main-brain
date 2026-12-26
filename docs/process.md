@@ -199,10 +199,11 @@ Both sides find the same project without being told — `scripts/deploy.sh` and
 `e2e/config.py` each resolve the root from their own location — so a deploy and the suite
 that checks it are always the same tree.
 
-The embedding weights are the first exception: one cache for the machine, declared
+The local models' weights are the first exception: one cache for the machine, declared
 `external` in Compose under a fixed name and created by `scripts/deploy.sh`, since Compose
-will not create what it does not own. They are gigabytes; the sidecar fetches them once and
-then only reads them, and which bytes it fetches follows from the model setting alone. So a
+will not create what it does not own. They are gigabytes; the embeddings
+sidecar and the vision model fetch them once and then only read them, and which bytes they fetch
+follows from the model each names alone. So a
 copy per worktree costs disk and buys no isolation. Being external, the cache also outlives
 `docker compose down -v` in any one worktree: tearing a dev stack down is bounded by that
 stack.
@@ -334,6 +335,10 @@ stack it leaves.
   `docker compose exec -T embeddings python -c "import urllib.request;print(urllib.request.urlopen('http://localhost:8000/health').read())"`.
   The backend's health is read from inside its container, since the one port it publishes is the app's:
   `docker compose exec -T backend curl -fsS http://localhost:8080/health`.
+- **What the pictures still owed will cost is read in the backend's log.** Describing a picture costs
+  this machine's time and no money. Each batch says how many it read, how many are left and what
+  those would take at the pace so far; what one picture cost is in its `message_picture` row. A
+  picture sent before the build kept them arrives when its conversation is re-read from the source.
 - **Ingestion connected is read in its log**, as a recent sync, not from the process being up.
   Two states read as up, quiet and reading nothing, and the log tells them apart: a deployment
   switched off by `INGEST_ENABLED`, which says so once at startup, and one waiting for a session

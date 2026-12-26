@@ -144,6 +144,23 @@ class OutcomeRendererTest {
     }
 
     @Test
+    fun `an assertion resting on a picture says a model described it, in every locale`() {
+        val answer = Outcome.SendText(
+            body = listOf(Block.Assertion(FINDING, AssertionKind.EVENT, depicted = true), Block.Assertion(FINDING)),
+        )
+
+        listOf(null, "en").forEach { locale ->
+            val framed = catalogue.text(BotKey.ASSERTED_FROM_PICTURE, locale, FINDING)
+            val lines = renderer.render(responseOf(answer), locale).single().body.lines().filter { it.isNotBlank() }
+            assertEquals(
+                listOf(ASSERTION + catalogue.text(BotKey.ASSERTED_EVENT, locale, framed), "$ASSERTION$FINDING"),
+                lines,
+            )
+            assertTrue(framed != FINDING && FINDING in framed) { framed }
+        }
+    }
+
+    @Test
     fun `an assertion says in words whether it is owed or happened, and one of no kind says nothing`() {
         // What somebody owes is the part a reader acts on and what happened is context; only the
         // model knew which an item was, and this is where a reader is told. The word is the

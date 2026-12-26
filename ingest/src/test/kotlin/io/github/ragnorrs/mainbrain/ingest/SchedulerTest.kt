@@ -55,6 +55,7 @@ class SchedulerTest {
         messages = LoggingMessageRepository(log),
         persons = LoggingPersonRepository(log),
         documents = LoggingDocumentRepository(log),
+        pictures = LoggingPictureRepository(log),
     )
 
     private fun scheduler(stream: ScriptedSource, idle: Duration = Scheduler.DEFAULT_IDLE) = Scheduler(

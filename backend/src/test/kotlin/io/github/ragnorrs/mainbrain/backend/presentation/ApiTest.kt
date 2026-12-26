@@ -997,6 +997,30 @@ class ApiTest {
         }
 
     @Test
+    fun `a claim resting on a picture is marked, and one resting on its caption is not`(): Unit = testApplication {
+        val picture = aRetrievedSpan(1).copy(id = SpanId.depictionOf(aSpan(1).record))
+        val seen = Claim("the plan has three parts", setOf(picture.id))
+        val said = Claim("the plan was sent", setOf(aSpan(1)))
+        val answer = Answer.Composed(
+            listOf(
+                Variant(
+                    prose = "What was sent.",
+                    claims = listOf(seen, said),
+                    body = listOf(Piece.Cited(seen), Piece.Cited(said)),
+                ),
+            ),
+        )
+        serving(runner = runnerSettling(answer, retrieved = listOf(picture, aRetrievedSpan(1))))
+
+        val outcome = assertIs<Outcome.SendText>(answerTo("what was sent").outcome)
+
+        assertEquals(
+            listOf(Block.Assertion(seen.text, depicted = true), Block.Assertion(said.text)),
+            outcome.body,
+        )
+    }
+
+    @Test
     fun `a heading whose only finding is dropped is not sent standing alone`(): Unit = testApplication {
         // The grounding gate removes a claim citing material nothing retrieved, and the heading
         // that finding was written under has nothing else beneath it. A reader is then shown a

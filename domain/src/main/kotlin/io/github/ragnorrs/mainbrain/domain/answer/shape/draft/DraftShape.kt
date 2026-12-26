@@ -708,11 +708,9 @@ private class RetrieveDraft(
             .take(SAMPLE)
             .reversed()
 
-        val comparable = lookup.widened(
-            question = latest.joinToString("\n") { it.text.orEmpty() },
-            limit = COMPARABLE,
-            around = AROUND,
-        )
+        // A reading of a picture is a model's wording, so it is an example of nobody's.
+        val question = latest.joinToString("\n") { it.text.orEmpty() }
+        val comparable = lookup.widened(question, COMPARABLE, AROUND).filterNot { it.id.isDepiction }
 
         // What the corpus holds about every turn this shape has in hand, in one read for both kinds
         // at once. **This shape reads more threads than any other and is the one that needs it
@@ -749,9 +747,9 @@ private class RetrieveDraft(
         return Progress.Carried(
             exchange.copy(
                 retrieved = Material.distinct(
-                    recent.mapNotNull { message ->
+                    recent.flatMap { message ->
                         val turn = turns[message.externalId]
-                        Material.of(
+                        val said = Material.of(
                             message,
                             turn?.author,
                             own = Material.OwnTurn.SENDER.takeIf { turn?.authorIsSelf == true },
@@ -768,6 +766,7 @@ private class RetrieveDraft(
                             channel = turn?.channel,
                             latest = message.externalId in inLatest,
                         )
+                        listOfNotNull(said, Material.depicting(message, turn?.author, turn?.channel))
                     } +
                         comparable.map { span ->
                             val turn = turns[span.id.record]

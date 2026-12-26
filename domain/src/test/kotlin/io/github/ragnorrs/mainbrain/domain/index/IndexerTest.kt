@@ -53,6 +53,20 @@ class IndexerTest {
     }
 
     @Test
+    fun `a message re-indexed takes the reading of its picture with it`(): Unit = runBlocking {
+        val record = id("a")
+        val said = message(record, "a caption").copy(depiction = "A chart.")
+        val world = World(pending = listOf(record), stored = listOf(said))
+
+        world.indexer().indexBatch()
+
+        assertEquals(
+            listOf(SpanId(RecordKind.MESSAGE, record) to "a caption", SpanId.depictionOf(record) to "A chart."),
+            world.index.written.map { it.span.id to it.span.text },
+        )
+    }
+
+    @Test
     fun `a batch says how many of its spans had a secret withheld`(): Unit = runBlocking {
         val told = id("told")
         val plain = id("plain")

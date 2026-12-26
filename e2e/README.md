@@ -116,7 +116,7 @@ checks still run. An unrun check is never reported as a passing one.
 
 | File | Property |
 |---|---|
-| `test_stack.py` | all five Compose services are running, and an absent one is named |
+| `test_stack.py` | all six Compose services are running, and an absent one is named |
 | `test_session.py` | the user session is authorized and belongs to a real account |
 | `test_answer.py` | the parts compose: a question naming nobody is answered from the corpus, with cited assertions, and not from the catalogue |
 | `test_rendered.py` | what each commanded shape puts in front of a reader — a draft that can be sent as written, findings present where they are read, a brief that names the parties and leads with what fell due, and a researched answer that arrives at all and carries its web sources in the prose |

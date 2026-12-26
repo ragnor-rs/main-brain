@@ -55,6 +55,19 @@ internal class ScriptedTelegramClient(
 
     val memberAsks = mutableListOf<Long>()
 
+    var pictures: Map<TelegramPicture, ByteArray> = emptyMap()
+
+    val pictureAsks = mutableListOf<TelegramPicture>()
+
+    /** Thrown the next time each of these pictures is asked for, once. */
+    val faultOnPicture = mutableMapOf<TelegramPicture, Exception>()
+
+    override suspend fun picture(picture: TelegramPicture): ByteArray? {
+        pictureAsks += picture
+        faultOnPicture.remove(picture)?.let { throw it }
+        return pictures[picture]
+    }
+
     var faultOnMembers: Exception? = null
 
     /** Every time the adapter asked which account the session reads through. */

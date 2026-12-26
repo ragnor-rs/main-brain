@@ -8,6 +8,7 @@ import io.github.ragnorrs.mainbrain.domain.record.Batch
 import io.github.ragnorrs.mainbrain.domain.record.ConversationUpdate
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import io.github.ragnorrs.mainbrain.domain.record.Person
+import io.github.ragnorrs.mainbrain.domain.record.Picture
 import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.SourceReread
 import io.github.ragnorrs.mainbrain.domain.record.SourceStream
@@ -188,6 +189,14 @@ internal class TelegramSource(
      * and closes it.
      */
     private val held = mutableListOf<TelegramMessage>()
+
+    /**
+     * Pictures downloaded for a batch that has not left yet, by the file each came from.
+     *
+     * Kept across a failed pass, because a page is read again whole after a stated wait: a page
+     * with more pictures than one wait allows would otherwise start over every time and never leave.
+     */
+    private val downloaded = mutableMapOf<TelegramPicture, ByteArray>()
 
     /** Withdrawals waiting on the same thing, and for the same reason. */
     private val heldWithdrawals = mutableListOf<ExternalId>()
@@ -396,8 +405,10 @@ internal class TelegramSource(
             conversations = updates,
             persons = profiles.records,
             withdrawn = sentWithdrawals,
+            pictures = pictures(carried.values.flatten()),
         )
 
+        downloaded.clear()
         held.clear()
         held += placed.keptForLater
         heldWithdrawals.clear()
@@ -435,6 +446,30 @@ internal class TelegramSource(
                 membership = membership?.toRecord(account),
             )
         }
+
+    /**
+     * The images [messages] carried. One the platform refuses is left out and its message still goes:
+     * a re-read asks for it again.
+     */
+    private suspend fun pictures(messages: List<TelegramMessage>): List<Picture> {
+        var refused = 0
+        val arrived = messages.mapNotNull { message ->
+            val wanted = message.picture ?: return@mapNotNull null
+            val bytes = downloaded[wanted] ?: try {
+                client.picture(wanted)?.also { downloaded[wanted] = it }
+            } catch (refusal: TelegramRequestFailed) {
+                refused++
+                log.debug("A picture was refused.", refusal)
+                null
+            }
+            // The platform serves every photograph as one format, whatever was uploaded.
+            bytes?.let { Picture(message.externalId(account), "image/jpeg", it) }
+        }
+        if (refused > 0) {
+            log.warn("{} picture(s) could not be downloaded; their messages are kept without them.", refused)
+        }
+        return arrived
+    }
 
     /**
      * Every message under the conversation it belongs to, asking the platform where it must.

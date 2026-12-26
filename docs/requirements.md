@@ -363,7 +363,8 @@ Two things bound it when it does arrive. Drive is the only document path: an att
 travelling through the chat platform is recorded as the kind the platform names — a
 photograph, a voice note, a document — on the message that carried it, never as
 extracted text, so file content inside conversations stays out of reach while the fact
-that something was sent, of what kind and when, does not. And document
+that something was sent, of what kind and when, does not. A photograph is the exception: a model
+describes what it shows, and an answer that rests on the description says it is one. And document
 text has to be extracted from the formats it arrives in, which is a component the
 conversation sources do not need. The limit is narrower than it sounds — only request
 shape #2 reads documents at all. #4 reads the open web, #5's debrief reads audio, and

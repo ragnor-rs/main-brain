@@ -191,6 +191,7 @@ internal object Material {
         anotherParty: Boolean = false,
     ): Span {
         val room = channel as? Channel.Room
+        val said = if (span.id.isDepiction) DEPICTED + span.text else span.text
         // Built first and the bare span returned where it comes back empty, rather than asked for
         // in a condition over every clause. One list of facts decides both whether there is a
         // label and what it says, so a clause added here cannot be forgotten in a guard that
@@ -209,8 +210,19 @@ internal object Material {
             }
             if (latest) append(if (isEmpty()) IN_LATEST else IN_LATEST_ALSO)
         }
-        if (clauses.isEmpty()) return span
-        return span.copy(text = "$clauses: ${span.text}")
+        if (clauses.isEmpty()) return span.copy(text = said)
+        return span.copy(text = "$clauses: $said")
+    }
+
+    /**
+     * What a model read in the picture [message] carried, or `null` where nothing was read in one.
+     *
+     * A block of its own under an identifier of its own, beside the turn [of] renders: joined to the
+     * caption it would be one text with one number, and a claim citing it could not say which of the
+     * two it stands on.
+     */
+    fun depicting(message: Message, author: String?, channel: Channel? = null): Span? = message.depiction?.let {
+        authored(Span(SpanId.depictionOf(message.externalId), it, message.sourceTime), author, channel)
     }
 
     /**
@@ -473,7 +485,8 @@ internal object Material {
     private fun carried(message: Message): String? {
         val words = message.text?.takeIf { it.isNotBlank() }
         val kind = message.kind?.takeIf { it.attachment }?.let(::kindNamed)
-        return words ?: kind?.let { "$SENT_KIND$it$NO_CAPTION" }
+        val unseen = if (message.depiction == null) NO_CAPTION else NO_CAPTION_BUT_READ
+        return words ?: kind?.let { "$SENT_KIND$it$unseen" }
     }
 
     private fun kindNamed(kind: ContentKind): String = when (kind) {
@@ -1044,10 +1057,15 @@ internal object Material {
     // corpus does not name carries neither this nor anything in its place.
     private const val SENT_BY = "Sent by "
 
-    // What a turn carried besides words, said of the message. The file itself was never read, so
-    // the wording says what was sent and nothing about what it showed.
+    // What a turn carried besides words, said of the message. Where no model has read the file, the
+    // wording says what was sent and nothing about what it showed.
     private const val SENT_KIND = "Sent "
     private const val NO_CAPTION = ", with no caption; its content is not in the record."
+    private const val NO_CAPTION_BUT_READ = ", with no caption; what it shows is in a block of its own."
+
+    // In front of every reading of a picture, whichever read reached it. The name before it is who
+    // sent the picture, so this has to say that the words after it are not theirs.
+    private const val DEPICTED = "a photo. What it shows, as a model described it and not in the sender's words: "
 
     // The same fact appended to a label that has already said something about the message, where
     // the leading form would read as a second label. Worded as a clause for that reason alone.

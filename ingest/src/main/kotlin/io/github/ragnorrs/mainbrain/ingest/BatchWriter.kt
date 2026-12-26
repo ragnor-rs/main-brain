@@ -5,6 +5,7 @@ import io.github.ragnorrs.mainbrain.domain.record.ConversationRepository
 import io.github.ragnorrs.mainbrain.domain.record.DocumentRepository
 import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.PersonRepository
+import io.github.ragnorrs.mainbrain.domain.record.PictureRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -37,6 +38,7 @@ class BatchWriter(
     private val messages: MessageRepository,
     private val persons: PersonRepository,
     private val documents: DocumentRepository,
+    private val pictures: PictureRepository,
 ) {
 
     private val writing = Mutex()
@@ -58,6 +60,8 @@ class BatchWriter(
         }
         batch.persons.forEach { persons.upsert(it) }
         batch.documents.forEach { documents.upsert(it) }
+        // After the messages, each picture being kept against one of them.
+        if (batch.pictures.isNotEmpty()) pictures.keep(batch.pictures)
         // Last, and unconditionally last: a message withdrawn in the same batch that carried it
         // must be stored before the withdrawal is recorded, or the write matches no row and the
         // statement is lost. The reverse order would be wrong only sometimes, which is worse.

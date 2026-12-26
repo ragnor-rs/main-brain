@@ -1,5 +1,6 @@
 package io.github.ragnorrs.mainbrain.backend
 
+import io.github.ragnorrs.mainbrain.domain.index.Described
 import io.github.ragnorrs.mainbrain.domain.index.Indexed
 import io.github.ragnorrs.mainbrain.domain.recognition.Admissions
 import io.github.ragnorrs.mainbrain.domain.recognition.Closing
@@ -23,6 +24,14 @@ import io.github.ragnorrs.mainbrain.domain.recognition.Recognised
 
 /** What one batch of indexing did. A count of secrets and never one of them, as every line here is. */
 internal fun Indexed.reported(): String = "$spans span(s) written, $withheld with a secret withheld"
+
+/** What one batch of describing did, and what the pictures still owed would take at the pace so far. */
+internal fun Described.reported(): String = buildString {
+    append("$read picture(s) described, $unreadable that could not be read, in ${took.inWholeSeconds} s")
+    typically?.takeIf { left > 0 }?.let {
+        append("; $left left, about ${(it * left).inWholeMinutes} min at ${it.inWholeSeconds} s each")
+    }
+}
 
 /**
  * What one batch of the identity stage did, as a line for whoever reads the log.

@@ -272,7 +272,7 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
          */
         val NEIGHBOURS = """
             WITH anchor AS (
-                SELECT m.conversation_id, m.source_time, m.id
+                SELECT DISTINCT m.conversation_id, m.source_time, m.id
                 FROM message m
                 JOIN span anchor_span
                   ON anchor_span.record_kind = ?
@@ -310,7 +310,7 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
             JOIN message m ON m.source = sp.record_source AND m.native_id = sp.record_native_id
             WHERE sp.record_kind = ?
               AND sp.id IN (SELECT id FROM earlier UNION SELECT id FROM later)
-            ORDER BY m.source_time, m.id
+            ORDER BY m.source_time, m.id, sp.ordinal
         """.trimIndent()
     }
 }

@@ -105,9 +105,9 @@ improved prompt turns into re-downloading years of history.
 
 Every pass is specified below, and all of them run **in the backend container** as scheduled
 passes, each taking a Postgres advisory lock of its own first so it cannot double-run. Their cost is
-model latency rather than local CPU, they are resumable from their watermarks, and the
-backend already holds the model credential and reaches both the model API and the
-embeddings sidecar — so this adds no container and no credential surface. Should a sweep
+model latency rather than the backend's own CPU, they are resumable from their watermarks, and the
+backend already holds the model credential and reaches the model API, the embeddings sidecar and
+the vision model — so a pass adds no container and no credential surface. Should a sweep
 start competing with the answer path, promoting it is a Compose service and an
 environment variable over the same modules, not a redesign. Separation from capture is
 the part that is structural.
@@ -177,13 +177,14 @@ a window the model never finished reading — which stays owed, so a loop trusti
 return value would re-read and re-pay for that window for as long as the sweep lasted.
 
 A pass that cannot run leaves the other running, and what each absence costs is a pass
-rather than the process: without the sidecar nothing is indexed, without the model
+rather than the process: without the sidecar nothing is indexed, without the
+vision model no picture is described, without the model
 credential nothing is inferred, and identity needs neither. That is what lets the stack
 come up credential-free, which is how the store and ingestion are exercised.
 
 ## Topology
 
-Five containers under Docker Compose, on one machine. The office machine is what the
+Six containers under Docker Compose, on one machine. The office machine is what the
 system targets; version 0.1 runs and is demonstrated on the developer's own, a deferral
 recorded in [`decisions.md`](decisions.md). Nothing in the topology differs between them.
 
@@ -210,6 +211,9 @@ recorded in [`decisions.md`](decisions.md). Nothing in the topology differs betw
 │  INTERFACE — Telegram Bot API        ┌───────────▼──────────────────┐         │
 │                                      │ embeddings (Python)          │         │
 │                                      │ FastAPI + sentence-transf.   │         │
+│                                      ├──────────────────────────────┤         │
+│                                      │ vision (llama.cpp)           │         │
+│                                      │ describes pictures           │         │
 │                                      └──────────────────────────────┘         │
 │                                                                               │
 │  ingest  ───▶ its sources only    (no model access, no embeddings call)       │
@@ -223,9 +227,10 @@ recorded in [`decisions.md`](decisions.md). Nothing in the topology differs betw
 | Container | Responsibility |
 |---|---|
 | **ingest** | One adapter per source, with an instance for each account it is read through, each yielding records and nothing else. Telegram's adapter speaks MTProto as a *user*, not a bot. Every instance owns its own backfill plan, its incremental position and its rate-limit posture. Holds every source credential and no model credential. |
-| **backend** | Everything heavy: retrieval, the answer pipelines, the model client, persistence, and the derived-layer passes — indexing, recognition and admission — as advisory-locked scheduled jobs. No Telegram types cross into it, and no source credential either. |
+| **backend** | Everything heavy: retrieval, the answer pipelines, the model client, persistence, and the derived-layer passes — indexing, describing, recognition and admission — as advisory-locked scheduled jobs. No Telegram types cross into it, and no source credential either. |
 | **bot** | The chat frontend. Normalises Telegram updates into commands and messages, calls the backend, renders returned outcomes. Enforces the allowlist at the edge, and answers there what reaches no backend: the command list, and a command it does not offer. Renders **multi-variant answers as selectable alternatives** — two or three drafts or packages are a first-class outcome shape, not one long message — and **never sends anything onward**: what the drafting command produces is a reply the person sends themselves, and every other command answers to the reader alone. Outbound messaging to counterparties is version 3.0. |
 | **embeddings** | A sidecar wrapping the embedding model, called from the derived layer to embed corpus spans and from the answer path to embed a query. Anthropic has no embeddings endpoint, which is why this is a separate process rather than another call to the model provider. |
+| **vision** | A model that describes pictures, behind the chat route its server offers, called from the derived layer alone. It runs here because a request to the model provider has the people in it replaced by marks, and a picture cannot have. |
 | **postgres** | `pgvector`. Both the relational store and the vector store; reached only by the backend and the ingest worker. |
 
 **Why ingest is separate from backend.** Two components here can be rate-limited,
@@ -257,7 +262,7 @@ on the machine itself, out of band.
 
 ### What version 0.2 adds at the edge
 
-The five containers above are the deployed stack, and version 0.2 adds no source to it.
+The six containers above are the deployed stack, and version 0.2 adds no source to it.
 Inside, it changes how the stack reads the corpus it holds — as
 [`decisions.md`](decisions.md#scope) lists — and this section covers the edge alone. It
 adds two ways in, and with them the first listeners the serving stack has off the host, and
@@ -427,8 +432,10 @@ re-reading the source.
 A message carries its author, its source time, its text and what it carried — the
 content kind the source names, so a photograph with no caption is a message that sent a
 photograph rather than one indistinguishable from a message that carried nothing. A
-caption is the text. The kind is what the source states and nothing more: no file is
-read, fetched or transcribed. A kind recorded for the first time on a stored message is
+caption is the text. The kind is what the source states and nothing more. **A photograph is kept with
+its message**, as the smallest copy the platform serves that its text can be read from; no other
+file is fetched. One the platform refuses is left out, its message is stored without it, and a
+re-read asks for it again. A kind recorded for the first time on a stored message is
 not a change of its content, so a re-read that fills kinds in for an older corpus moves
 no content time and re-derives nothing; a kind that changes once recorded does.
 
@@ -823,6 +830,9 @@ every request is rewritten as it leaves the backend, and every reply as it comes
 | A link, a handle | `[L1]`, so that an instruction about links can be kept |
 | Any word not shown to be ordinary | `[W1]`, put back exactly as it was written |
 
+A picture cannot be rewritten so, and none is sent. What the vision model on this machine read in one
+is text, and goes out under the rules above like any other.
+
 **It is done in one place, around the provider.** Both models are wrapped in the composition root, so
 a single call, a batch, a streamed reply and a turn of the read loop are all covered, and no caller
 can forget to. Names stay whole in the store, the local index, the embeddings sidecar and whatever an
@@ -885,7 +895,7 @@ replaced, by kind, and no log line carries the text of a reply.
 
 ### Egress
 
-Three containers reach the internet, each to named endpoints and no others.
+Four containers reach the internet, each to named endpoints and no others.
 **Ingestion** reaches the sources it adapts and nothing else — no model API, no
 embeddings call. The **backend** reaches the model API, including request shape #4,
 which reads the open web and must cite sources, served by the provider's server-side
@@ -893,7 +903,10 @@ web search rather than by opening general outbound access from the machine. The
 **bot** reaches the Bot API. The **embeddings sidecar** reaches the host its model weights
 are published on, once, while it is starting and before it reports itself able to answer;
 they are cached in a volume afterwards, so an ordinary restart reaches nothing and a first
-start on a new machine needs that one edge. Postgres reaches nothing.
+start on a new machine needs that one edge. The **vision model** reaches the same host for its own
+weights: to fetch them on a first start, and on a later one to ask whether they are current, going
+ahead with what it holds where the host does not answer. No picture leaves by that edge. Postgres
+reaches nothing.
 Recognition runs in the backend, so its model calls leave by that same named edge and
 add none of their own.
 
@@ -926,6 +939,27 @@ conversation read offers it as a turn naming what was sent, and states how much 
 whole conversation carries no text and how much of that is attachments. A stretch
 conducted in pictures is then reported as material exchanged, of what kind and when,
 rather than read as silence. The deploy states the same share across the corpus.
+
+**What a picture shows is a span of its own, beside the caption's.** The describing pass has the
+vision model read each photograph, the most recent first, and writes the reading as the message's
+second span: the caption is `#0` and the reading `#1`. One span holding both would leave a claim citing it
+unable to say whether it rests on what somebody wrote or on what a model saw. So the distinction
+holds wherever a span goes:
+
+| Where | How a reading is told from a caption |
+|---|---|
+| In front of the model | a block of its own, opening with what it is: a model's description, not the sender's words |
+| On the wire | `depicted` on an assertion, a cited span and a search hit; `depiction` on a message |
+| In the bot | a line saying the claim comes from a model's description of a picture |
+| As an example of how somebody writes | never offered: `/draft` leaves readings out |
+
+A reading is not evidence for recognition, which derives commitments from what people wrote.
+
+**What a reading cost is kept with it**: the tokens in and out and the time it took, one row for each
+picture. The cost is this machine's time rather than money, so no day's allowance bounds it, and each
+batch reports what the pictures left would take at the pace so far. A reading carries the version of
+the model and the instruction that made it, and a change of either owes every picture again. A
+picture the model cannot decode is recorded as read with nothing in it, so it is not tried for ever.
 
 **Only documents are split**, because a file is too large for one embedding. A chunk
 points at a span inside its document, which is the same pointer shape as evidence, so
@@ -3142,6 +3176,7 @@ refused call is. The bot does not ask for a stream.
 | Ingestion | Kotlin, same modules as the backend; `tdlight-java` over TDLib for the Telegram user session | One codebase means one domain model and one set of ports. TDLib owns session persistence, gap detection and the incremental position, so none of those is ours to reimplement. The costs are a native library on the image, a second state store inside the container, an LGPL-3 wrapper, and artifacts served from the maintainer's own Maven repository rather than Maven Central |
 | Professional-network access | A requested archive, read on arrival; no automation against the account | There is no self-serve API for connections or messages — the official routes are partner-gated and approval is discretionary — and the remaining route, driving a browser, carries an account risk the source's own size makes unacceptable. So this is Principle 5's named exception rather than an adapter. The cost is freshness, recorded in [`decisions.md`](decisions.md) |
 | Embeddings | Python sidecar: FastAPI over `intfloat/multilingual-e5-base` (768-dim dense), served by a general sentence-encoder library. Each side of a comparison is embedded behind the word the family is trained with, and the result is normalised; both are named in the version the derived layer re-indexes on, because either would change every stored vector while the model's name stayed put. The weights are fetched into a mounted cache rather than baked into the image, so the image's size is a property of the code and a redeploy does not re-download them | The corpus is Georgian and Russian, against a knowledge base that is partly English when it arrives with version 2.0, and this model's backbone spans a hundred languages, Georgian among them. Dense only, because whatever runs here answers twice: once per span while indexing, and once per question on the answer path with a person waiting. A hybrid model of twice the size yields term weights from the same pass as the dense vector, and measured on a processor with no accelerator it spent about a second on one short message and six seconds on a single question, degrading as batches grew — so the lexical half is left unfilled rather than bought at that price, and several open models share this one's width, which makes trying another of them a re-index rather than a migration. Running locally keeps every span on hardware the organisation controls, where the answer path sends a third party only the spans one answer needs. Georgian retrieval is unmeasured — published multilingual benchmarks barely cover it — so no benchmark decides this |
+| Reading pictures | Qwen3-VL-4B-Instruct (Apache 2.0), four-bit, served by `llama.cpp`'s own image over its chat route | It runs without a graphics processor in 4.5 GiB, and reads Russian and English text in a picture. How well it reads Georgian is unmeasured. The price is time: a picture takes seconds of four cores, which a backlog multiplies |
 | Store | Postgres + `pgvector`; HikariCP, Flyway migrations, plain JDBC | No ORM. Raw SQL for `<=>` cosine search |
 | Config | `fromEnv()` factories, fail-fast on missing required values, assembled in a composition root | No DI framework |
 | Static analysis | detekt + detekt-formatting (Kotlin); ruff (Python) | |
@@ -3381,7 +3416,7 @@ main-brain/
 ├── settings.gradle.kts              # the six modules, plus :archtest
 ├── gradle/libs.versions.toml        # every dependency version, including the build's own
 ├── build-logic/                     # convention plugins: toolchain, detekt, JUnit, shadow
-├── docker-compose.yml               # the five services
+├── docker-compose.yml               # the six services
 ├── config/detekt.yml
 ├── ruff.toml                        # the style; `ci.yml`'s path list decides what is read
 ├── .env.example                     # every variable the stack reads
@@ -3492,7 +3527,8 @@ main-brain/
 │   │   ├── JdbcAccessStore.kt · SecureCredentials.kt   # sign-in, by digest
 │   │   ├── JdbcRoster.kt · JdbcSubmittedMarks.kt · JdbcCommonWords.kt   # what masking reads and keeps
 │   │   ├── language/                # Russian.kt · English.kt · Georgian.kt, one class a language
-│   │   └── ClaudeProvider.kt · SidecarEmbeddingProvider.kt
+│   │   ├── JdbcPictures.kt          # pictures as kept, and what they were read as
+│   │   └── ClaudeProvider.kt · SidecarEmbeddingProvider.kt · LocalPictureReader.kt
 │   └── src/main/resources/db/migration/   # Flyway, applied on startup
 │
 ├── bot/                             # FRONTEND process.               → :contract
@@ -3952,21 +3988,22 @@ it.
   behind under a renamed name that the next attempt then collides with.
 - **Every container declares what it may take.** Each service carries a memory and a CPU
   limit, so the first one to ask for too much fails on its own instead of taking the machine
-  with it. The budget is sized against the floor the host must meet — 7.75 GiB of memory and
-  18 CPUs, which is the Docker machine version 0.1 runs on, so the office machine must offer at
+  with it. The budget is sized against the floor the host must meet — 15.5 GiB of memory and
+  18 CPUs, which is the Docker machine this version runs on, so the office machine must offer at
   least that:
 
   | Container | Memory | CPUs | Bounded inside it |
   |---|---|---|---|
   | `postgres` | 512 MiB | 2 | |
   | `embeddings` | 3 GiB | 4 | four inference threads, matching its CPUs, so a batch cannot take cores from the backend or the store; a question's own embed shares those four with any batch running beside it |
+  | `vision` | 4.5 GiB | 4 | four inference threads, matching its CPUs; one picture at a time |
   | `backend` | 1 GiB | 2 | heap at 75% of the limit |
   | `bot` | 384 MiB | 1 | heap at 75% of the limit |
   | `ingest` | 640 MiB | 1 | heap at 50% of the limit, the rest left to the native Telegram library |
-  | **serving stack** | **5.5 GiB** | **10** | **2.25 GiB and 8 CPUs spare** |
+  | **serving stack** | **10 GiB** | **14** | **5.5 GiB and 4 CPUs spare** |
   | `postgres-eval` | 384 MiB | 1 | |
   | `backend-eval` | 768 MiB | 2 | heap at 75% of the limit |
-  | **with the evaluation stack up** | **6.625 GiB** | **13** | **1.125 GiB and 5 CPUs spare** |
+  | **with the evaluation stack up** | **11.125 GiB** | **17** | **4.375 GiB and 1 CPU spare** |
 
   A service added later argues for its share against these figures, and the `compose` CI job
   fails until it declares one. Disk cannot be capped the same way, because the `local` volume

@@ -13,9 +13,10 @@ import java.time.Instant
  * the database, which is what grounding needs — a cited identifier is compared against the
  * retrieved set, and that comparison cannot require a lookup to mean anything.
  *
- * [ordinal] distinguishes spans within one record. A message is indexed whole and always has
- * `0`; the only record kind that needs more than one span is a document, which is split
- * because a file is too large for a single embedding.
+ * [ordinal] distinguishes spans within one record. What somebody wrote in a message is indexed whole
+ * and always has `0`; a reading of the picture it carried is a second span, [DEPICTION], so that
+ * citing one is never citing the other. A document is split because a file is too large for a
+ * single embedding.
  */
 data class SpanId(
     val kind: RecordKind,
@@ -24,6 +25,16 @@ data class SpanId(
 ) {
     init {
         require(ordinal >= 0) { "A span's ordinal is a position within its record and is never negative." }
+    }
+
+    /** Whether this is a model's reading of a picture rather than anything its sender wrote. */
+    val isDepiction: Boolean get() = kind == RecordKind.MESSAGE && ordinal == DEPICTION
+
+    companion object {
+        /** Where the reading of a message's picture sits among that message's spans. */
+        const val DEPICTION = 1
+
+        fun depictionOf(message: ExternalId) = SpanId(RecordKind.MESSAGE, message, DEPICTION)
     }
 }
 
