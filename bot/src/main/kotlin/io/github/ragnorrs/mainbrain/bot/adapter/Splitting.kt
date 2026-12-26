@@ -130,10 +130,13 @@ internal fun pieces(body: String, limit: Int = TELEGRAM_MESSAGE_LIMIT): List<Str
  * of characters with nothing to break on, and the only case that reaches it.
  */
 private fun boundary(text: String, window: Int): Int {
-    val preferred = BOUNDARIES.firstNotNullOfOrNull { separator ->
-        candidates(text, window, separator).firstOrNull { !strands(text, it) }
-            ?: candidates(text, window, separator).firstOrNull()
-    } ?: window
+    val largest = BOUNDARIES.firstOrNull { candidates(text, window, it).any() } ?: BOUNDARIES.last()
+    val latest = candidates(text, window, largest).firstOrNull() ?: window
+    val preferred = candidates(text, window, largest).firstOrNull { !strands(text, it) }
+        ?: BOUNDARIES.firstNotNullOfOrNull { separator ->
+            candidates(text, window, separator).takeWhile { it > latest }.firstOrNull { !strands(text, it) }
+        }
+        ?: latest
     val clear = if (insideTag(text, preferred)) outOfTag(text, preferred) else preferred
     // The floor wins over the preference, because a prettier cut that does not advance is not a
     // cut at all. `window` is above the floor by the requirement in `pieces`.
@@ -157,13 +160,13 @@ private fun candidates(text: String, window: Int, separator: String): Sequence<I
 }
 
 /**
- * Whether cutting at [at] would strand a line that is nothing but a whole emphasised run.
+ * Whether cutting at [at] would leave a message carrying a label and not the thing it labels.
  *
- * **Two arms, and each was a defect read off a real reply.** This interface emphasises a whole line
- * and nothing else — a section's heading, and the line saying what the answer rests on — so a line
- * that is one emphasised run is one of those, and a line with emphasis *inside* it is prose and is
- * left alone. Both arms are about the same mistake from opposite ends: a message that carries a
- * label and not the thing it labels.
+ * **Three arms, and each was a defect read off a real reply.** Two are about a line that is nothing
+ * but a whole emphasised run. This interface emphasises a whole line and nothing else — a section's
+ * heading, and the line saying what the answer rests on — so a line that is one emphasised run is
+ * one of those, and a line with emphasis *inside* it is prose and is left alone. The third is a line
+ * that leads into a list, parted from the list's first item.
  *
  * **Ending on one.** The interface sets a heading off from its section with a blank line beneath it,
  * which made the gap between a heading and its first item a paragraph boundary like any other — and
@@ -185,7 +188,10 @@ private fun strands(text: String, at: Int): Boolean {
             line.removeSurrounding(opener, closer).none { it == '\n' } &&
             !line.removeSurrounding(opener, closer).contains(opener)
     }
-    return whole(text.take(at).trimEnd().substringAfterLast('\n')) || whole(text.drop(at).trim())
+    val above = text.take(at).trimEnd().substringAfterLast('\n')
+    val below = text.drop(at).trim()
+    val leadsIn = LIST_ITEM_OPENING.matchesAt(below, 0) && !LIST_ITEM_OPENING.matchesAt(above, 0)
+    return whole(above) || whole(below) || leadsIn
 }
 
 /**
@@ -256,6 +262,8 @@ private fun closing(opener: String): String = requireNotNull(CLOSERS[opener]) {
 
 /** Largest first, so a paragraph break is preferred to a line break and that to a space. */
 private val BOUNDARIES = listOf("\n\n", "\n", " ")
+
+private val LIST_ITEM_OPENING = Regex("""(?:[•*–—-]|\d{1,3}[.)])\s""")
 
 /**
  * Which opener each closer answers.

@@ -302,6 +302,58 @@ class SplittingTest {
         }
     }
 
+    @Test
+    fun `a lead-in is not cut from the list it introduces`() {
+        val body = "what was found, first\n\nwhat is held:\n\n• the price was agreed\n\n• the date was not"
+
+        assertEquals(
+            listOf("what was found, first", "what is held:\n\n• the price was agreed", "• the date was not"),
+            pieces(body, limit = 40),
+        )
+    }
+
+    @Test
+    fun `a lead-in travels with its list whatever mark the list carries`() {
+        listOf("•", "-", "*", "–", "—", "1.", "1)").forEach { mark ->
+            val body = "what was found, first\n\nwhat is held:\n\n$mark the price was agreed"
+
+            assertEquals(
+                listOf("what was found, first", "what is held:\n\n$mark the price was agreed"),
+                pieces(body, limit = 44),
+            ) { "a list marked '$mark' lost its lead-in" }
+        }
+    }
+
+    @Test
+    fun `a heading, its lead-in and the first item travel together`() {
+        val body = "what was found, first\n\n<b>Held</b>\n\nwhat is held:\n\n• the price was agreed"
+
+        assertEquals(
+            listOf("what was found, first", "<b>Held</b>\n\nwhat is held:\n\n• the price was agreed"),
+            pieces(body, limit = 56),
+        )
+    }
+
+    @Test
+    fun `an item too long to follow its lead-in whole is cut inside itself`() {
+        val item = (1..12).joinToString(" ") { "word$it" }
+        val parts = pieces("what is held:\n\n• $item", limit = 40)
+
+        assertTrue(parts.first().startsWith("what is held:\n\n• word1")) { "the lead-in went alone: $parts" }
+        parts.forEach { assertTrue(it.length <= 40) { "too long: $it" } }
+        assertEquals("what is held:\n\n• $item", parts.joinToString(" "))
+    }
+
+    @Test
+    fun `a list with no boundary to cut at but the one under its lead-in is still delivered`() {
+        val body = "held:\n\n•${"x".repeat(60)}"
+
+        val parts = pieces(body, limit = 20)
+
+        assertEquals(body.filterNot { it.isWhitespace() }, parts.joinToString("").filterNot { it.isWhitespace() })
+        parts.forEach { assertTrue(it.length <= 20) { "too long: $it" } }
+    }
+
     private companion object {
 
         /**
