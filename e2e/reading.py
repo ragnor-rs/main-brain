@@ -308,10 +308,11 @@ def sources(answer: str) -> tuple[str, ...]:
     **Distinct sources and not occurrences, because the two answer different questions.** One
     source cited beside four findings is four occurrences and one source, and a floor meant to say
     the reply rested on more than a single authority is satisfied by the first reading while the
-    reply it was written to refuse passes. Deduplicated on the address as written: two spellings of
-    one address are a distinction no reader makes and this does not try to.
+    reply it was written to refuse passes. Deduplicated on the address without
+    the punctuation after it: two spellings of one address are a distinction no reader makes and
+    this does not try to.
     """
-    return tuple(dict.fromkeys(_LINK.findall(answer)))
+    return tuple(dict.fromkeys(links(answer)))
 
 
 def numbered_sources(answer: str) -> tuple[str, ...]:

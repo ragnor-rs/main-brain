@@ -868,7 +868,9 @@ for several.
 A name two people share is a mark of its own, with a line saying whose it may be, and is put back as
 that name alone. What tells a given name from a surname, and so lets a name decline, is a list of
 common names with their short forms and after it the dictionary: a name neither holds is put back as
-it is stored. A mark nobody issued is shown as withheld and counted. Each call logs how much was
+it is stored. A mark nobody issued is shown as withheld and counted. In the name of a web source,
+written `[name](address)`, a mark is put back inside the brackets, and a name that only looks like a
+mark is left as it is. Each call logs how much was
 replaced, by kind, and no log line carries the text of a reply.
 
 **What this cannot do:**
