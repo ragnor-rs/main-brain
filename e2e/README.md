@@ -291,6 +291,13 @@ store by `MembershipStoreTest`; which threads a person reaches and in what order
 `RetrievalStoreTest`; that the number is on the wire, by `ReadsTest`; and that a draft answers no
 room its counterpart only sits in, by `DraftShapeTest`.
 
+**No case for what a picture shows.** A deploy waits for the index and for recognition and not for the
+vision model, which fetches gigabytes on a first start and reads a backlog for as long as it takes, so a
+planted picture may be undescribed when the case asks. That a photograph is handed over with its
+message is held by `TelegramSourceTest`; what is kept, owed and charged, by `PictureStoreTest`; the
+order a reading is written in, by `DescriberTest`; that a model is given it apart from the caption, by
+`CorpusReadsTest`; and that a claim resting on one says so, by `ApiTest` and `OutcomeRendererTest`.
+
 **No case for whether a status reply addresses its reader throughout.** The model named the reader in
 about one reply in ten before the material marked them, and does so more rarely since, so a case
 over the configured subject would pass on most runs whether or not the property held. That the

@@ -673,8 +673,8 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
   done
 
   # **How much of the corpus carries no text, as a figure.** A message whose only content was an
-  # attachment has no body and yields no span, so it is never retrieved; the share says how much of
-  # the corpus that is, and how much of it is attachments the record names by kind, where otherwise
+  # attachment has no body and yields no span of its own, so it is found only where its picture
+  # was described; the share says how much of the corpus that is, and how much of it is attachments the record names by kind, where otherwise
   # it would be a subtraction nobody thinks to make. Said and not judged: no share is a failure, and
   # a store this cannot read was already stopped on above.
   text_share=$(printf '%s\n' "SELECT count(*),

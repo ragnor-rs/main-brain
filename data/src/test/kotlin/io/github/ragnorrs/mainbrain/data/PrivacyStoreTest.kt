@@ -120,6 +120,19 @@ class PrivacyStoreTest {
     }
 
     @Test
+    fun `a word only a model's readings of pictures use is not counted as written`(): Unit = runBlocking {
+        val word = "depictedword"
+        StoreRig.database.transaction { connection ->
+            connection.createStatement().use { it.execute(said("depicted", word, ordinal = 1)) }
+        }
+        val common = JdbcCommonWords(StoreRig.database, packagedLanguages(), CoroutineScope(Dispatchers.Default))
+
+        common.refresh()
+
+        assertFalse(common.allows(word))
+    }
+
+    @Test
     fun `nothing is allowed before a count has finished`() {
         val common: CommonWords =
             JdbcCommonWords(StoreRig.database, packagedLanguages(), CoroutineScope(Dispatchers.Default))
@@ -128,14 +141,14 @@ class PrivacyStoreTest {
     }
 
     /** [word] written small in five conversations by five people, each message indexed. */
-    private fun said(chat: String, word: String) = """
+    private fun said(chat: String, word: String, ordinal: Int = 0) = """
         INSERT INTO conversation (source, native_id, kind)
         SELECT 'TELEGRAM', '$chat-' || n, 'GROUP' FROM generate_series(1, 5) n;
         INSERT INTO message (source, native_id, conversation_id, author_source, author_native_id, body, source_time)
         SELECT source, native_id || ':1', id, 'TELEGRAM', native_id || ':author', 'we are $word today', now()
         FROM conversation WHERE native_id LIKE '$chat-%';
-        INSERT INTO span (record_kind, record_source, record_native_id, body, source_time, dense, sparse)
-        SELECT 'message', source, native_id, body, source_time,
+        INSERT INTO span (record_kind, record_source, record_native_id, ordinal, body, source_time, dense, sparse)
+        SELECT 'message', source, native_id, $ordinal, body, source_time,
                array_fill(0::real, ARRAY[(SELECT atttypmod FROM pg_attribute
                    WHERE attrelid = 'span'::regclass AND attname = 'dense')])::vector, '{}/250002'
         FROM message WHERE native_id LIKE '$chat-%';
