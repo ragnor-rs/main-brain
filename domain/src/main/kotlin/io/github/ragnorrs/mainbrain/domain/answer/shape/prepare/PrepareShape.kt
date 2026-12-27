@@ -608,7 +608,7 @@ private class RetrievePrepare(
                 retrieved = Material.gathered(
                     recent.flatMap { message ->
                         val turn = turns[message.externalId]
-                        val said = Material.of(
+                        Material.blocksOf(
                             message,
                             turn?.author,
                             own = reader(turn?.authorIsSelf),
@@ -622,7 +622,6 @@ private class RetrievePrepare(
                             // relationship a call is being prepared for.
                             anotherParty = turn?.authorIsAnotherParty == true,
                         )
-                        listOfNotNull(said, Material.depicting(message, turn?.author))
                     } +
                         // The closing turns before the inferences, for the reason the comment above
                         // gives: a closing message frequently states a promise of its own, so its

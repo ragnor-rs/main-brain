@@ -401,11 +401,15 @@ internal class TelegramSource(
         // message indistinguishable from a live one, which is what a draft would then quote.
         val waiting = placed.keptForLater.map { it.externalId(account) }.toSet()
         val (keptWithdrawals, sentWithdrawals) = heldWithdrawals.distinct().partition { it in waiting }
+        val sent = carried.values.flatten()
+        val images = pictures(sent)
         val batch = Batch(
             conversations = updates,
             persons = profiles.records,
             withdrawn = sentWithdrawals,
-            pictures = pictures(carried.values.flatten()),
+            pictures = images,
+            unpictured = sent.filter { it.editedAt != null }.map { it.externalId(account) } -
+                images.map { it.message }.toSet(),
         )
 
         downloaded.clear()

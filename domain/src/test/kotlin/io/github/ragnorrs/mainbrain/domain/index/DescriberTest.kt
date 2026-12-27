@@ -24,6 +24,7 @@ class DescriberTest {
     private val order = mutableListOf<String>()
     private val written = mutableListOf<Span>()
     private val recorded = mutableMapOf<ExternalId, PictureReading>()
+    private val failed = mutableListOf<ExternalId>()
     private val waiting = mutableListOf(picture("a"), picture("b"), picture("c"))
 
     @Test
@@ -56,6 +57,20 @@ class DescriberTest {
 
         assertEquals(setOf(id("a")), recorded.keys)
         assertEquals(2, describer.owed())
+        assertEquals(listOf(id("b")), failed)
+    }
+
+    @Test
+    fun `a picture that keeps failing is settled, and the ones after it are read`(): Unit = runBlocking {
+        waiting[0] = picture("a", failures = Describer.MAX_FAILURES - 1)
+
+        val described = describer {
+            if (it.message == id("a")) throw PictureReaderUnavailable("gone") else PictureReading("A page.", COST)
+        }.describeBatch()
+
+        assertEquals(null, recorded.getValue(id("a")).text)
+        assertEquals(2 to 1, described.read to described.unreadable)
+        assertEquals(0, described.left)
     }
 
     private fun describer(batchSize: Int = 8, answer: (Picture) -> PictureReading) = Describer(
@@ -74,10 +89,14 @@ class DescriberTest {
             override suspend fun typically(version: String): Duration? =
                 recorded.values.map { it.cost.took }.maxOrNull()
 
-            override suspend fun record(message: ExternalId, version: String, reading: PictureReading) {
+            override suspend fun record(picture: Picture, version: String, reading: PictureReading) {
                 order += "record"
-                recorded[message] = reading
-                waiting.removeIf { it.picture.message == message }
+                recorded[picture.message] = reading
+                waiting.removeIf { it.picture.message == picture.message }
+            }
+
+            override suspend fun failed(message: ExternalId) {
+                failed += message
             }
         },
         index = object : IndexRepository {
@@ -98,6 +117,7 @@ class DescriberTest {
 
         fun id(label: String) = ExternalId(Source.TELEGRAM, label)
 
-        fun picture(label: String) = Undescribed(Picture(id(label), "image/jpeg", byteArrayOf(1)), SENT)
+        fun picture(label: String, failures: Int = 0) =
+            Undescribed(Picture(id(label), "image/jpeg", byteArrayOf(1)), SENT, failures)
     }
 }

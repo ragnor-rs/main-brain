@@ -408,7 +408,8 @@ Batch {
   persons:       [ Person   { … } ],
   documents:     [ Document { …, message_ref? } ],
   withdrawn:     [ record_id ],
-  pictures:      [ Picture  { message_ref, … } ]
+  pictures:      [ Picture  { message_ref, … } ],
+  unpictured:    [ record_id ]
 }
 ```
 
@@ -421,6 +422,8 @@ reference to its message, resolved inside the same batch.
 
 **`pictures` carries the bytes of a photograph beside the message that holds it**, and is no
 record kind: a picture is stored against its message and has no identity of its own.
+**`unpictured` names edited messages for which no picture came**, so that one kept earlier is not
+taken for what the message shows now.
 
 **`withdrawn` carries identifiers where the others carry records**, because that is all
 a source has left to give: a platform reporting a removal names what it removed and
@@ -946,11 +949,11 @@ description of it once there is one. Any other captionless attachment's kind is 
 retrieval unit on its own, so it is reached through its conversation instead: the
 conversation read offers it as a turn naming what was sent, and states how much of the
 whole conversation carries no text and how much of that is attachments. A stretch
-conducted in attachments nothing describes is then reported as material exchanged, of what kind and when,
-rather than read as silence. The deploy states the same share across the corpus.
+conducted in attachments nothing describes is then reported as material exchanged, of what kind
+and when, rather than read as silence. The deploy states the same share across the corpus.
 
 **What a picture shows is a span of its own, beside the caption's.** The describing pass has the
-vision model read each photograph, the most recent first, and writes the reading as the message's
+vision model read each photograph, those that failed least and then the most recent first, and writes the reading as the message's
 second span: the caption is `#0` and the reading `#1`. One span holding both would leave a claim citing it
 unable to say whether it rests on what somebody wrote or on what a model saw. So the distinction
 holds wherever a span goes:
@@ -968,7 +971,12 @@ A reading is not evidence for recognition, which derives commitments from what p
 picture. The cost is this machine's time rather than money, so no day's allowance bounds it, and each
 batch reports what the pictures left would take at the pace so far. A reading carries the version of
 the model and the instruction that made it, and a change of either owes every picture again. A
-picture the model cannot decode is recorded as read with nothing in it, so it is not tried for ever.
+picture the model cannot decode, or that has failed three times, is recorded as read with nothing in
+it, so it is not tried for ever. A description that reached its length limit says so in its own text.
+
+**A reading stands only while its picture does.** A different picture in an edited message drops the
+reading of the old one, and an edited message for which no picture came sets the picture aside too. The span is
+left where it is and every read of the index passes over it, until a new reading is written there.
 
 **Only documents are split**, because a file is too large for one embedding. A chunk
 points at a span inside its document, which is the same pointer shape as evidence, so

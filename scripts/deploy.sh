@@ -167,8 +167,8 @@ esac
 
 # The accounts a source is read through, checked here for the same reason as the libraries below:
 # the ingest process stops at startup where none is described, so a deploy that did not look would
-# bring the whole stack up and leave one container restarting — and the stack check asserts all
-# five are running, so it reads as a broken deploy rather than a missing file. What each file needs
+# bring the whole stack up and leave one container restarting — and the stack check asserts
+# every one is running, so it reads as a broken deploy rather than a missing file. What each file needs
 # is left to the process, which names the file and the variable it wanted. Only on a full deploy: a
 # selective one may legitimately not touch ingest at all.
 accounts=${ACCOUNTS_HOST_PATH:-$(sed -n "s/^ACCOUNTS_HOST_PATH=//p" .env | tail -1)}

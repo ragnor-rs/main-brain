@@ -2,8 +2,10 @@ package io.github.ragnorrs.mainbrain.domain.index
 
 import io.github.ragnorrs.mainbrain.domain.EmbeddingKind
 import io.github.ragnorrs.mainbrain.domain.EmbeddingProvider
+import io.github.ragnorrs.mainbrain.domain.PictureCost
 import io.github.ragnorrs.mainbrain.domain.PictureReader
 import io.github.ragnorrs.mainbrain.domain.PictureReading
+import io.github.ragnorrs.mainbrain.domain.answer.rethrowIfCancelled
 import kotlin.time.Duration
 
 /**
@@ -27,13 +29,15 @@ class Describer(
     suspend fun describeBatch(): Described {
         val version = reader.version()
         val pending = depictions.pending(version, batchSize)
+        // Asked before any picture is read, so that an embedding service that is down is not counted
+        // against the pictures.
+        if (pending.isNotEmpty()) embeddings.version()
         val took = pending.map { undescribed ->
-            val reading = reader.read(undescribed.picture)
-            reading.text?.let { makeFindable(undescribed, it) }
+            val reading = attempted(undescribed)
             // Recorded last and one picture at a time. A failure before this leaves the picture
             // owed and its span is written again over itself; recorded first, a reading whose
             // span was never written would be one no search finds and nothing returns to.
-            depictions.record(undescribed.picture.message, version, reading)
+            depictions.record(undescribed.picture, version, reading)
             reading
         }
         return Described(
@@ -46,6 +50,22 @@ class Describer(
     }
 
     suspend fun owed(): Int = depictions.owed(reader.version())
+
+    /**
+     * One picture read and made findable. A failure is counted and ends the batch, and the next batch
+     * starts with the pictures that have failed least. At [MAX_FAILURES] the picture is settled as unreadable.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun attempted(undescribed: Undescribed): PictureReading = try {
+        reader.read(undescribed.picture).also { reading -> reading.text?.let { makeFindable(undescribed, it) } }
+    } catch (failure: Exception) {
+        rethrowIfCancelled(failure)
+        if (undescribed.failures + 1 < MAX_FAILURES) {
+            depictions.failed(undescribed.picture.message)
+            throw failure
+        }
+        PictureReading(text = null, cost = PictureCost(0, 0, Duration.ZERO))
+    }
 
     private suspend fun makeFindable(undescribed: Undescribed, text: String) {
         val span = Span(
@@ -60,6 +80,8 @@ class Describer(
     companion object {
         /** Few, so that the figure for what is left moves while a backlog is read. */
         const val DEFAULT_BATCH_SIZE = 8
+
+        const val MAX_FAILURES = 3
     }
 }
 

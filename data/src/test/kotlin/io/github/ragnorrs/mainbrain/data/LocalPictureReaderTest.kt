@@ -44,6 +44,18 @@ class LocalPictureReaderTest {
     }
 
     @Test
+    fun `a description cut at its ceiling says so`(): Unit = runBlocking {
+        val reader = answering(
+            """{"choices":[{"message":{"content":"Total: 1"},"finish_reason":"length"}]}""",
+        )
+
+        assertEquals(
+            "Total: 1 [The description was cut off here; the image shows more.]",
+            reader.read(PICTURE).text,
+        )
+    }
+
+    @Test
     fun `an image it cannot decode is a reading of nothing, and a server that is not up is a failure`(): Unit =
         runBlocking {
             assertNull(answering("{}", HttpStatusCode.BadRequest).read(PICTURE).text)

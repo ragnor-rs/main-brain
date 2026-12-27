@@ -46,6 +46,7 @@ class JdbcPictures(private val database: Database) : PictureRepository, Depictio
                                 bytes = it.getBytes("bytes"),
                             ),
                             sourceTime = requireNotNull(it.instant("source_time")),
+                            failures = it.getInt("failures"),
                         )
                     }
                 }
@@ -63,7 +64,7 @@ class JdbcPictures(private val database: Database) : PictureRepository, Depictio
         }
     }
 
-    override suspend fun record(message: ExternalId, version: String, reading: PictureReading) {
+    override suspend fun record(picture: Picture, version: String, reading: PictureReading) {
         database.query { connection ->
             connection.prepareStatement(RECORD).use { statement ->
                 statement.bind {
@@ -72,9 +73,32 @@ class JdbcPictures(private val database: Database) : PictureRepository, Depictio
                     long(reading.cost.inputTokens)
                     long(reading.cost.outputTokens)
                     long(reading.cost.took.inWholeMilliseconds)
-                    externalId(message)
+                    externalId(picture.message)
+                    bytes(picture.bytes)
                 }
                 statement.executeUpdate()
+            }
+        }
+    }
+
+    override suspend fun failed(message: ExternalId) {
+        database.query { connection ->
+            connection.prepareStatement(FAILED).use { statement ->
+                statement.bind { externalId(message) }
+                statement.executeUpdate()
+            }
+        }
+    }
+
+    override suspend fun setAside(messages: List<ExternalId>) {
+        if (messages.isEmpty()) return
+        database.transaction { connection ->
+            connection.prepareStatement(SET_ASIDE).use { statement ->
+                messages.forEach { message ->
+                    statement.bind { externalId(message) }
+                    statement.addBatch()
+                }
+                statement.executeBatch()
             }
         }
     }
@@ -104,21 +128,23 @@ class JdbcPictures(private val database: Database) : PictureRepository, Depictio
                 described_at = NULL,
                 input_tokens = NULL,
                 output_tokens = NULL,
-                took_millis = NULL
-            WHERE message_picture.bytes <> EXCLUDED.bytes
+                took_millis = NULL,
+                failures = 0,
+                set_aside_at = NULL
+            WHERE message_picture.bytes <> EXCLUDED.bytes OR message_picture.set_aside_at IS NOT NULL
         """.trimIndent()
 
         /** A withdrawn message's picture is not read: nothing may quote it, so reading it buys nothing. */
         const val UNREAD = """
             FROM message_picture p
             JOIN message m ON m.id = p.message_id
-            WHERE p.described_by IS DISTINCT FROM ? AND m.withdrawn_at IS NULL
+            WHERE p.described_by IS DISTINCT FROM ? AND m.withdrawn_at IS NULL AND p.set_aside_at IS NULL
         """
 
         val PENDING = """
-            SELECT m.source, m.native_id, m.source_time, p.media_type, p.bytes
+            SELECT m.source, m.native_id, m.source_time, p.media_type, p.bytes, p.failures
             $UNREAD
-            ORDER BY m.source_time DESC, m.id DESC
+            ORDER BY p.failures, m.source_time DESC, m.id DESC
             LIMIT ?
         """.trimIndent()
 
@@ -127,12 +153,26 @@ class JdbcPictures(private val database: Database) : PictureRepository, Depictio
         val RECORD = """
             UPDATE message_picture p
             SET description = ?, described_by = ?, described_at = now(),
-                input_tokens = ?, output_tokens = ?, took_millis = ?
+                input_tokens = ?, output_tokens = ?, took_millis = ?, failures = 0
+            FROM message m
+            WHERE m.id = p.message_id AND m.source = ? AND m.native_id = ? AND p.bytes = ?
+              AND p.set_aside_at IS NULL
+        """.trimIndent()
+
+        val FAILED = """
+            UPDATE message_picture p SET failures = p.failures + 1
+            FROM message m
+            WHERE m.id = p.message_id AND m.source = ? AND m.native_id = ?
+        """.trimIndent()
+
+        val SET_ASIDE = """
+            UPDATE message_picture p SET description = NULL, described_by = NULL, set_aside_at = now()
             FROM message m
             WHERE m.id = p.message_id AND m.source = ? AND m.native_id = ?
         """.trimIndent()
 
         const val TYPICALLY =
-            "SELECT avg(took_millis)::bigint AS millis FROM message_picture WHERE described_by = ?"
+            "SELECT avg(took_millis)::bigint AS millis FROM message_picture " +
+                "WHERE described_by = ? AND output_tokens > 0"
     }
 }

@@ -62,6 +62,7 @@ class BatchWriter(
         batch.documents.forEach { documents.upsert(it) }
         // After the messages, each picture being kept against one of them.
         if (batch.pictures.isNotEmpty()) pictures.keep(batch.pictures)
+        if (batch.unpictured.isNotEmpty()) pictures.setAside(batch.unpictured)
         // Last, and unconditionally last: a message withdrawn in the same batch that carried it
         // must be stored before the withdrawal is recorded, or the write matches no row and the
         // statement is lost. The reverse order would be wrong only sometimes, which is worse.

@@ -958,7 +958,7 @@ private class RetrieveStatus(
     ): List<Span> = Material.gathered(
         recent.flatMap { message ->
             val turn = turns[message.externalId]
-            val said = Material.of(
+            Material.blocksOf(
                 message,
                 turn?.author,
                 // Marked only where the read settled the question and the answer was yes.
@@ -978,7 +978,6 @@ private class RetrieveStatus(
                 // relationship.
                 own = asker(turn?.authorIsSelf),
             )
-            listOfNotNull(said, Material.depicting(message, turn?.author))
         } +
             // The widened turns, rendered through the same call a tail turn is, so the clause
             // naming the author cannot drift into two wordings for one turn. The *body* can drift —

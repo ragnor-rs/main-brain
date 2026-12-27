@@ -165,8 +165,7 @@ private class ConversationRead(
         val turns = if (page.isEmpty()) emptyMap() else retrieval.turnsOf(page.map { it.externalId })
         val name = held.name?.takeIf { held.kind != ConversationKind.DIRECT }
         val said = page.map { message ->
-            val author = turns[message.externalId]?.author
-            listOfNotNull(Material.of(message, author), Material.depicting(message, author))
+            Material.blocksOf(message, turns[message.externalId]?.author)
         }
         val pieces = said.flatten().map { Piece(it, id) }
         val share = retrieval.textShare(id)

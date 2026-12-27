@@ -174,6 +174,22 @@ class TelegramSourceTest {
         assertEquals(1, client.pictureAsks.count { it == shown })
     }
 
+    @Test
+    fun `an edited message no picture came for is named, and an unedited one is not`(): Unit = runBlocking {
+        val edited = day.plusSeconds(60)
+        client.chats = listOf(chat(100))
+        client.archive = mapOf(
+            100L to listOf(pictured(1, refused).copy(editedAt = edited), pictured(2, shown).copy(editedAt = edited)),
+        )
+        client.pictures = mapOf(shown to byteArrayOf(7))
+        client.faultOnPicture[refused] = TelegramRequestFailed("it is gone")
+        assertEquals(listOf("100/1"), source().next()!!.unpictured.map { it.nativeId })
+
+        client.archive = mapOf(100L to listOf(pictured(1, refused)))
+        client.faultOnPicture[refused] = TelegramRequestFailed("it is gone")
+        assertEquals(emptyList<ExternalId>(), source().next()!!.unpictured)
+    }
+
     private val shown = TelegramPicture(1)
     private val refused = TelegramPicture(2)
 

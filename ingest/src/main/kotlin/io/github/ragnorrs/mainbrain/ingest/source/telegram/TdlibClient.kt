@@ -229,6 +229,8 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
         } catch (ignored: NothingThere) {
             null
         } catch (slow: TimeoutCancellationException) {
+            request(TdApi.CancelDownloadFile(picture.fileId, false))
+            request(TdApi.DeleteFile(picture.fileId))
             throw TelegramRequestFailed("a picture did not arrive within $DOWNLOAD_WAIT", slow)
         }
         if (file?.local?.isDownloadingCompleted != true) return null

@@ -41,6 +41,7 @@ internal class CorpusLog {
     val documents = mutableListOf<Document>()
 
     val pictures = mutableListOf<Picture>()
+    val unpictured = mutableListOf<ExternalId>()
 
     val memberships = mutableListOf<Pair<ExternalId, Membership>>()
 
@@ -140,6 +141,11 @@ internal class LoggingPictureRepository(private val log: CorpusLog) : PictureRep
     override suspend fun keep(pictures: List<Picture>) {
         log.pictures += pictures
         log.order += "keep"
+    }
+
+    override suspend fun setAside(messages: List<ExternalId>) {
+        log.unpictured += messages
+        log.order += "set aside"
     }
 }
 

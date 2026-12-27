@@ -23,4 +23,10 @@ interface PictureRepository {
      * drops the reading of it, so the new image is read.
      */
     suspend fun keep(pictures: List<Picture>)
+
+    /**
+     * Stop taking any picture kept for [messages] for what they show. The image stays, unread, until
+     * one arrives for its message again.
+     */
+    suspend fun setAside(messages: List<ExternalId>)
 }

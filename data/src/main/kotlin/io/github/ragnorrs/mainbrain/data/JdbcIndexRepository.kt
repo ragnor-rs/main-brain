@@ -181,6 +181,20 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
         """.trimIndent()
 
         /**
+         * Leaves out a picture's reading that no longer stands: the picture was replaced or taken
+         * away, or a later reading found nothing in it. The span stays until another is written over it.
+         */
+        const val STANDS = """
+            (sp.record_kind <> 'message' OR sp.ordinal = 0 OR EXISTS (
+                SELECT 1 FROM message pictured
+                JOIN message_picture p ON p.message_id = pictured.id
+                WHERE pictured.source = sp.record_source
+                  AND pictured.native_id = sp.record_native_id
+                  AND p.description IS NOT NULL
+            ))
+        """
+
+        /**
          * Lexical and vector, fused by reciprocal rank.
          *
          * Each half is ranked separately and the two are combined by summing `1/(k + rank)`.
@@ -218,6 +232,7 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
                    sp.body, sp.source_time, f.score
             FROM fused f
             JOIN span sp ON sp.id = f.id
+            WHERE $STANDS
             ORDER BY f.score DESC, sp.id
             LIMIT ?
         """.trimIndent()
@@ -234,6 +249,7 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
                    sp.body, sp.source_time,
                    1.0 / (? + row_number() OVER ()) AS score
             FROM (SELECT * FROM span ORDER BY dense <=> ?::vector LIMIT ?) sp
+            WHERE $STANDS
         """.trimIndent()
 
         val ONE_SPAN = """
@@ -254,6 +270,9 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
          * message alone would answer for a record the index does not hold — returning its
          * neighbours while the hit itself was absent, and spending the later half's budget on
          * an extra span because the anchor it reserves a place for was never there.
+         *
+         * The windows count messages and not spans, so a message with a described picture takes one
+         * place and comes back with both its spans.
          *
          * The pair comparison is what makes two messages sharing a source time deterministic;
          * the surrogate key breaks the tie the same way in both directions.
@@ -281,11 +300,16 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
                 WHERE m.source = ? AND m.native_id = ?
             ),
             earlier AS (
-                SELECT sp.id
-                FROM span sp
-                JOIN message m ON m.source = sp.record_source AND m.native_id = sp.record_native_id
+                SELECT m.id
+                FROM message m
                 CROSS JOIN anchor a
-                WHERE sp.record_kind = ?
+                WHERE EXISTS (
+                    SELECT 1 FROM span sp
+                    WHERE sp.record_kind = ?
+                      AND sp.record_source = m.source
+                      AND sp.record_native_id = m.native_id
+                      AND $STANDS
+                )
                   AND m.conversation_id = a.conversation_id
                   AND (m.source_time, m.id) < (a.source_time, a.id)
                   AND m.withdrawn_at IS NULL
@@ -293,11 +317,16 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
                 LIMIT ?
             ),
             later AS (
-                SELECT sp.id
-                FROM span sp
-                JOIN message m ON m.source = sp.record_source AND m.native_id = sp.record_native_id
+                SELECT m.id
+                FROM message m
                 CROSS JOIN anchor a
-                WHERE sp.record_kind = ?
+                WHERE EXISTS (
+                    SELECT 1 FROM span sp
+                    WHERE sp.record_kind = ?
+                      AND sp.record_source = m.source
+                      AND sp.record_native_id = m.native_id
+                      AND $STANDS
+                )
                   AND m.conversation_id = a.conversation_id
                   AND (m.source_time, m.id) >= (a.source_time, a.id)
                   AND m.withdrawn_at IS NULL
@@ -309,7 +338,8 @@ class JdbcIndexRepository(private val database: Database) : IndexRepository {
             FROM span sp
             JOIN message m ON m.source = sp.record_source AND m.native_id = sp.record_native_id
             WHERE sp.record_kind = ?
-              AND sp.id IN (SELECT id FROM earlier UNION SELECT id FROM later)
+              AND m.id IN (SELECT id FROM earlier UNION SELECT id FROM later)
+              AND $STANDS
             ORDER BY m.source_time, m.id, sp.ordinal
         """.trimIndent()
     }

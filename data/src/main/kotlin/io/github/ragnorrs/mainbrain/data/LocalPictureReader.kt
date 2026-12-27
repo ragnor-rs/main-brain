@@ -58,7 +58,9 @@ class LocalPictureReader(private val baseUrl: String, engine: HttpClientEngine) 
         return when (response.status) {
             HttpStatusCode.OK -> {
                 val reply = response.body<Reply>()
-                val text = reply.choices.firstOrNull()?.message?.content?.trim()?.takeIf { it.isNotEmpty() }
+                val choice = reply.choices.firstOrNull()
+                val text = choice?.message?.content?.trim()?.takeIf { it.isNotEmpty() }
+                    ?.let { if (choice.finishReason == CUT_AT_THE_CEILING) it + CUT_SHORT else it }
                 PictureReading(text, PictureCost(reply.usage.promptTokens, reply.usage.completionTokens, took))
             }
             // The server's answer to an image it cannot decode, which no later attempt changes.
@@ -122,7 +124,7 @@ class LocalPictureReader(private val baseUrl: String, engine: HttpClientEngine) 
     private data class Reply(val choices: List<Choice> = emptyList(), val usage: Usage = Usage())
 
     @Serializable
-    private data class Choice(val message: Said)
+    private data class Choice(val message: Said, @SerialName("finish_reason") val finishReason: String? = null)
 
     @Serializable
     private data class Said(val content: String? = null)
@@ -146,6 +148,8 @@ class LocalPictureReader(private val baseUrl: String, engine: HttpClientEngine) 
                 "visible. Do not guess who a person is, what happened before or after, or why it was sent."
 
         private const val MAX_TOKENS = 400
+        private const val CUT_AT_THE_CEILING = "length"
+        private const val CUT_SHORT = " [The description was cut off here; the image shows more.]"
         private const val REQUEST_TIMEOUT_MILLIS = 600_000L
         private const val CONNECT_TIMEOUT_MILLIS = 10_000L
 

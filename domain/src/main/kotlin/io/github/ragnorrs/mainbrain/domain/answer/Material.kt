@@ -131,14 +131,22 @@ internal object Material {
         channel: Channel? = null,
         latest: Boolean = false,
         anotherParty: Boolean = false,
-    ): Span? = turn(message)?.let {
-        when (own) {
-            null -> authored(it, author, channel, latest, anotherParty)
-            OwnTurn.SENDER -> authoredBySelf(it, author, own, channel ?: Channel.Room(), latest)
-            // The asker's mark renders as the reader's does: both say *this turn is the
-            // person being answered*, and only the words differ.
-            OwnTurn.READER, OwnTurn.ASKER -> authoredBySelf(it, author, own, channel, latest)
-        }
+    ): Span? = turn(message)?.let { labelled(it, author, own, channel, latest, anotherParty) }
+
+    @Suppress("LongParameterList")
+    private fun labelled(
+        span: Span,
+        author: String?,
+        own: OwnTurn?,
+        channel: Channel?,
+        latest: Boolean,
+        anotherParty: Boolean,
+    ): Span = when (own) {
+        null -> authored(span, author, channel, latest, anotherParty)
+        OwnTurn.SENDER -> authoredBySelf(span, author, own, channel ?: Channel.Room(), latest)
+        // The asker's mark renders as the reader's does: both say *this turn is the
+        // person being answered*, and only the words differ.
+        OwnTurn.READER, OwnTurn.ASKER -> authoredBySelf(span, author, own, channel, latest)
     }
 
     /**
@@ -215,15 +223,27 @@ internal object Material {
     }
 
     /**
-     * What a model read in the picture [message] carried, or `null` where nothing was read in one.
+     * The turn [of] renders and, after it, what a model read in the picture [message] carried.
      *
-     * A block of its own under an identifier of its own, beside the turn [of] renders: joined to the
-     * caption it would be one text with one number, and a claim citing it could not say which of the
-     * two it stands on.
+     * A block of its own under an identifier of its own: joined to the caption it would be one text
+     * with one number, and a claim citing it could not say which of the two it stands on. Both carry
+     * the same marks, because who sent the picture is who sent the turn.
      */
-    fun depicting(message: Message, author: String?, channel: Channel? = null): Span? = message.depiction?.let {
-        authored(Span(SpanId.depictionOf(message.externalId), it, message.sourceTime), author, channel)
-    }
+    @Suppress("LongParameterList")
+    fun blocksOf(
+        message: Message,
+        author: String?,
+        own: OwnTurn? = null,
+        channel: Channel? = null,
+        latest: Boolean = false,
+        anotherParty: Boolean = false,
+    ): List<Span> = listOfNotNull(
+        of(message, author, own, channel, latest, anotherParty),
+        message.depiction?.let {
+            val shown = Span(SpanId.depictionOf(message.externalId), it, message.sourceTime)
+            labelled(shown, author, own, channel, latest, anotherParty)
+        },
+    )
 
     /**
      * The same turn, marked as the archive owner's own words, in the role [own] names.
