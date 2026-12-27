@@ -34,33 +34,35 @@ interface ContactRepository {
      *
      * A link that is already there is left alone rather than rescored. The score on a stored
      * link is the evidence that carried the decision when it was made, and overwriting it with
-     * today's would quietly rewrite the reason a merge happened — which is the one thing an
-     * unmerge needs to read.
+     * today's would quietly rewrite the reason a merge happened — which is the one thing
+     * undoing it needs to read.
      */
     suspend fun merge(links: List<MergeLink>)
 
     /**
-     * The link merging [contact] into a head, or `null` when it is a head itself.
+     * The links whose merged side is among [among]; a head has none.
      *
      * What makes a merge reviewable rather than merely reversible. The score and the signals are
      * stored so that a human asking why two accounts were joined gets the evidence that joined
      * them, and so that whoever decides to undo it is reading the decision rather than guessing
      * at it. Written and never read, they would be a comment in a column.
      */
-    suspend fun linkOf(contact: EntityId): MergeLink?
+    suspend fun links(among: List<EntityId>): List<MergeLink>
 
     /**
-     * Undo the merge of [contact], and record that it may not happen again.
+     * Part [one] from [other], and record that these two may not be merged again.
      *
-     * Two writes, and both are needed. Removing the link restores both sides; recording the
-     * [Separation] is what stops the next pass merging them straight back, because the evidence
+     * Two writes, and both are needed. Removing the one link [Split] chooses parts them; recording
+     * the [Separation] is what stops the next pass merging them straight back, because the evidence
      * that carried the merge is still in the corpus and still says what it said. A correction
      * outranks re-recognition.
      *
-     * Does nothing if [contact] is not merged into anything — unmerging what was never merged
-     * is not an error, and nothing about it is worth refusing.
+     * The pair recorded is the pair named and not the ends of the link removed, which differ where
+     * a third account joined the two.
+     *
+     * Answers `false`, having written nothing, where the two are not held as one human.
      */
-    suspend fun unmerge(contact: EntityId)
+    suspend fun separate(one: EntityId, other: EntityId): Boolean
 
     /**
      * The head each of [contacts] resolves to, following links.
@@ -89,7 +91,7 @@ interface ContactRepository {
      * it. The resulting cluster is a human assembled wrongly, which no later pass reports and no
      * count makes visible.
      *
-     * An unmerged contact is a cluster of one, so every input appears in exactly one group here.
+     * A contact nothing is merged with is a cluster of one, so every input appears in exactly one group here.
      */
     suspend fun clusters(contacts: List<EntityId>): List<Cluster>
 

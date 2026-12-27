@@ -65,6 +65,7 @@ import io.github.ragnorrs.mainbrain.domain.privacy.KnownPeople
 import io.github.ragnorrs.mainbrain.domain.privacy.Masking
 import io.github.ragnorrs.mainbrain.domain.privacy.PrivateProvider
 import io.github.ragnorrs.mainbrain.domain.privacy.SafeWords
+import io.github.ragnorrs.mainbrain.domain.recognition.Accounts
 import io.github.ragnorrs.mainbrain.domain.recognition.Admitter
 import io.github.ragnorrs.mainbrain.domain.recognition.Bounds
 import io.github.ragnorrs.mainbrain.domain.recognition.Closer
@@ -122,6 +123,10 @@ internal class BackendContainer private constructor(
     private val derivations: DerivationStateRepository = JdbcDerivationStateRepository(database)
 
     private val contacts: ContactRepository = JdbcContactRepository(database)
+
+    val accounts: Accounts = Accounts(contacts, JdbcPersonRepository(database))
+
+    val scope: ScopeResolver = ScopeResolver(JdbcSubjectSearch(database))
 
     /**
      * The matching weights this process runs identity under.
@@ -342,7 +347,7 @@ internal class BackendContainer private constructor(
                     trace = LoggedLoopTrace,
                 ),
             ),
-            scope = ScopeResolver(JdbcSubjectSearch(database)),
+            scope = scope,
             citations = CitationCheck(),
             retrieval = retrieval,
             ingestState = ingestState,

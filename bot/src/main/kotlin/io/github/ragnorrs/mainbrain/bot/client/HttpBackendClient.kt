@@ -5,6 +5,7 @@ import io.github.ragnorrs.mainbrain.contract.AnswerAccepted
 import io.github.ragnorrs.mainbrain.contract.AnswerRequest
 import io.github.ragnorrs.mainbrain.contract.Failure
 import io.github.ragnorrs.mainbrain.contract.MessageKey
+import io.github.ragnorrs.mainbrain.contract.SeparationRequest
 import io.github.ragnorrs.mainbrain.contract.SignInCode
 import io.github.ragnorrs.mainbrain.contract.SignInCodeRequest
 import io.github.ragnorrs.mainbrain.contract.SignOutEverywhereRequest
@@ -16,6 +17,7 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -133,6 +135,37 @@ internal class HttpBackendClient(
         rethrowIfCancelled(failure)
         log.warn("The backend did not sign a person out everywhere.", failure)
         MessageKey.CANNOT_ANSWER_RIGHT_NOW
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    override suspend fun accounts(name: String): Listed = try {
+        val response = http.get("${settings.url.trimEnd('/')}$ACCOUNTS") {
+            header(SECRET_HEADER, settings.secret)
+            parameter("name", name)
+        }
+        if (response.status == HttpStatusCode.OK) Listed.Found(response.body()) else Listed.Refused(keyOf(response))
+    } catch (failure: Exception) {
+        rethrowIfCancelled(failure)
+        log.warn("The backend did not list the accounts asked for.", failure)
+        Listed.Refused(MessageKey.CANNOT_ANSWER_RIGHT_NOW)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    override suspend fun separate(request: SeparationRequest): Separated = try {
+        val response = http.post("${settings.url.trimEnd('/')}$SEPARATE_ACCOUNTS") {
+            header(SECRET_HEADER, settings.secret)
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        if (response.status == HttpStatusCode.OK) {
+            Separated.Shown(response.body())
+        } else {
+            Separated.Refused(keyOf(response))
+        }
+    } catch (failure: Exception) {
+        rethrowIfCancelled(failure)
+        log.warn("The backend did not say what came of a separation.", failure)
+        Separated.Refused(MessageKey.CANNOT_ANSWER_RIGHT_NOW)
     }
 
     /** What came of asking, before anything has been composed. */
@@ -299,6 +332,10 @@ internal class HttpBackendClient(
 
         /** Where it ends every app session of a person, which is how a lost device is cut off. */
         private const val SIGN_OUT_EVERYWHERE = "/sign-out/everywhere"
+
+        private const val ACCOUNTS = "/accounts"
+
+        private const val SEPARATE_ACCOUNTS = "/accounts/separate"
 
         /** And how it proves it is the interface that surface serves. */
         private const val SECRET_HEADER = "X-Main-Brain-Secret"

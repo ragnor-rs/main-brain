@@ -403,7 +403,7 @@ interface SubjectSearch {
      * of a name resolves it; a short name landing in the middle of an unrelated longer one is a
      * coincidence of letters, and admitting it costs a menu nobody can answer rather than a weak
      * match. A handle is not a name in this sense and is matched as the key it is: anywhere in the
-     * value, unreduced.
+     * value, unreduced. Nor is the number a platform gives an account, which is matched whole.
      *
      * **[name] may also be inflected, because a question names somebody in the case its sentence
      * needs** and what reaches here is what the reader wrote. That is tolerated by comparing

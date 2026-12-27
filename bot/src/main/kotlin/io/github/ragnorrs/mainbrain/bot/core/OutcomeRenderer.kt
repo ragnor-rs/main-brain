@@ -212,7 +212,9 @@ internal class OutcomeRenderer(
      */
     private fun subjects(menu: Outcome.SendMenu, options: List<MenuOption.Subject>, locale: String?): List<Reply> {
         val lines = options.mapIndexed { index, option -> option(position(index), option.subject, locale) }
-        return listOf(Reply((listOf(catalogue.text(menu.prompt, locale)) + lines).joinToString("\n")))
+        val alike = catalogue.text(BotKey.SUBJECT_OPTIONS_ALIKE, locale).takeIf { options.leaveAPersonUnnamed() }
+        val menuText = (listOf(catalogue.text(menu.prompt, locale)) + lines).joinToString("\n")
+        return listOf(Reply(listOfNotNull(menuText, alike).joinToString(PARAGRAPH)))
     }
 
     /**
@@ -313,4 +315,10 @@ private fun searchedKind(kind: SubjectKind): BotKey? = when (kind) {
     SubjectKind.BODY_OF_WORK -> BotKey.SEARCHED_BODIES_OF_WORK
     SubjectKind.CONVERSATION -> BotKey.SEARCHED_CONVERSATIONS
     SubjectKind.INBOX -> null
+}
+
+private fun List<MenuOption.Subject>.leaveAPersonUnnamed(): Boolean = any { option ->
+    val asked = option.subject
+    asked.kind == SubjectKind.CONTACT && asked.handle == null && asked.label != null &&
+        count { it.subject.label.equals(asked.label, ignoreCase = true) } > 1
 }

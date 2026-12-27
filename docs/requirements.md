@@ -312,7 +312,8 @@ name is rare, and two moderate agreements together can carry a merge. Above a th
 the merge happens without anyone being asked; below it, the candidate pair is kept with
 its score and reconsidered when a new identifier appears. Merges are reversible,
 because they are recorded as links rather than as rewrites, and internal identifiers
-never change, so re-running does not churn identity.
+never change, so re-running does not churn identity. A person who sees two accounts wrongly
+held as one human can part them in the bot, and no later pass joins that pair again.
 
 Duplicate contacts are one of the error surfaces this system is measured against, and
 so is the opposite failure: a shared

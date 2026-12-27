@@ -187,6 +187,37 @@ WHERE c.id IN (SELECT id FROM cluster)
   AND c.display_name IS NOT NULL
 """
 
+_ACCOUNTS = f"""
+{_CLUSTER}
+SELECT (SELECT count(*) FROM head) AS humans,
+       c.record_native_id AS number,
+       coalesce(string_agg(DISTINCT i.value, ' '), '') AS usernames
+FROM contact c
+LEFT JOIN person p ON p.source = c.record_source AND p.native_id = c.record_native_id
+LEFT JOIN identifier i ON i.record_kind = 'person' AND i.record_id = p.id AND i.type = 'HANDLE'
+WHERE c.id IN (SELECT id FROM cluster)
+GROUP BY c.record_native_id
+ORDER BY c.record_native_id
+"""
+
+_JOINED_PAIR = """
+SELECT one.record_native_id AS one, other.record_native_id AS other
+FROM merge_link ml
+JOIN contact one ON one.id = ml.canonical
+JOIN contact other ON other.id = ml.merged
+WHERE (SELECT count(*) FROM merge_link near
+       WHERE near.canonical IN (ml.canonical, ml.merged)
+          OR near.merged IN (ml.canonical, ml.merged)) = 1
+ORDER BY one.record_native_id, other.record_native_id
+LIMIT 1
+"""
+
+_JOINS = """
+SELECT 'joined' AS kind, merged::text AS one, canonical::text AS other FROM merge_link
+UNION ALL
+SELECT 'separated', one::text, other::text FROM separation
+"""
+
 
 class StoreError(RuntimeError):
     """The store could not be read. Distinct from it holding nothing."""
@@ -229,6 +260,15 @@ class Commitment:
     def owed(self) -> bool:
         """Whether the record shows no outcome for it, which is what a call is for."""
         return not self.closed
+
+
+@dataclass(frozen=True)
+class Account:
+    number: str
+    usernames: frozenset[str]
+
+    def answers_to(self, typed: str) -> bool:
+        return typed == self.number or typed.removeprefix("@").casefold() in self.usernames
 
 
 @dataclass(frozen=True)
@@ -331,6 +371,30 @@ def placed_on(subject: str) -> Placed:
         ),
         humans=humans,
     )
+
+
+def accounts_of(subject: str) -> tuple[Account, ...]:
+    rows = _query(_ACCOUNTS, subject)
+    if not rows or int(rows[0]["humans"]) != 1:
+        return ()
+    return tuple(
+        Account(
+            number=row["number"],
+            usernames=frozenset(
+                name.removeprefix("@").casefold() for name in row["usernames"].split()
+            ),
+        )
+        for row in rows
+    )
+
+
+def joined_pair() -> tuple[str, str] | None:
+    rows = _query(_JOINED_PAIR, "")
+    return (rows[0]["one"], rows[0]["other"]) if rows else None
+
+
+def joins() -> frozenset[tuple[str, str, str]]:
+    return frozenset((row["kind"], row["one"], row["other"]) for row in _query(_JOINS, ""))
 
 
 def holds_link(link: str) -> bool:

@@ -157,7 +157,7 @@ SOURCES_PREFIX = "bot.SOURCES_"
 #: By prefix, so a wording added beside the ones that exist inherits the exclusion. What they have
 #: in common is position: `Age.since` and the coverage clause compose these *into* a sentence, so
 #: none of them is ever the whole of anything the bot sends.
-FRAGMENT_PREFIXES = ("bot.AGE_", "bot.SEARCHED_", "bot.SOURCE_")
+FRAGMENT_PREFIXES = ("bot.ACCOUNT_", "bot.AGE_", "bot.SEARCHED_", "bot.SOURCE_")
 
 
 def sources_keys() -> list[str]:

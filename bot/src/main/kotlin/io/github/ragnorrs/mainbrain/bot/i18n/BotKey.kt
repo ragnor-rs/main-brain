@@ -59,6 +59,30 @@ internal enum class BotKey {
     /** Every app session of the sender has ended, on every device. */
     SIGNED_OUT_EVERYWHERE,
 
+    ACCOUNTS_USAGE,
+
+    ACCOUNTS_HELD,
+
+    ACCOUNTS_OF_SEVERAL,
+
+    ACCOUNTS_MORE,
+
+    ACCOUNTS_HOW_TO_SEPARATE,
+
+    ACCOUNTS_WOULD_PART,
+
+    ACCOUNTS_CONFIRM,
+
+    ACCOUNTS_PARTED,
+
+    ACCOUNT_GROUP,
+
+    ACCOUNT_BY_USERNAME,
+
+    ACCOUNT_BY_NUMBER,
+
+    ACCOUNT_UNNAMED,
+
     /**
      * The header above one of several drafts, taking the variant's number.
      *
@@ -85,6 +109,8 @@ internal enum class BotKey {
 
     /** The same, for a candidate the corpus holds no name for: its number and its kind. */
     SUBJECT_OPTION_UNNAMED,
+
+    SUBJECT_OPTIONS_ALIKE,
 
     /** The name that was searched for, taking it. Said beside a refusal that carries one. */
     SUBJECT_NAMED,

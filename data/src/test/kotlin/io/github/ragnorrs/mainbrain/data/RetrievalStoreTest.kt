@@ -753,7 +753,34 @@ class RetrievalStoreTest {
     }
 
     @Test
-    fun `an unmerged contact reads exactly what it stated`(): Unit = runBlocking {
+    fun `a separated account is read alone, from either side`(): Unit = runBlocking {
+        val oneRecord = aPerson("parted one")
+        val otherRecord = aPerson("parted other")
+        val one = aContact(oneRecord)
+        val other = aContact(otherRecord)
+        link(merged = other, into = one)
+        val oneRoom = aConversation("parted-one")
+        val otherRoom = aConversation("parted-other")
+        write(oneRoom, listOf(message(oneRoom, "from the one", author = oneRecord)))
+        write(otherRoom, listOf(message(otherRoom, "from the other", author = otherRecord)))
+        commitments.upsert(listOf(commitment("the one's", statedBy = one), commitment("the other's", statedBy = other)))
+        suspend fun rooms(contact: EntityId) =
+            retrieval.conversationsOf(subjectOf(Referent.OfContact(contact)), threads = 10).toSet()
+        suspend fun claims(contact: EntityId) =
+            retrieval.commitmentsOf(Reach.ByContacts(listOf(contact)), limit = 50).map { it.claim }.toSet()
+        assertEquals(setOf(oneRoom, otherRoom), rooms(other))
+        assertEquals(setOf("the one's", "the other's"), claims(one))
+
+        assertTrue(contacts.separate(one, other))
+
+        assertEquals(setOf(oneRoom), rooms(one))
+        assertEquals(setOf(otherRoom), rooms(other))
+        assertEquals(setOf("the one's"), claims(one))
+        assertEquals(setOf("the other's"), claims(other))
+    }
+
+    @Test
+    fun `a contact nobody was merged with reads exactly what it stated`(): Unit = runBlocking {
         // The widening must not reach sideways. Two contacts that were never linked are two people,
         // and a cluster walk that returned both would put another person's commitments in the answer
         // with citations that pass every check.

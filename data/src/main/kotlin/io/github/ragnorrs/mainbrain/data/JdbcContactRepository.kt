@@ -7,6 +7,7 @@ import io.github.ragnorrs.mainbrain.domain.entity.ContactRepository
 import io.github.ragnorrs.mainbrain.domain.entity.EntityId
 import io.github.ragnorrs.mainbrain.domain.entity.MergeLink
 import io.github.ragnorrs.mainbrain.domain.entity.Separation
+import io.github.ragnorrs.mainbrain.domain.entity.Split
 import io.github.ragnorrs.mainbrain.domain.record.ExternalId
 import java.sql.Connection
 
@@ -76,9 +77,8 @@ class JdbcContactRepository(private val database: Database) : ContactRepository 
         }
     }
 
-    override suspend fun linkOf(contact: EntityId): MergeLink? = database.query { connection ->
-        connection.readLink(contact)
-    }
+    override suspend fun links(among: List<EntityId>): List<MergeLink> =
+        if (among.isEmpty()) emptyList() else database.query { it.linksAmong(among) }
 
     /**
      * Both writes in one transaction, because either alone is wrong.
@@ -88,24 +88,12 @@ class JdbcContactRepository(private val database: Database) : ContactRepository 
      * would survive until the pass next ran and no longer. The separation going without the link
      * leaves a pair recorded as both merged and forbidden.
      */
-    override suspend fun unmerge(contact: EntityId) {
-        database.transaction { connection ->
-            val link = connection.readLink(contact)
-            if (link != null) {
-                connection.prepareStatement(UNLINK).use { statement ->
-                    statement.bind { uuid(contact.value) }
-                    statement.executeUpdate()
-                }
-                val separation = Separation.of(link.merged, link.canonical)
-                connection.prepareStatement(SEPARATE).use { statement ->
-                    statement.bind {
-                        uuid(separation.one.value)
-                        uuid(separation.other.value)
-                    }
-                    statement.executeUpdate()
-                }
-            }
-        }
+    override suspend fun separate(one: EntityId, other: EntityId): Boolean = database.transaction { connection ->
+        val members = connection.readClusters(listOf(one)).flatMap { cluster -> cluster.members.map { it.id } }
+        val split = Split.between(connection.linksAmong(members), one, other)
+        val removed = split != null && connection.unlink(split.cut) == 1
+        if (removed) connection.record(Separation.of(one, other))
+        removed
     }
 
     override suspend fun heads(contacts: List<EntityId>): Map<EntityId, EntityId> {
@@ -129,16 +117,7 @@ class JdbcContactRepository(private val database: Database) : ContactRepository 
 
     override suspend fun clusters(contacts: List<EntityId>): List<Cluster> {
         if (contacts.isEmpty()) return emptyList()
-        return database.query { connection ->
-            connection.prepareStatement(CLUSTERS).use { statement ->
-                statement.bind { strings(contacts.distinct().map { it.toString() }) }
-                statement.executeQuery().use { rows ->
-                    rows.collect { requireNotNull(it.entityId("head")) to it.toContact() }
-                        .groupBy({ (head, _) -> head }, { (_, member) -> member })
-                        .map { (head, members) -> Cluster(head, members) }
-                }
-            }
-        }
+        return database.query { it.readClusters(contacts) }
     }
 
     override suspend fun separations(among: List<EntityId>): List<Separation> {
@@ -234,14 +213,6 @@ class JdbcContactRepository(private val database: Database) : ContactRepository 
                 scored_at = now()
         """.trimIndent()
 
-        const val UNLINK = "DELETE FROM merge_link WHERE merged = ?"
-
-        val SEPARATE = """
-            INSERT INTO separation (one, other)
-            VALUES (?, ?)
-            ON CONFLICT (one, other) DO NOTHING
-        """.trimIndent()
-
         /**
          * Follows every seed's chain of links to its head, in one pass.
          *
@@ -268,48 +239,6 @@ class JdbcContactRepository(private val database: Database) : ContactRepository 
             ORDER BY seed, depth DESC
         """.trimIndent()
 
-        /**
-         * The seeds resolved to their heads, and then every contact that resolves to one of those
-         * heads — the clusters whole, rather than the inputs mapped.
-         *
-         * Two recursive walks in opposite directions, and both are needed. `up` follows
-         * `merged -> canonical` to find each seed's head, as `HEADS` does. `down` follows
-         * `canonical -> merged` from those heads back out, which is the half that returns members
-         * nobody asked about — the ones a cannot-link constraint turns on.
-         *
-         * Both are depth-capped at the same 64 as `HEADS`, and for the same reason: a cycle in
-         * `merge_link` is not supposed to be possible, and an uncapped walk would hang the pass
-         * rather than report one.
-         */
-        val CLUSTERS = """
-            WITH RECURSIVE up (seed, contact, depth) AS (
-                SELECT w.id, w.id, 0
-                FROM unnest(?::uuid[]) AS w (id)
-                UNION ALL
-                SELECT up.seed, l.canonical, up.depth + 1
-                FROM merge_link l
-                JOIN up ON l.merged = up.contact
-                WHERE up.depth < 64
-            ),
-            resolved AS (
-                SELECT DISTINCT ON (seed) seed, contact AS head
-                FROM up
-                ORDER BY seed, depth DESC
-            ),
-            down (member, head, depth) AS (
-                SELECT DISTINCT r.head, r.head, 0
-                FROM resolved r
-                UNION ALL
-                SELECT l.merged, down.head, down.depth + 1
-                FROM merge_link l
-                JOIN down ON l.canonical = down.member
-                WHERE down.depth < 64
-            )
-            SELECT DISTINCT d.head, c.id, c.record_source, c.record_native_id, c.display_name
-            FROM down d
-            JOIN contact c ON c.id = d.member
-        """.trimIndent()
-
         val SELECT_SEPARATIONS = """
             SELECT s.one, s.other
             FROM separation s
@@ -324,18 +253,97 @@ class JdbcContactRepository(private val database: Database) : ContactRepository 
     }
 }
 
+private fun Connection.readClusters(contacts: List<EntityId>): List<Cluster> =
+    prepareStatement(CLUSTERS).use { statement ->
+        statement.bind { strings(contacts.distinct().map { it.toString() }) }
+        statement.executeQuery().use { rows ->
+            rows.collect { requireNotNull(it.entityId("head")) to it.toContact() }
+                .groupBy({ (head, _) -> head }, { (_, member) -> member })
+                .map { (head, members) -> Cluster(head, members) }
+        }
+    }
+
 /**
- * The link merging one contact into a head, read on its own and from inside `unmerge`.
+ * The links merging any of [contacts] into a head, read on their own and from inside `separate`.
  *
  * Top-level rather than a member, like the span reader in the index repository and the
  * conversation reader in the message one: the class sits at detekt's ceiling for how many
  * functions one class may hold, and a reader that uses nothing but its connection has no reason
  * to be inside it.
  */
-private fun Connection.readLink(contact: EntityId): MergeLink? =
-    prepareStatement(LINK_OF).use { statement ->
-        statement.bind { uuid(contact.value) }
-        statement.executeQuery().use { rows -> if (rows.next()) rows.toLink() else null }
+private fun Connection.linksAmong(contacts: List<EntityId>): List<MergeLink> =
+    prepareStatement(LINKS_AMONG).use { statement ->
+        statement.bind { strings(contacts.distinct().map { it.toString() }) }
+        statement.executeQuery().use { rows -> rows.collect { it.toLink() } }
     }
 
-private const val LINK_OF = "SELECT merged, canonical, score, signals FROM merge_link WHERE merged = ?"
+private fun Connection.unlink(link: MergeLink): Int = prepareStatement(UNLINK).use { statement ->
+    statement.bind {
+        uuid(link.merged.value)
+        uuid(link.canonical.value)
+    }
+    statement.executeUpdate()
+}
+
+private fun Connection.record(separation: Separation) {
+    prepareStatement(SEPARATE).use { statement ->
+        statement.bind {
+            uuid(separation.one.value)
+            uuid(separation.other.value)
+        }
+        statement.executeUpdate()
+    }
+}
+
+/**
+ * The seeds resolved to their heads, and then every contact that resolves to one of those
+ * heads — the clusters whole, rather than the inputs mapped.
+ *
+ * Two recursive walks in opposite directions, and both are needed. `up` follows
+ * `merged -> canonical` to find each seed's head, as `HEADS` does. `down` follows
+ * `canonical -> merged` from those heads back out, which is the half that returns members
+ * nobody asked about — the ones a cannot-link constraint turns on.
+ *
+ * Both are depth-capped at the same 64 as `HEADS`, and for the same reason: a cycle in
+ * `merge_link` is not supposed to be possible, and an uncapped walk would hang the pass
+ * rather than report one.
+ */
+private val CLUSTERS = """
+    WITH RECURSIVE up (seed, contact, depth) AS (
+        SELECT w.id, w.id, 0
+        FROM unnest(?::uuid[]) AS w (id)
+        UNION ALL
+        SELECT up.seed, l.canonical, up.depth + 1
+        FROM merge_link l
+        JOIN up ON l.merged = up.contact
+        WHERE up.depth < 64
+    ),
+    resolved AS (
+        SELECT DISTINCT ON (seed) seed, contact AS head
+        FROM up
+        ORDER BY seed, depth DESC
+    ),
+    down (member, head, depth) AS (
+        SELECT DISTINCT r.head, r.head, 0
+        FROM resolved r
+        UNION ALL
+        SELECT l.merged, down.head, down.depth + 1
+        FROM merge_link l
+        JOIN down ON l.canonical = down.member
+        WHERE down.depth < 64
+    )
+    SELECT DISTINCT d.head, c.id, c.record_source, c.record_native_id, c.display_name
+    FROM down d
+    JOIN contact c ON c.id = d.member
+""".trimIndent()
+
+private const val LINKS_AMONG =
+    "SELECT merged, canonical, score, signals FROM merge_link WHERE merged = ANY(?::uuid[])"
+
+private const val UNLINK = "DELETE FROM merge_link WHERE merged = ? AND canonical = ?"
+
+private val SEPARATE = """
+    INSERT INTO separation (one, other)
+    VALUES (?, ?)
+    ON CONFLICT (one, other) DO NOTHING
+""".trimIndent()

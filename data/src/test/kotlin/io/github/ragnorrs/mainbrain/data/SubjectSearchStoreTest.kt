@@ -199,6 +199,36 @@ class SubjectSearchStoreTest {
     }
 
     @Test
+    fun `an account is found by its whole number, exactly, and by no part of it`(): Unit = runBlocking {
+        val record = aPerson("numbered")
+        val contact = aContact(record, displayName = unique("Numbered Owner"))
+
+        val found = search.matching(record.nativeId).single()
+
+        assertEquals(Referent.OfContact(contact), found.referent)
+        assertTrue(found.exact)
+        assertTrue(search.matching(record.nativeId.dropLast(1)).none { it.referent == found.referent })
+        assertTrue(search.nearest(record.nativeId.dropLast(1) + "x").none { it.referent == found.referent })
+    }
+
+    @Test
+    fun `a joined account's number gives the human, and a separated one's gives itself`(): Unit = runBlocking {
+        val name = unique("One Shared Label")
+        val oneRecord = aPerson("joined-number")
+        val otherRecord = aPerson("joined-number")
+        val one = aContact(oneRecord, displayName = name)
+        val other = aContact(otherRecord, displayName = name)
+        contacts.merge(listOf(MergeLink(merged = other, canonical = one, score = 1.0, signals = emptyList())))
+
+        assertEquals(Referent.OfContact(one), search.matching(otherRecord.nativeId).single().referent)
+
+        contacts.separate(one, other)
+
+        assertEquals(Referent.OfContact(one), search.matching(oneRecord.nativeId).single().referent)
+        assertEquals(Referent.OfContact(other), search.matching(otherRecord.nativeId).single().referent)
+    }
+
+    @Test
     fun `a handle resolves whether or not it is typed with its marker`(): Unit = runBlocking {
         // A reader types the marker, because that is how the platform shows a handle; the corpus
         // stores what the platform reported, which has none.

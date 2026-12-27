@@ -37,7 +37,9 @@ OF_THE_WORLD = ("telegram_account", "archive_subject", "placed")
 #:
 #: Named beside the fixtures because the fixtures are not the whole of it: a case can import a
 #: module and shell out, which is how the oldest case in this tree reaches Docker.
-OF_THE_WORLD_CALLS = ("ask", "delivered", "emphasis", "states", "placed_on")
+OF_THE_WORLD_CALLS = (
+    "ask", "delivered", "emphasis", "states", "placed_on", "accounts_of", "joined_pair", "joins",
+)
 
 #: The markers that keep such a case out of a run that has no world to reach.
 MARKERS = ("telegram", "stack", "corpus")

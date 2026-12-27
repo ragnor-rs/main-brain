@@ -193,6 +193,14 @@ enum class MessageKey {
      */
     RECORD_NOT_FOUND,
 
+    ACCOUNT_NOT_FOUND,
+
+    ACCOUNT_AMBIGUOUS,
+
+    ACCOUNTS_THE_SAME,
+
+    ACCOUNTS_ALREADY_APART,
+
     /**
      * The backend is up and cannot answer right now.
      *

@@ -117,8 +117,8 @@ interface MessageRepository {
      * chat**, and that pair becomes a hard negative no evidence can overturn. The trade is
      * deliberate: refusing to merge two accounts that are really one leaves a duplicate contact,
      * while merging two humans produces a fused one, and a duplicate is visible where a fusion is
-     * not. Unmerging is not the remedy either — there is nothing to unmerge — so the remedy is a
-     * correction interface, which is not built.
+     * not. Separating is not the remedy either — there is nothing to part — so the remedy is a
+     * correction that joins two accounts, which is not built.
      *
      * Computed on every pass rather than stored, because the corpus is where it is visible and a
      * stored copy could only go stale. Returned as pairs rather than as each person's

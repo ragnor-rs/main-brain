@@ -2,12 +2,15 @@ package io.github.ragnorrs.mainbrain.bot.core
 
 import io.github.ragnorrs.mainbrain.bot.client.BackendClient
 import io.github.ragnorrs.mainbrain.bot.client.Coded
+import io.github.ragnorrs.mainbrain.bot.client.Listed
 import io.github.ragnorrs.mainbrain.bot.client.Reached
+import io.github.ragnorrs.mainbrain.bot.client.Separated
 import io.github.ragnorrs.mainbrain.bot.i18n.BotKey
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
 import io.github.ragnorrs.mainbrain.bot.port.IncomingMessage
 import io.github.ragnorrs.mainbrain.bot.port.MessagingPort
 import io.github.ragnorrs.mainbrain.bot.port.Reply
+import io.github.ragnorrs.mainbrain.contract.SeparationRequest
 import org.slf4j.LoggerFactory
 
 /**
@@ -86,6 +89,22 @@ internal class Handler(
                 }
                 listOf(Reply(text))
             }
+
+            is Asked.Accounts -> listOf(accounts(asked, message.locale))
+
+            is Asked.Separate -> listOf(separation(asked, message.locale))
+        }
+
+    private suspend fun accounts(asked: Asked.Accounts, locale: String?): Reply =
+        when (val listed = backend.accounts(asked.name)) {
+            is Listed.Found -> catalogue.accountsHeld(listed.held, locale)
+            is Listed.Refused -> Reply(catalogue.text(listed.key, locale))
+        }
+
+    private suspend fun separation(asked: Asked.Separate, locale: String?): Reply =
+        when (val separated = backend.separate(SeparationRequest(asked.one, asked.other, asked.confirmed))) {
+            is Separated.Shown -> catalogue.separation(asked, separated.separation, locale)
+            is Separated.Refused -> Reply(catalogue.text(separated.key, locale))
         }
 
     private companion object {
