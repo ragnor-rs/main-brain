@@ -58,7 +58,6 @@ else
   else
     set -- e2e/ "$@"
   fi
-  # The client libraries are in the main checkout's virtual environment, as for the deploy.
   python=python3
   main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")
   [ -x "$main/.venv/bin/python3" ] && python="$main/.venv/bin/python3"

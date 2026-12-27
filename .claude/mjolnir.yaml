@@ -489,12 +489,9 @@ test_tiers:
       selection_held_by: "the reading cases, which fail a case needing the world and declaring no marker"
       refused_on: ["production"]
       command: 'MB_E2E_TARGET=dev pytest e2e/ -v -rs'
-      # The cases an item names, run alone and counted.
       named:
         cases: "e2e/*"
         command: "./scripts/e2e-report.sh --only"
-      # ⚠️ Read before the stack is started, so the tree's stack is up and holds material by then:
-      # stand it up through the try-it target first. `money` has no entry: a person's go meets it.
       establish:
         credential: >-
           python3 -c 'import sys; sys.path.insert(0, "e2e"); import config;

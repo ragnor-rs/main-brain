@@ -50,7 +50,7 @@ internal sealed interface Asked {
  * indistinguishable from somebody typing the same word.
  *
  * **A command this interface does not offer is refused here, and reaches nothing.** What it offers
- * is the commands declared on the wire and the two it answers itself, so a mistyped one is answered
+ * is the commands declared on the wire and its own beside them, so a mistyped one is answered
  * from the catalogue with the command list — for no model call and no retrieval. Forwarded instead,
  * it binds the free-form shape, which spends an answering call at the costliest path, ranks the
  * corpus against text carrying a word that means nothing, and leaves the reader with a plausible

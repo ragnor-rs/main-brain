@@ -110,6 +110,8 @@ internal enum class BotKey {
     /** The same, for a candidate the corpus holds no name for: its number and its kind. */
     SUBJECT_OPTION_UNNAMED,
 
+    SUBJECT_OPTIONS_ALIKE,
+
     /** The name that was searched for, taking it. Said beside a refusal that carries one. */
     SUBJECT_NAMED,
 

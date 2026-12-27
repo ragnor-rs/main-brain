@@ -925,21 +925,21 @@ class JdbcSubjectSearch(private val database: Database) : SubjectSearch {
          * definition and it lives in SQL: a second copy of the delimiter class would be two things
          * that have to agree about what one body of work is. Lowercased in the statement for the
          * reason the two reads that count bodies of work lower theirs — a label's case is the
-         * source's business and never a distinction between two pieces of work. The other three
+         * source's business and never a distinction between two pieces of work. The other
          * branches are null and not empty: a contact and a conversation are not strands of anything,
          * and a label that reduces to nothing is no body of work either, which is what [bodyOfWork]
          * returns null for.
          *
          * **The fourth branch matches a person by their handle, and is what makes an ambiguous name
          * answerable.** A label is not a key — two people can carry one — so a menu offering both is
-         * answerable only by something that names one of them, and a handle is the only such name a
-         * person has. It is a contact row like the first branch's: what differs is the string the
-         * query agreed with, so `label` stays the display name while `name` is the handle, trimmed
+         * answerable only by something that names one of them, and a handle is a name that does.
+         * It is a contact row like the first branch's: what differs is the string the query agreed with,
+         * so `label` stays the display name while `name` is the handle, trimmed
          * and lowercased and otherwise as the source wrote it. That is also what scores it correctly
          * — a handle is carried by one subject, so the rarity factor leaves it at full strength,
          * which is what an exact identifier deserves against a substring of somebody's name.
          *
-         * **It is the one branch the fold does not reach, and the property above is why.** Folding a
+         * **The fold does not reach it, and the property above is why.** Folding a
          * handle would turn its separator into a word break and make two handles that differ only by
          * a reduced letter one string — so an exactly-typed key would share a rarity bucket with
          * somebody's label and lose the full strength this paragraph rests on. It is compared by

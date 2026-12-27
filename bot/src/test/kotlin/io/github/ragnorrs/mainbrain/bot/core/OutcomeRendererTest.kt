@@ -350,6 +350,23 @@ class OutcomeRendererTest {
     }
 
     @Test
+    fun `a person the menu cannot name is pointed to by account number, and only then`() {
+        val named = SubjectRef(SubjectKind.CONTACT, "One Name", handle = "the_one")
+        val alike = catalogue.text(BotKey.SUBJECT_OPTIONS_ALIKE, null)
+
+        fun offered(vararg subjects: SubjectRef): String {
+            val menu = Outcome.SendMenu(MessageKey.SUBJECT_AMBIGUOUS, subjects.map { MenuOption.Subject(it) })
+            return renderer.render(responseOf(menu), null).single().body
+        }
+
+        val body = offered(named, SubjectRef(SubjectKind.CONTACT, "One Name"))
+        assertTrue(body.endsWith(alike)) { body }
+        assertFalse(offered(named, named.copy(handle = "the_other")).contains(alike))
+        assertFalse(offered(named, SubjectRef(SubjectKind.CONTACT, "Another")).contains(alike))
+        assertFalse(offered(named, SubjectRef(SubjectKind.CLIENT, "One Name")).contains(alike))
+    }
+
+    @Test
     fun `a subject with a handle and no name is listed by the handle`() {
         val menu = Outcome.SendMenu(
             prompt = MessageKey.SUBJECT_AMBIGUOUS,

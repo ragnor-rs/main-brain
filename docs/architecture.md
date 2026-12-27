@@ -1626,8 +1626,9 @@ Every other account stays with the side it is still linked to. The separation is
 between the two accounts the person named and not between the ends of the link, in the same
 transaction: where a third account joined them, a record of the ends would leave the two free to
 be joined again. No person record, message or identifier is written, and no source is read again.
-A word that fits no account, or more than one, and two accounts already apart are each refused
-with nothing written.
+Nothing is written, and the reader is told why, where a word fits no account, where the two words
+fit more than one pair held as one human, or where the two accounts are already apart. A username
+several accounts carry is accepted where it leaves one such pair.
 
 **Confidence lives on the link, not on the contact**, because the uncertainty is in the
 join rather than in either person. A contact assembled from four records has three
@@ -2006,7 +2007,8 @@ In order:
   carries the handle its subject goes by where there is one: a label is not a key, and two
   people who share one would otherwise be offered a choice whose every answer returns the
   same question. Where nothing on offer can be told apart that way, it is said rather than
-  asked, and the reply points to `/accounts`, whose numbers name each of them.
+  asked, and the reply points to `/accounts`, whose numbers name each of them. A menu that
+  leaves one person without such a name carries the same pointer under its options.
 - **Unacceptable kind, reachable in one hop — traverse.** A preparation requested for a
   client resolves to that client's contacts and re-applies these rules, rather than
   objecting that a meeting is not held with an organisation. A draft accepts a client only
