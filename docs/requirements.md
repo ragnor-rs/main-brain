@@ -58,7 +58,7 @@ A local-first assistant over the company's own data, addressed through a Telegra
    model is a schema and a schema cannot hold everything: a question that names no
    contact, thread or file still has to find its material. The index covers the corpus
    entire, and in this build the corpus is conversations and their messages — so the
-   unit indexed is a message, and chunking arrives with the first record kind that
+   unit indexed is a message, with the description of its photograph beside it, and chunking arrives with the first record kind that
    needs splitting, which is the document — see "Data model".
 4. **Interface — the Telegram bot.** A chat over the Bot API, and a different system
    from the Telegram source in item 1: one reads history as a user, the other

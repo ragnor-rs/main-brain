@@ -189,7 +189,7 @@ never does, so no message a reader is shown moves with them. Their behaviour is 
 `ReadsTest` and the store's half by `DirectoryStoreTest`; the case that reads them through a
 running stack arrives with that server.
 
-**No case for a stretch conducted in attachments.** A captionless attachment reaches a reader
+**No case for a stretch conducted in attachments.** A captionless attachment that is not a described photograph reaches a reader
 only through an answer over its conversation, and what makes that observable from outside is a
 conversation known to hold such a stretch — material this suite cannot plant without the closed
 loop above, and cannot count on finding while the serving corpus records no kind until a re-read of

@@ -116,7 +116,8 @@ the part that is structural.
 behind you are — so one loop runs them all, and a sweep drains batches until nothing is owed
 rather than doing one per tick. What differs is their economics, which is a cadence and
 not a mechanism: indexing sweeps every minute, because its cost is local compute and the
-interval decides how soon a captured message becomes retrievable, while recognition
+interval decides how soon a captured message becomes retrievable; describing pictures runs on
+that same cadence for the same reason; and recognition
 sweeps hourly because inference spends the model budget per window. Both are configured,
 and so is the horizon, which is a duration recomputed per sweep — the passes hold no
 clock, so two runs of one cannot select different work for reasons nothing recorded.
@@ -178,7 +179,8 @@ return value would re-read and re-pay for that window for as long as the sweep l
 
 A pass that cannot run leaves the other running, and what each absence costs is a pass
 rather than the process: without the sidecar nothing is indexed, without the
-vision model no picture is described, without the model
+vision model no picture is described — nor without the sidecar, since a description is kept
+with its embedding — without the model
 credential nothing is inferred, and identity needs neither. That is what lets the stack
 come up credential-free, which is how the store and ingestion are exercised.
 
@@ -206,7 +208,7 @@ recorded in [`decisions.md`](decisions.md). Nothing in the topology differs betw
 │  │ bot (Kotlin) │────  secret)  ────▶│  retrieval, pipelines,       │         │
 │  │  FRONTEND    │◀───  outcomes  ────│  model client, answer path   │         │
 │  └──────────────┘                    └───────────┬──────────────────┘         │
-│         │                                        │ HTTP /embed                │
+│         │                                        │ HTTP /embed; a picture     │
 │         ▼  the bot connects out (long polling)   │                            │
 │  INTERFACE — Telegram Bot API        ┌───────────▼──────────────────┐         │
 │                                      │ embeddings (Python)          │         │
@@ -226,7 +228,7 @@ recorded in [`decisions.md`](decisions.md). Nothing in the topology differs betw
 
 | Container | Responsibility |
 |---|---|
-| **ingest** | One adapter per source, with an instance for each account it is read through, each yielding records and nothing else. Telegram's adapter speaks MTProto as a *user*, not a bot. Every instance owns its own backfill plan, its incremental position and its rate-limit posture. Holds every source credential and no model credential. |
+| **ingest** | One adapter per source, with an instance for each account it is read through, each yielding records, with the photographs their messages carry, and nothing derived. Telegram's adapter speaks MTProto as a *user*, not a bot. Every instance owns its own backfill plan, its incremental position and its rate-limit posture. Holds every source credential and no model credential. |
 | **backend** | Everything heavy: retrieval, the answer pipelines, the model client, persistence, and the derived-layer passes — indexing, describing, recognition and admission — as advisory-locked scheduled jobs. No Telegram types cross into it, and no source credential either. |
 | **bot** | The chat frontend. Normalises Telegram updates into commands and messages, calls the backend, renders returned outcomes. Enforces the allowlist at the edge, and answers there what reaches no backend: the command list, and a command it does not offer. Renders **multi-variant answers as selectable alternatives** — two or three drafts or packages are a first-class outcome shape, not one long message — and **never sends anything onward**: what the drafting command produces is a reply the person sends themselves, and every other command answers to the reader alone. Outbound messaging to counterparties is version 3.0. |
 | **embeddings** | A sidecar wrapping the embedding model, called from the derived layer to embed corpus spans and from the answer path to embed a query. Anthropic has no embeddings endpoint, which is why this is a separate process rather than another call to the model provider. |
@@ -290,7 +292,7 @@ network's interface and no other, so only a device somebody enrolled reaches it.
 
 | Arrives with 0.2 | Responsibility |
 |---|---|
-| **mcp** | The MCP server: a Go process of its own, and a sixth container once it is built. It turns a tool call from a model client into a read against the backend and the response into a tool result, and holds nothing else — it calls the backend and never the store, shares no domain code, and mirrors the `:contract` wire types. It reads and never writes, and it renders nothing: outcomes and their message keys go to the client, which composes the prose. |
+| **mcp** | The MCP server: a Go process of its own, and a seventh container once it is built. It turns a tool call from a model client into a read against the backend and the response into a tool result, and holds nothing else — it calls the backend and never the store, shares no domain code, and mirrors the `:contract` wire types. It reads and never writes, and it renders nothing: outcomes and their message keys go to the client, which composes the prose. |
 | **mobile app** | A second interface beside the bot, on Android, iOS and the web. Like the bot it reaches the backend and nothing else; unlike the bot it runs on a device off the host, so it holds no shared secret and a person signs in, as below. Its web build is served from the host the stack runs on and from nowhere public, so an answer never crosses third-party infrastructure on its way to a reader. |
 
 Both stand where the bot stands — presentations over the backend, speaking `:contract`
@@ -405,7 +407,8 @@ Batch {
   conversations: [ Conversation { …, messages: [ Message { … } ], membership? } ],
   persons:       [ Person   { … } ],
   documents:     [ Document { …, message_ref? } ],
-  withdrawn:     [ record_id ]
+  withdrawn:     [ record_id ],
+  pictures:      [ Picture  { message_ref, … } ]
 }
 ```
 
@@ -415,6 +418,9 @@ stay top-level because a person spans conversations and one source yields profil
 with no conversation anywhere near them; documents stay top-level because a
 document-only source has no conversations at all, while an attachment carries a
 reference to its message, resolved inside the same batch.
+
+**`pictures` carries the bytes of a photograph beside the message that holds it**, and is no
+record kind: a picture is stored against its message and has no identity of its own.
 
 **`withdrawn` carries identifiers where the others carry records**, because that is all
 a source has left to give: a platform reporting a removal names what it removed and
@@ -687,8 +693,9 @@ wanted today.
   what units a given source even has. Every account that lists the conversation reads it
   again.
 - **Not destructive.** Re-read records upsert onto what is there, and content time
-  stays put where nothing changed. The only cost is request budget, which is the
-  expensive one.
+  stays put where nothing changed. The cost is request budget, which is the
+  expensive one, and, for photographs not yet held, their download, their room in the
+  store and the time the vision model takes to describe them.
 - **Never automatic.** A restart resumes and never re-backfills, or a crash loop
   becomes a re-backfill loop walking into the limits this system exists to stay
   under. The catch-up below is bounded by what is stored and is not this.
@@ -928,16 +935,18 @@ file holds a rate card.
 
 ### The unit is a record, so conversations need no chunking
 
-**A message is indexed one-to-one**, and neighbours are expanded at read time using the
+**A message's text is indexed one-to-one**, the reading of its picture is a second span beside
+it, and neighbours are expanded at read time using the
 conversation ordering already stored. A single "yes, agreed" is useless in isolation,
 but expanding around a hit is cheap and needs no second artifact — which also keeps
 windowing a recognition concern alone, with its stability question confined there.
 
-**A message with no text yields no span.** A captionless attachment's kind is a poor
+**A message with no text yields no span of its own.** A captionless photograph is found by the
+description of it once there is one. Any other captionless attachment's kind is a poor
 retrieval unit on its own, so it is reached through its conversation instead: the
 conversation read offers it as a turn naming what was sent, and states how much of the
 whole conversation carries no text and how much of that is attachments. A stretch
-conducted in pictures is then reported as material exchanged, of what kind and when,
+conducted in attachments nothing describes is then reported as material exchanged, of what kind and when,
 rather than read as silence. The deploy states the same share across the corpus.
 
 **What a picture shows is a span of its own, beside the caption's.** The describing pass has the
@@ -1406,7 +1415,8 @@ run for ever — unbounded, and expensive for whichever of the two spends model 
 ### A stage that marks no record carries its version on its output
 
 A watermark decides which *records* are owed a reading, so a stage that reads no record has
-nothing to mark. The closure examination, which weighs a commitment against the messages
+nothing to mark. Describing a picture keeps the version that described it beside the
+description, because what it owes is a picture and not a record. The closure examination, which weighs a commitment against the messages
 that followed it, and the adjudication, which compares two findings already written, are
 both of that shape. What each produces is a row of its own — a verdict, or a note that two
 findings are to be kept apart — and that row carries the version that produced it. The
@@ -1498,7 +1508,8 @@ collapses to one finding and the evidence accumulates on it. Two findings read o
 *one* span are two findings, because a span evidences a finding and never identifies it.
 
 **A position belongs to a span and never to a finding.** An ordinal addresses a unit
-within a record — zero for a message, which is indexed whole — and is the tail of the
+within a record — zero for a message, whose text is indexed whole, and one for the reading of
+its picture — and is the tail of the
 written citation form. Nothing numbers the findings within a span, so a citation names
 material a reader can look up, and a finding reaches the model under the identifier of
 the turn it was read out of rather than beside it.
@@ -3065,7 +3076,9 @@ turns it back into something the reader can check.
 which are assertions, with the kind each assertion reports.** Those are there because they are what
 an interface cannot work out for itself about an answer's shape: a heading is the model's words and,
 unmarked, is a short line like any other, and whether an assertion reports something owed or
-something that happened is a fact only the model stated. What
+something that happened is a fact only the model stated. An assertion resting on a description of
+a picture is marked as that too, because the reader would otherwise take it for something somebody
+wrote. What
 crosses is the marking and never the emphasis — how a heading looks is the interface's, which owns
 the catalogue, the locale and the client's conventions, and a backend sending markup would be
 choosing one reader's client for every reader. The sectioning the model is instructed to mark is
@@ -3171,7 +3184,7 @@ refused call is. The bot does not ask for a stream.
 | Backend / bot language | Kotlin 2.2.x, JVM 21, multi-module Gradle (Kotlin DSL), Shadow fat jars | Coroutines for I/O-bound fan-out; one toolchain for both services |
 | Backend HTTP | Ktor server (Netty); Ktor client (OkHttp) for outbound | |
 | Model | Anthropic Java SDK (`com.anthropic:anthropic-java`); **`claude-opus-5`** answers a question, **`claude-sonnet-5`** does the bulk work | Adaptive thinking, 1M context, tool use on both. Which pass asks which, and why there are two, is under "Model configuration" below |
-| Telling a name from a word | Two morphological dictionaries of the LanguageTool project, Russian and English, read by `morfologik-stemming`; `petrovich4j` declines a restored name | Both tag a proper noun as one, which a plain word list does not, and both are read in the backend with no process of their own. A local language model would judge better and is too much for the machine this runs on. The dictionaries are LGPL and are fetched unmodified by the build |
+| Telling a name from a word | Two morphological dictionaries of the LanguageTool project, Russian and English, read by `morfologik-stemming`; `petrovich4j` declines a restored name | Both tag a proper noun as one, which a plain word list does not, and both are read in the backend with no process of their own. A local language model would judge better and costs seconds of the machine's whole processor per call, which a check made on every request cannot spend. The dictionaries are LGPL and are fetched unmodified by the build |
 | MCP server | Go, a module and a process of its own, on the protocol's official Go SDK | The server sits at the edge and holds no logic of the domain's: a tool call becomes a backend read, so there is no domain code for it to share and nothing a second runtime has to keep in step but the wire types — which it mirrors from `:contract`, held there by fixtures its own tests decode |
 | Chat frontend | `dev.inmo:tgbotapi`, long polling | Bot API is sufficient for replies in the assistant chat and for receiving commands. Kotlin-first and coroutine-shaped, so the adapter satisfies a `suspend` port with no bridge between the two, and served from Maven Central — which is what keeps the number of repositories this build trusts outside Central at one. The cost is that it requires a newer Ktor client than the rest of the build pins, so the frontend aligns its own and no other module moves |
 | Ingestion | Kotlin, same modules as the backend; `tdlight-java` over TDLib for the Telegram user session | One codebase means one domain model and one set of ports. TDLib owns session persistence, gap detection and the incremental position, so none of those is ours to reimplement. The costs are a native library on the image, a second state store inside the container, an LGPL-3 wrapper, and artifacts served from the maintainer's own Maven repository rather than Maven Central |
@@ -3444,7 +3457,7 @@ main-brain/
 │       ├── Api.kt                   # request/response DTOs
 │       ├── Command.kt               # the commands the backend answers, and what each takes
 │       ├── MessageKey.kt            # localisation codes the backend emits
-│       ├── Outcome.kt               # SendText | SendStatus | SendMenu; Block marks a heading and an assertion's kind
+│       ├── Outcome.kt               # SendText | SendStatus | SendMenu; Block marks a heading, an assertion's kind and a picture's reading
 │       ├── SignIn.kt                # a code asked for, traded for a session
 │       └── Unresolved.kt            # the advisory read; no interface asks for it
 │
@@ -3453,7 +3466,7 @@ main-brain/
 │       ├── record/                  # CORPUS — what a source said
 │       │   ├── Secrets.kt           # what is withheld from every read and every model request
 │       │   ├── SecretWords.kt       # the secrets a message announces in words
-│       │   ├── Conversation.kt · Message.kt · Person.kt · Document.kt
+│       │   ├── Conversation.kt · Message.kt · Person.kt · Document.kt · Picture.kt
 │       │   ├── ContentKind.kt         # what a message carried, as the source named it
 │       │   ├── Batch.kt · ExternalId.kt          # identifiers, carried as claims
 │       │   ├── Identifier.kt          # typed, normalised, and observed
@@ -3479,7 +3492,8 @@ main-brain/
 │       ├── index/                   # the corpus made findable
 │       │   ├── Span.kt · IndexEntry.kt           # a corpus span plus its embedding
 │       │   ├── Indexer.kt           # one batch of the pass; schedules nothing
-│       │   └── Chunker.kt · IndexRepository.kt   # documents only; messages 1:1
+│       │   ├── Describer.kt · Depictions.kt      # one batch of describing pictures; where they are kept (SEAM)
+│       │   └── Chunker.kt · IndexRepository.kt   # documents only; a message's text 1:1
 │       ├── privacy/                 # what stands in for people in every model request
 │       │   ├── PrivateProvider.kt   # wraps ModelProvider: marks out, names back; SubmittedMarks (SEAM)
 │       │   ├── Masking.kt · Marks.kt · Mark.kt   # one request rewritten; one mapping; one mark
@@ -3514,7 +3528,7 @@ main-brain/
 │       │       ├── draft/ · status/              # each owns its retrieval,
 │       │       ├── research/ · prepare/          # prompt, checks and fixtures
 │       │       └── freeform/                     # the fallback; ranked read, then a bounded loop of reads
-│       ├── ModelProvider.kt · EmbeddingProvider.kt          # port interfaces (SEAMs)
+│       ├── ModelProvider.kt · EmbeddingProvider.kt · PictureReader.kt   # port interfaces (SEAMs)
 │       ├── BackfillPlanRepository.kt   # a work item per conversation, per account
 │       ├── Exclusion.kt             # at most one process runs a given derived pass
 │       └── IngestStateRepository.kt · DerivationStateRepository.kt
@@ -3626,7 +3640,7 @@ file, and for display text reaching any Kotlin source at all.
   that compose them. It cannot import `:data` and cannot import `:contract`, because
   neither is on its path.
 - **`:data` implements the ports and owns outward I/O** to Postgres, the embeddings
-  sidecar and the model API. Every implementation of a `:domain` port lives in `:data`
+  sidecar, the vision model and the model API. Every implementation of a `:domain` port lives in `:data`
   or in a process module that owns the I/O in question.
 - **Source adapters live in `:ingest`, not in `:data`.** They implement a `:domain`
   port and are data-layer code by nature, but keeping them in the ingest module keeps a
@@ -3693,8 +3707,9 @@ through rather than a second statement of the design.
 | `SourceReread` (ingest) | port | The only way a re-read is requested, and the host is its only caller. A catch-up is the adapter's own and does not come through here |
 | `MessagingPort` (bot) | port | The only surface for replies in the assistant chat. Handlers never import Telegram types outside `adapter/`. Messaging counterparties is version 3.0 and has no seam here yet |
 | `BackendClient` (bot) | port | The only way the frontend reaches anything. The bot has no database, no model, no retrieval, and no call to the ingest worker |
-| `ModelProvider` | port | Every LLM call goes through it, a turn that offers this system's own tools included: the port hands a waiting turn back and the caller decides what happens between two of them, so a loop's bounds are the caller's and the exchange is the adapter's. Swapping or benchmarking a second provider is a new implementation, not a refactor |
+| `ModelProvider` | port | Every hosted LLM call goes through it, a turn that offers this system's own tools included: the port hands a waiting turn back and the caller decides what happens between two of them, so a loop's bounds are the caller's and the exchange is the adapter's. Swapping or benchmarking a second provider is a new implementation, not a refactor |
 | `EmbeddingProvider` | port | A hosted model rather than a local one is one more implementation in `:data`, and no caller moves either way. What the port does not make free is the *model*: the index is declared at one model's dense width, so changing it is a migration and a re-index rather than an environment variable. The answer path and the derived layer both go through it |
+| `PictureReader` | port | The only way a picture is read by a model, and a picture goes to no other: the model behind it runs on the host, so no image leaves the machine |
 | `Stage` (domain, `answer/`) | port | A pipeline is an ordered list of pure stages, and `Runner` owns the lifecycle |
 | `Reconciler` (domain, `recognition/`) | layer boundary | The only place entity identity is assigned — internal identifiers, external identifiers, and merges. Records carry claims and extraction emits proposals; only this crossing turns either into identity |
 
@@ -3857,7 +3872,7 @@ live outside the repository and are asked inside the serving backend's own conta
 no port is published — `eval/README.md` states the method. Two services rather
 than one because the serving corpus mutates daily and a gate cannot be scored against it; the
 embeddings sidecar is shared, since a cold second copy would cost minutes per run and it holds
-nothing between calls.
+nothing between calls. The vision model is not pointed at, so no picture is described there.
 
 The second is that the retrieved set reaches the suite through the log rather than the response.
 `AnswerResponse` carries neither what was retrieved nor what was cited, because the bot has no
@@ -4024,7 +4039,8 @@ it.
   a position it was handed.
 - **Backups.** The store is the irreplaceable artefact — re-ingesting years of
   history is slow and rate-limited, so a nightly `pg_dump` belongs in the first
-  deployment rather than a later hardening pass. **Where it goes is unresolved.** The
+  deployment rather than a later hardening pass. It carries the photographs too, whose bytes are
+  in the store and are most of its growth. **Where it goes is unresolved.** The
   corporate Drive is not available to it: the Drive adapter
   arrives with version 2.0, and the system will read that Drive as a source rather
   than write to it — sending the whole store off the machine is what "data does not

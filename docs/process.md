@@ -335,6 +335,9 @@ stack it leaves.
   `docker compose exec -T embeddings python -c "import urllib.request;print(urllib.request.urlopen('http://localhost:8000/health').read())"`.
   The backend's health is read from inside its container, since the one port it publishes is the app's:
   `docker compose exec -T backend curl -fsS http://localhost:8080/health`.
+- **The vision model's first start downloads about 3 GB**, and a deploy does not wait for it: until
+  it is up pictures wait undescribed and everything else works. `docker compose ps vision` says
+  whether it is healthy.
 - **What the pictures still owed will cost is read in the backend's log.** Describing a picture costs
   this machine's time and no money. Each batch says how many it read, how many are left and what
   those would take at the pace so far; what one picture cost is in its `message_picture` row. A
@@ -535,7 +538,7 @@ moved retrieval or answering — the answer path, the shapes, retrieval, the pro
 embedding model, the derived passes that feed them.
 
 Two deploys run neither suite, for different reasons. A **selective** dev deploy (`--bot`,
-`--backend`, …) starts only what was asked, so the stack check — which asserts all five
+`--backend`, …) starts only what was asked, so the stack check — which asserts all six
 services — would fail work that did exactly what it should; it says so rather than running
 them. A **production** deploy is refused them outright, because both suites plant real
 messages into a real Telegram account.

@@ -232,6 +232,8 @@ an admitted gap:
 
 - **`offer`** — offer and price reads the knowledge base, the knowledge base is corporate Drive,
   and Drive arrives with a later version. There is no shape to score.
+- **Pictures** — the fixture corpus holds none and its stack runs no vision model, so neither the
+  descriptions nor the answers resting on them are scored.
 - **`research`'s retrieved set** — it answers from material the corpus never held, so a fixed
   corpus cannot pin what it retrieves. Its cases assert that it answers and that nothing it
   claims is ungrounded.

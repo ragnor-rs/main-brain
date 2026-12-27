@@ -33,6 +33,7 @@ flowchart LR
 - **The model is sent marks in place of people**, their addresses and numbers, and [any word that
   may be a name](docs/architecture.md#the-model-provider-is-sent-marks-in-place-of-people); the real
   ones are put back in its answer. A `/research` question goes out as typed.
+- **A photograph is described by a model on the host** and is never sent to the provider.
 - **The corpus stays local**; each container reaches only [named
   endpoints](docs/architecture.md#egress), and nothing is sent on the system's own authority.
 
