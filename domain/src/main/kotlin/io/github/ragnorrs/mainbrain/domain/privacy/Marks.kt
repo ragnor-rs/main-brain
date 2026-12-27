@@ -42,14 +42,20 @@ class Marks(private val languages: Languages, kept: KeptMarks = KeptMarks()) {
     fun given(key: String): String? = numbers[MarkKind.PERSON to key]?.let { Mark(MarkKind.PERSON, it).written }
 
     /**
-     * [text] with every mark replaced by what it stands for. [loose] forgives a lost bracket, and what is
-     * not [final] is seen again whole, so a mark nobody issued is not counted in it.
+     * [text] with every mark replaced by what it stands for, and a source's name that only looks like one
+     * left as it is. [loose] forgives a lost bracket, and what is not [final] is seen again whole, so a
+     * mark nobody issued is not counted in it.
      */
     fun restored(text: String, loose: Boolean = false, final: Boolean = true): String {
         val before = unissued
-        val apart = Mark.JOINED.replace(text) { it.value.replace(Regex("\\s*[,;]\\s*"), "], [") }
-        return (if (loose) Mark.LOOSE else Mark.PATTERN).replace(apart) { found -> standsFor(Mark.of(found)) }
-            .also { if (!final) unissued = before }
+        val whole = restoredAround(text, ::standsFor) { between ->
+            val apart = Mark.JOINED.replace(between) { it.value.replace(BETWEEN, "], [") }
+            (if (loose) Mark.LOOSE else Mark.PATTERN).replace(apart) { found ->
+                standsFor(Mark.of(found)) ?: WITHHELD.also { unissued++ }
+            }
+        }
+        if (!final) unissued = before
+        return whole
     }
 
     /** What was replaced and what came back unissued since this was last asked. */
@@ -76,11 +82,10 @@ class Marks(private val languages: Languages, kept: KeptMarks = KeptMarks()) {
      * The spelling the request showed, where the mark came back as it went out, because what reads a
      * reply compares a label with the one it sent. Otherwise the stored name in the case asked for.
      */
-    private fun standsFor(mark: Mark): String {
+    private fun standsFor(mark: Mark): String? {
         val exact = shown[mark.written] ?: shown[mark.copy(part = null, cases = emptyList()).written]
             .takeIf { mark.kind != MarkKind.PERSON }
         return exact ?: people[mark.number]?.takeIf { mark.kind == MarkKind.PERSON }?.let { named(it, mark) }
-            ?: WITHHELD.also { unissued++ }
     }
 
     private fun named(name: PersonName, mark: Mark): String {
@@ -92,6 +97,24 @@ class Marks(private val languages: Languages, kept: KeptMarks = KeptMarks()) {
         }
         return sent?.value ?: name.written(mark.part, case, languages)
     }
+}
+
+private val BETWEEN = Regex("\\s*[,;]\\s*")
+
+private fun restoredAround(text: String, issued: (Mark) -> String?, between: (String) -> String): String {
+    val restored = StringBuilder()
+    var from = 0
+    Mark.SOURCE_NAME.findAll(text).forEach { source ->
+        restored.append(between(text.substring(from, source.range.first)))
+        restored.append('[').append(sourceName(source.groupValues[1], issued)).append(']')
+        from = source.range.last + 1
+    }
+    return restored.append(between(text.substring(from))).toString()
+}
+
+private fun sourceName(name: String, issued: (Mark) -> String?): String {
+    val names = name.split(BETWEEN).map { part -> Mark.EXACT.matchEntire(part.trim())?.let(Mark::of)?.let(issued) }
+    return if (null in names) name else names.joinToString(", ")
 }
 
 /** The whole of a reply restored, without what is left of a mark it was cut off inside. */
@@ -106,8 +129,8 @@ data class KeptMarks(
 /**
  * A reply restored while it is being written.
  *
- * Only a tail that could still open a mark is held back, so a reader never sees half of one and waits
- * for nothing else.
+ * Only a tail that could still open a mark, or name a source, is held back, so a reader never sees half
+ * of one and waits for nothing else.
  */
 class StreamedMarks(private val marks: Marks, private val written: (String) -> Unit) {
 

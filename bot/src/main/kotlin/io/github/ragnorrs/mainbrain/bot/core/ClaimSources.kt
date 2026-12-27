@@ -75,9 +75,10 @@ internal class ClaimSources(
      * write. It goes above a heading and never above the first, where there is nothing to separate
      * it from.
      *
-     * The text goes through [plain] and then [escaped] before either, in that order and not the
-     * other: the model's own markers come off first, and escaping last is what keeps an ampersand
-     * in a section's name from making the platform reject the whole message.
+     * The text goes through [linked] before either, which takes the model's own markers off, makes
+     * the reserved characters literal and turns a source written with its address into a name to
+     * open it by. A heading's is spelled out instead, since a link inside emphasis is two elements
+     * open at once.
      *
      * **Every claim counts towards the block, whether or not its text reached the prose.** Matching
      * a claim to the line it was written into is what made a citation land on the wrong text: a
@@ -95,7 +96,7 @@ internal class ClaimSources(
     fun under(body: List<Block>, claims: List<Claimed>, locale: String?): String {
         val rendered = body.flatMap { block ->
             when (block) {
-                is Block.Heading -> listOf(bold(escaped(plain(block.text))))
+                is Block.Heading -> listOf(bold(spelledOut(linked(block.text))))
 
                 // **Back into the lines it was composed from, and the blanks between them
                 // discarded.** A part arrives as its lines joined by one newline, each of them one
@@ -106,7 +107,7 @@ internal class ClaimSources(
                 // fail when it decided badly. Split and rejoined, it is this interface's, and a
                 // test can hold it.
                 is Block.Prose -> block.text.lines().map(String::trim).filterNot(String::isEmpty)
-                    .map { escaped(plain(it)) }
+                    .map(::linked)
 
                 is Block.Assertion -> listOf(ASSERTION + asserted(block.text, block.kind, block.depicted, locale))
             }
@@ -231,7 +232,7 @@ internal class ClaimSources(
      * otherwise take a model's description for something somebody wrote.
      */
     private fun asserted(said: String, kind: AssertionKind?, depicted: Boolean, locale: String?): String {
-        val words = escaped(plain(said.trim()))
+        val words = linked(said.trim())
         val text = if (depicted) catalogue.text(BotKey.ASSERTED_FROM_PICTURE, locale, words) else words
         return when (kind) {
             null -> text

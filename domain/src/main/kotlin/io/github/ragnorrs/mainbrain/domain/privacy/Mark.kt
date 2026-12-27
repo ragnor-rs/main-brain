@@ -54,11 +54,15 @@ data class Mark(
         /** The same with a bracket lost, which is forgiven only in what a tool is asked with. */
         val LOOSE = Regex("\\[$INSIDE(?:\\s*])?|(?<![\\p{L}\\p{N}])$INSIDE\\s*]", RegexOption.IGNORE_CASE)
 
-        /** The start of a mark that the next piece of a streamed reply may finish. */
+        /** The start of a mark that the next piece of a streamed reply may finish, or name a source with. */
         val OPENING = Regex(
-            "\\[\\s*(?:[$LETTERS]\\s*(?:\\d{1,$DIGITS}(?:[\\s:,/]$TAIL)?)?)?$",
+            "\\[\\s*(?:[$LETTERS]\\s*(?:\\d{1,$DIGITS}(?:[\\s:,;/]$TAIL)?(?:](?:\\((?:$SCHEME)?)?)?)?)?$",
             RegexOption.IGNORE_CASE,
         )
+
+        val SOURCE_NAME = Regex("\\[([^\\[\\]\\n]+)](?=\\($SCHEME:)")
+
+        val EXACT = Regex(INSIDE, RegexOption.IGNORE_CASE)
 
         fun of(found: MatchResult): Mark {
             val said = found.groupValues.drop(1).chunked(GROUPS).first { it.first().isNotEmpty() }
@@ -84,6 +88,8 @@ private const val DIGITS = 5
 private const val GROUPS = 4
 private const val LONGEST_TAIL = 40
 private const val TAIL = "[^\\[\\]\\n]{0,$LONGEST_TAIL}"
+
+private const val SCHEME = "[A-Za-z][A-Za-z0-9+.-]*"
 
 private val INSIDE = "\\s*([$LETTERS])\\s*(\\d{1,$DIGITS})(?:\\s+(given|family))?" +
     "(?:\\s*:\\s*([a-z]{3,13}(?:\\s*/\\s*[a-z]{3,13})*))?"

@@ -892,7 +892,9 @@ for several.
 A name two people share is a mark of its own, with a line saying whose it may be, and is put back as
 that name alone. What tells a given name from a surname, and so lets a name decline, is a list of
 common names with their short forms and after it the dictionary: a name neither holds is put back as
-it is stored. A mark nobody issued is shown as withheld and counted. Each call logs how much was
+it is stored. A mark nobody issued is shown as withheld and counted. In the name of a web source,
+written `[name](address)`, a mark is put back inside the brackets, and a name that only looks like a
+mark is left as it is. Each call logs how much was
 replaced, by kind, and no log line carries the text of a reply.
 
 **What this cannot do:**
@@ -3097,6 +3099,14 @@ the catalogue, the locale and the client's conventions, and a backend sending ma
 choosing one reader's client for every reader. The sectioning the model is instructed to mark is
 therefore the same structure the reader navigates, rather than something flattened on the way out.
 
+**A source on the web is written in the prose as `[name](address)`, and the interface decides how it
+looks.** Only the shape that researches the open web asks for it. The form stays in the prose, rather than
+travelling beside it, because what a source supports is said by where it stands. The cost is that a
+model can write it wrongly, so an interface reads the form where it is whole and leaves the words as
+written where it is not. The bot shows the name as a link. An address its platform would not open is
+shown as text beside the name, since the platform would otherwise deliver the name with its source
+silently gone.
+
 **Claims travel to the interface beside the answer, carrying the identifiers they rest on.** On an
 answer somebody reads, the assertions themselves are already in it: each one is a part of its own in
 the place the model wrote it, so a reader gets the findings and not merely the headings above
@@ -3774,7 +3784,7 @@ until a reply using it grows past the message limit and then does not arrive at 
 Every entry of every locale is therefore checked as the catalogue loads, and any of
 these stops the process at startup naming the key. A translator cannot be expected to
 know a platform's parse rules, which is why this is a check and not a convention. The
-vocabulary is accordingly narrower than what the platform accepts, and holds two
+vocabulary a bundle may use is accordingly narrower than what the platform accepts, and holds two
 emphases that are a decision about attention rather than a limit. What is set in bold
 is what a reader is looking for — the section a long answer is scanned for, a command
 in a list, whichever name tells one menu option from another. What is set back is the
@@ -3782,6 +3792,10 @@ line they consult rather than read, which is the block saying where an answer's
 material came from. A finding takes neither: on a reply of twenty across six sections,
 emphasis on each would be emphasis on nearly every line, and a text with everything
 emphasised has none.
+
+**A link is composed by the interface and never held by a bundle.** Its opening tag carries an
+address of any length, so a long reply is cut around a link and never through one, and a link longer
+than a message can hold is written out as text.
 
 **The bot's default locale is Russian.** Every key must resolve in Russian; any other
 locale may be partial, and a missing translation falls back to Russian rather than

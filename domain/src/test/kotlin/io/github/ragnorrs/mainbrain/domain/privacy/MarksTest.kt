@@ -87,6 +87,31 @@ class MarksTest {
     }
 
     @Test
+    fun `a mark that names a source is put back inside its brackets`() {
+        issued()
+
+        assertEquals("[Zorvex](https://a.example)", marks.restored("[W1](https://a.example)"))
+        assertEquals("[Zorvex](https://a.example)", marks.restored("[[W1]](https://a.example)"))
+        assertEquals("[Zorvex plan](https://a.example)", marks.restored("[[W1] plan](https://a.example)"))
+        assertEquals(
+            "[${PrivacyText["pavel.latin"]}, Zorvex](https://a.example)",
+            marks.restored("[N1, W1](https://a.example)"),
+        )
+        assertEquals("Zorvex (https://a.example)", marks.restored("[W1] (https://a.example)"))
+        assertEquals("Zorvex(a note)", marks.restored("[W1](a note)"))
+    }
+
+    @Test
+    fun `a source named like a mark keeps its name`() {
+        issued()
+
+        listOf("[N1 Info](https://a.example)", "[E24](https://a.example)", "[T3 news](https://a.example)").forEach {
+            assertEquals(it, marks.restored(it))
+        }
+        assertEquals(0, marks.unissued)
+    }
+
+    @Test
     fun `a reply cut off inside a mark shows nothing of it`() {
         issued()
 
@@ -116,7 +141,7 @@ class MarksTest {
     @Test
     fun `however a reply is cut into pieces, a reader sees the whole of it and no piece of a mark`() {
         issued()
-        val reply = "a [N1:dat] b[1] [T1]\u0020[N9][W1] [not a mark] ["
+        val reply = "a [N1:dat] b[1] [T1]\u0020[N9][W1] [W1](https://a.example) [not a mark] ["
         val whole = marks.restored(reply)
 
         for (first in 0..reply.length) {
