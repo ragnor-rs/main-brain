@@ -10,10 +10,10 @@ import subprocess
 
 import config
 
-# The five containers of the stack. Named here rather than read from the Compose file, so that
+# The six containers of the stack. Named here rather than read from the Compose file, so that
 # a service silently dropped from `docker-compose.yml` fails this list instead of agreeing
 # with it.
-SERVICES = ("postgres", "embeddings", "ingest", "backend", "bot")
+SERVICES = ("postgres", "embeddings", "vision", "ingest", "backend", "bot")
 
 
 class StackError(RuntimeError):
@@ -57,7 +57,7 @@ def states() -> dict[str, str]:
     Each defined service mapped to its container state, with the absent ones included.
 
     Absent is a state and not a missing key, because the reading a caller most needs is "which
-    of the five is not there" — and a dictionary that silently lacks an entry answers that
+    of the six is not there" — and a dictionary that silently lacks an entry answers that
     question only if the caller remembered to ask it.
     """
     # `--all` so a service that exited is reported rather than omitted, which is the whole

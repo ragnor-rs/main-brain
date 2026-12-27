@@ -80,6 +80,7 @@ TABLES = (
     "contact",
     "client_admission",
     "client",
+    "message_picture",
     "message",
     "conversation_member",
     "conversation_size",

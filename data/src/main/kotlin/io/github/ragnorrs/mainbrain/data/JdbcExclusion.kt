@@ -102,6 +102,7 @@ class JdbcExclusion(private val database: Database) : Exclusion {
             Deriver.INDEX -> 1
             Deriver.RECOGNITION -> 2
             Deriver.ADMISSION -> 3
+            Deriver.DESCRIPTION -> 4
         }
     }
 }

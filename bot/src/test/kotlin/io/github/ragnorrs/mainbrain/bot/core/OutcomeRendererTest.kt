@@ -144,6 +144,23 @@ class OutcomeRendererTest {
     }
 
     @Test
+    fun `an assertion resting on a picture says a model described it, in every locale`() {
+        val answer = Outcome.SendText(
+            body = listOf(Block.Assertion(FINDING, AssertionKind.EVENT, depicted = true), Block.Assertion(FINDING)),
+        )
+
+        listOf(null, "en").forEach { locale ->
+            val framed = catalogue.text(BotKey.ASSERTED_FROM_PICTURE, locale, FINDING)
+            val lines = renderer.render(responseOf(answer), locale).single().body.lines().filter { it.isNotBlank() }
+            assertEquals(
+                listOf(ASSERTION + catalogue.text(BotKey.ASSERTED_EVENT, locale, framed), "$ASSERTION$FINDING"),
+                lines,
+            )
+            assertTrue(framed != FINDING && FINDING in framed) { framed }
+        }
+    }
+
+    @Test
     fun `a source in the prose is a name to open, and one in a heading is text`() {
         val source = "[Service](https://a.example/vat)"
         val answer = Outcome.SendText(

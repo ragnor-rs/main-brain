@@ -24,6 +24,7 @@ import io.github.ragnorrs.mainbrain.data.JdbcIndexRepository
 import io.github.ragnorrs.mainbrain.data.JdbcIngestStateRepository
 import io.github.ragnorrs.mainbrain.data.JdbcMessageRepository
 import io.github.ragnorrs.mainbrain.data.JdbcPersonRepository
+import io.github.ragnorrs.mainbrain.data.JdbcPictures
 import io.github.ragnorrs.mainbrain.data.JdbcRetrieval
 import io.github.ragnorrs.mainbrain.data.JdbcRoster
 import io.github.ragnorrs.mainbrain.data.JdbcSpendLedger
@@ -32,6 +33,7 @@ import io.github.ragnorrs.mainbrain.data.JdbcSubjectSearch
 import io.github.ragnorrs.mainbrain.data.JdbcSubmissionRepository
 import io.github.ragnorrs.mainbrain.data.JdbcSubmittedMarks
 import io.github.ragnorrs.mainbrain.data.JdbcUnresolvedPairs
+import io.github.ragnorrs.mainbrain.data.LocalPictureReader
 import io.github.ragnorrs.mainbrain.data.SecureCredentials
 import io.github.ragnorrs.mainbrain.data.SidecarEmbeddingProvider
 import io.github.ragnorrs.mainbrain.data.language.packagedLanguages
@@ -41,6 +43,7 @@ import io.github.ragnorrs.mainbrain.domain.EmbeddingProvider
 import io.github.ragnorrs.mainbrain.domain.IngestStateRepository
 import io.github.ragnorrs.mainbrain.domain.ModelOutcome
 import io.github.ragnorrs.mainbrain.domain.ModelProvider
+import io.github.ragnorrs.mainbrain.domain.PictureReader
 import io.github.ragnorrs.mainbrain.domain.SubmissionRepository
 import io.github.ragnorrs.mainbrain.domain.access.SignIn
 import io.github.ragnorrs.mainbrain.domain.answer.CitationCheck
@@ -56,6 +59,7 @@ import io.github.ragnorrs.mainbrain.domain.answer.shape.shapes
 import io.github.ragnorrs.mainbrain.domain.entity.ContactRepository
 import io.github.ragnorrs.mainbrain.domain.entity.UnresolvedPair
 import io.github.ragnorrs.mainbrain.domain.entity.UnresolvedPairs
+import io.github.ragnorrs.mainbrain.domain.index.Describer
 import io.github.ragnorrs.mainbrain.domain.index.Indexer
 import io.github.ragnorrs.mainbrain.domain.privacy.KnownPeople
 import io.github.ragnorrs.mainbrain.domain.privacy.Masking
@@ -408,6 +412,10 @@ internal class BackendContainer private constructor(
         // check inside the builder would be the same decision written where it cannot be read,
         // and this way the port reaches it non-null rather than being asserted again.
         embeddings?.let { indexing(it, config.passes) },
+        // Both halves, because a description nobody can find is host time spent on nothing.
+        embeddings?.let { found ->
+            config.visionUrl?.let { describing(LocalPictureReader.reaching(it), found, database, config.passes) }
+        },
         // The cheaper model, because this is the pass that runs over thousands of short messages
         // and produces mechanical output. See `ModelConfig`.
         recognition(bulk, config.passes),
@@ -1037,4 +1045,26 @@ internal class BackendContainer private constructor(
             config = config,
         )
     }
+}
+
+/** The pass that reads pictures. Local compute like indexing: its cadence, and no day's allowance. */
+private fun describing(
+    reader: PictureReader,
+    embeddings: EmbeddingProvider,
+    database: Database,
+    cadences: PassConfig,
+): DerivedPass {
+    val describer = Describer(reader, embeddings, JdbcPictures(database), JdbcIndexRepository(database))
+    val describing = PassStage(
+        label = "describing",
+        batch = { _ -> Batched(describer.describeBatch().reported()) },
+        owed = describer::owed,
+        spends = false,
+    )
+    return DerivedPass(
+        deriver = Deriver.DESCRIPTION,
+        cadence = cadences.indexing,
+        allowance = DayAllowance(cadences.inputTokensPerDay, cadences.outputTokensPerDay),
+        stages = { listOf(describing) },
+    )
 }

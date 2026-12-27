@@ -22,6 +22,10 @@ import java.time.Instant
  * and without the kind it would read exactly like a message that carried nothing at all. `null`
  * is that second case: the source stated no content this build records, or the message was stored
  * before kinds were.
+ *
+ * [depiction] is what a model read in the picture the message carried, and never anything its author
+ * wrote. It is set on a message read back from the store once its picture has been described, and on
+ * no message a source hands over.
  */
 data class Message(
     val externalId: ExternalId,
@@ -30,4 +34,5 @@ data class Message(
     val text: String? = null,
     val identifiers: List<Identifier> = emptyList(),
     val kind: ContentKind? = null,
+    val depiction: String? = null,
 )

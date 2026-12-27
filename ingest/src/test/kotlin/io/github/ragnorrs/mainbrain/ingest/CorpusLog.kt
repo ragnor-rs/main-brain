@@ -16,6 +16,8 @@ import io.github.ragnorrs.mainbrain.domain.record.Message
 import io.github.ragnorrs.mainbrain.domain.record.MessageRepository
 import io.github.ragnorrs.mainbrain.domain.record.Person
 import io.github.ragnorrs.mainbrain.domain.record.PersonRepository
+import io.github.ragnorrs.mainbrain.domain.record.Picture
+import io.github.ragnorrs.mainbrain.domain.record.PictureRepository
 import io.github.ragnorrs.mainbrain.domain.record.Source
 import io.github.ragnorrs.mainbrain.domain.record.SourceAccount
 import io.github.ragnorrs.mainbrain.domain.record.UnknownConversation
@@ -37,6 +39,9 @@ internal class CorpusLog {
     val messages = mutableListOf<Pair<ExternalId, List<Message>>>()
     val persons = mutableListOf<Person>()
     val documents = mutableListOf<Document>()
+
+    val pictures = mutableListOf<Picture>()
+    val unpictured = mutableListOf<ExternalId>()
 
     val memberships = mutableListOf<Pair<ExternalId, Membership>>()
 
@@ -130,6 +135,18 @@ internal class LoggingPersonRepository(private val log: CorpusLog) : PersonRepos
     override suspend fun nameFrequency(names: List<String>) = unread()
 
     override suspend fun namesakes(names: List<String>, carriedByAtMost: Int) = unread()
+}
+
+internal class LoggingPictureRepository(private val log: CorpusLog) : PictureRepository {
+    override suspend fun keep(pictures: List<Picture>) {
+        log.pictures += pictures
+        log.order += "keep"
+    }
+
+    override suspend fun setAside(messages: List<ExternalId>) {
+        log.unpictured += messages
+        log.order += "set aside"
+    }
 }
 
 internal class LoggingDocumentRepository(private val log: CorpusLog) : DocumentRepository {

@@ -4,6 +4,7 @@ import io.github.ragnorrs.mainbrain.bot.i18n.BotKey
 import io.github.ragnorrs.mainbrain.bot.i18n.Catalogue
 import io.github.ragnorrs.mainbrain.contract.AssertionKind
 import io.github.ragnorrs.mainbrain.contract.Block
+import io.github.ragnorrs.mainbrain.contract.Cited
 import io.github.ragnorrs.mainbrain.contract.Claimed
 import java.time.Instant
 import java.time.LocalDate
@@ -108,7 +109,7 @@ internal class ClaimSources(
                 is Block.Prose -> block.text.lines().map(String::trim).filterNot(String::isEmpty)
                     .map(::linked)
 
-                is Block.Assertion -> listOf(ASSERTION + asserted(block.text, block.kind, locale))
+                is Block.Assertion -> listOf(ASSERTION + asserted(block.text, block.kind, block.depicted, locale))
             }
         }
             // **One blank line between every element, and the same one everywhere.** A heading is
@@ -159,7 +160,7 @@ internal class ClaimSources(
      */
     fun basis(position: String, claims: List<Claimed>, locale: String?): String? {
         if (claims.isEmpty()) return null
-        val stated = claims.map { ASSERTION + asserted(it.text, it.kind, locale) }
+        val stated = claims.map { ASSERTION + asserted(it.text, it.kind, it.cites.any(Cited::depicted), locale) }
         val said = listOf(catalogue.text(BotKey.DRAFT_BASIS, locale, position), "") +
             stated +
             (sources(claims, locale)?.let { listOf("", it) } ?: emptyList())
@@ -227,10 +228,12 @@ internal class ClaimSources(
      * An assertion's words, framed by the word for its [kind] where it carries one.
      *
      * The same for an answer's findings and for what a draft rests on, so a list of findings reads
-     * alike wherever it is.
+     * alike wherever it is. One that stands on a [depicted] picture says so, because the reader would
+     * otherwise take a model's description for something somebody wrote.
      */
-    private fun asserted(said: String, kind: AssertionKind?, locale: String?): String {
-        val text = linked(said.trim())
+    private fun asserted(said: String, kind: AssertionKind?, depicted: Boolean, locale: String?): String {
+        val words = linked(said.trim())
+        val text = if (depicted) catalogue.text(BotKey.ASSERTED_FROM_PICTURE, locale, words) else words
         return when (kind) {
             null -> text
             AssertionKind.COMMITMENT -> catalogue.text(BotKey.ASSERTED_COMMITMENT, locale, text)

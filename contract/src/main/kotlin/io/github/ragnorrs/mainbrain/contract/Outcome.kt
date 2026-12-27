@@ -203,10 +203,16 @@ sealed interface Block {
      * One part per assertion, because an interface renders each with a mark of its own and, where
      * [kind] is stated, a word saying what it is. [kind] is absent for an assertion reporting no
      * single finding — a summary, an absence, an attribute.
+     *
+     * [depicted] says the assertion stands on a model's reading of a picture, as [Cited.depicted] does.
      */
     @Serializable
     @SerialName("assertion")
-    data class Assertion(override val text: String, val kind: AssertionKind? = null) : Block {
+    data class Assertion(
+        override val text: String,
+        val kind: AssertionKind? = null,
+        val depicted: Boolean = false,
+    ) : Block {
         init {
             require(text.isNotBlank()) { "An assertion with no words in it asserts nothing." }
         }
@@ -307,12 +313,16 @@ data class Claimed(val text: String, val cites: List<Cited>, val kind: Assertion
  * written. Not when it was captured, for the reason recency reads source time everywhere else, and
  * never already turned into words: an instant has no day until a zone is applied and no wording
  * until a locale is, and both of those belong to whoever is rendering rather than to this.
+ *
+ * [depicted] says the span is a model's reading of a picture the message carried. [author] is then who
+ * sent the picture and not who wrote those words, so an interface naming them says which it is.
  */
 @Serializable
 data class Cited(
     val span: String,
     val sourceTime: String,
     val author: String? = null,
+    val depicted: Boolean = false,
 ) {
     init {
         require(span.isNotBlank()) { "A citation names the span it resolves to." }

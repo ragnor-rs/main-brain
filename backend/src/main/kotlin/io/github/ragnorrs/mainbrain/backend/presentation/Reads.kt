@@ -123,6 +123,7 @@ private suspend fun RoutingContext.readConversation(reads: Reads) {
                     author = turns[message.externalId]?.author,
                     text = message.text,
                     kind = message.kind?.let(::wireKind),
+                    depiction = message.depiction,
                 )
             },
             more = read.size > limit,
@@ -243,6 +244,7 @@ private suspend fun RoutingContext.search(reads: Reads) {
                             conversation = turn?.conversation?.let {
                                 Citation.render(SpanId(RecordKind.CONVERSATION, it))
                             },
+                            depicted = span.id.isDepiction,
                         )
                     },
                 ),

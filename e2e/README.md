@@ -116,7 +116,7 @@ checks still run. An unrun check is never reported as a passing one.
 
 | File | Property |
 |---|---|
-| `test_stack.py` | all five Compose services are running, and an absent one is named |
+| `test_stack.py` | all six Compose services are running, and an absent one is named |
 | `test_session.py` | the user session is authorized and belongs to a real account |
 | `test_answer.py` | the parts compose: a question naming nobody is answered from the corpus, with cited assertions, and not from the catalogue |
 | `test_rendered.py` | what each commanded shape puts in front of a reader — a draft that can be sent as written, findings present where they are read, a brief that names the parties and leads with what fell due, and a researched answer that arrives at all and carries its web sources in the prose, each a name that opens its address |
@@ -189,7 +189,7 @@ never does, so no message a reader is shown moves with them. Their behaviour is 
 `ReadsTest` and the store's half by `DirectoryStoreTest`; the case that reads them through a
 running stack arrives with that server.
 
-**No case for a stretch conducted in attachments.** A captionless attachment reaches a reader
+**No case for a stretch conducted in attachments.** A captionless attachment that is not a described photograph reaches a reader
 only through an answer over its conversation, and what makes that observable from outside is a
 conversation known to hold such a stretch — material this suite cannot plant without the closed
 loop above, and cannot count on finding while the serving corpus records no kind until a re-read of
@@ -295,6 +295,13 @@ already. What a list, a number without one and a second account each record is h
 store by `MembershipStoreTest`; which threads a person reaches and in what order, by
 `RetrievalStoreTest`; that the number is on the wire, by `ReadsTest`; and that a draft answers no
 room its counterpart only sits in, by `DraftShapeTest`.
+
+**No case for what a picture shows.** A deploy waits for the index and for recognition and not for the
+vision model, which fetches gigabytes on a first start and reads a backlog for as long as it takes, so a
+planted picture may be undescribed when the case asks. That a photograph is handed over with its
+message is held by `TelegramSourceTest`; what is kept, owed and charged, by `PictureStoreTest`; the
+order a reading is written in, by `DescriberTest`; that a model is given it apart from the caption, by
+`CorpusReadsTest`; and that a claim resting on one says so, by `ApiTest` and `OutcomeRendererTest`.
 
 **No case for whether a status reply addresses its reader throughout.** The model named the reader in
 about one reply in ten before the material marked them, and does so more rarely since, so a case

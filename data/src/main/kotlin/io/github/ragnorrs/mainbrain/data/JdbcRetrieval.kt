@@ -123,7 +123,9 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                     strings(wanted.map { it.nativeId })
                     int(perConversation)
                 }
-                statement.executeQuery().use { rows -> rows.collect { it.toMessage() } }
+                statement.executeQuery().use { rows ->
+                    rows.collect { it.toMessage().copy(depiction = it.getString("depiction")?.withSecretsWithheld()) }
+                }
             }
         }
     }
@@ -730,7 +732,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
          * is recorded to prevent.
          */
         val RECENT_MESSAGES = """
-            SELECT source, native_id, author_source, author_native_id, body, content_kind, source_time FROM (
+            SELECT source, native_id, author_source, author_native_id, body, content_kind, source_time, depiction FROM (
                 SELECT m.source,
                        m.native_id,
                        m.author_source,
@@ -738,6 +740,7 @@ class JdbcRetrieval(private val database: Database) : Retrieval {
                        m.body,
                        m.content_kind,
                        m.source_time,
+                       $DEPICTION AS depiction,
                        asked.ord,
                        row_number() OVER (
                            PARTITION BY m.conversation_id ORDER BY m.source_time DESC

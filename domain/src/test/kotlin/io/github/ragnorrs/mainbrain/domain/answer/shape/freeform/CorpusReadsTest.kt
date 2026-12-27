@@ -92,6 +92,31 @@ class CorpusReadsTest {
         }
 
     @Test
+    fun `what a picture shows is a block of its own, apart from its caption`(): Unit = runBlocking {
+        val shown = "A chart of three bars."
+        val retrieval = FakeRetrieval(
+            messages = listOf(
+                FakeRetrieval.message("1", "the plan").copy(kind = ContentKind.PHOTO, depiction = shown),
+                FakeRetrieval.message("2", "")
+                    .copy(text = null, kind = ContentKind.PHOTO, depiction = "A signed page."),
+            ),
+        )
+
+        val held = held(read("read_conversation", retrieval).read(mapOf("id" to THREAD)))
+
+        val read = "a photo. What it shows, as a model described it and not in the sender's words: "
+        assertEquals(
+            listOf(
+                0 to "the plan",
+                1 to "$read$shown",
+                0 to "Sent a photo, with no caption; what it shows is in a block of its own.",
+                1 to "${read}A signed page.",
+            ),
+            held.pieces.map { it.span.id.ordinal to it.span.text },
+        )
+    }
+
+    @Test
     fun `a captionless attachment is a turn naming what was sent, and the lead states the figure`(): Unit =
         runBlocking {
             // A stretch conducted in pictures otherwise reads as silence, and an answer over it says
@@ -120,8 +145,8 @@ class CorpusReadsTest {
             assertTrue(held.lead.contains("1 of them record neither text nor what they carried"), held.lead)
             assertTrue(
                 held.lead.contains(
-                    "Of the 4 message(s) it holds, 2 carry no text: 1 an attachment whose content is not in the " +
-                        "record, and 1 recording nothing of what they carried",
+                    "Of the 4 message(s) it holds, 2 carry no text: 1 an attachment, whose content is in the " +
+                        "record only where a block describes it, and 1 recording nothing of what they carried",
                 ),
                 held.lead,
             )

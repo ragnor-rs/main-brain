@@ -42,6 +42,8 @@ data class ConversationRead(
  * — a sticker, a file with no caption — which is a message all the same, and [kind] says what it
  * carried. A caption is the text. [kind] is absent where the record holds none: the source stated
  * no content this build records, or the message was stored before kinds were.
+ *
+ * [depiction] is what a model read in the picture the message carried, and never its author's words.
  */
 @Serializable
 data class MessageView(
@@ -50,10 +52,11 @@ data class MessageView(
     val author: String? = null,
     val text: String? = null,
     val kind: ContentKind? = null,
+    val depiction: String? = null,
 )
 
 /**
- * What a message carried, as its source named it — never what the file holds, which nothing reads.
+ * What a message carried, as its source named it — never what the file holds.
  *
  * Declared again rather than shared, for the reason [SubjectKind] is: the wire and the model move
  * apart.
@@ -247,6 +250,8 @@ data class SearchResult(val hits: List<SearchHit>)
  *
  * [conversation] is absent for material that belongs to none — a span of a document read on its
  * own — and is otherwise the identifier [ConversationRead] answers for.
+ *
+ * [depicted] says [text] is a model's reading of a picture [author] sent, and not their words.
  */
 @Serializable
 data class SearchHit(
@@ -255,4 +260,5 @@ data class SearchHit(
     val sourceTime: String,
     val author: String? = null,
     val conversation: String? = null,
+    val depicted: Boolean = false,
 )

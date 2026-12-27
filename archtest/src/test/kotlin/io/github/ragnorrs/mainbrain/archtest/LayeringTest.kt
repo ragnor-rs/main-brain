@@ -231,7 +231,7 @@ class LayeringTest {
      * strictly than this could: if only the file implementing the port may name the SDK, then
      * ingestion may not either. What it does not cover is a `:ingest` file holding the *port* —
      * `ModelProvider` names no SDK package, and `:ingest` depends on both `:domain` and `:data`,
-     * so the import compiles. All four exist, so a rename of any of them empties this rule
+     * so the import compiles. All six exist, so a rename of any of them empties this rule
      * silently -- which is what the anchor assertion below is for.
      *
      * What neither rule reaches: an adapter calling a model's HTTP endpoint over the client it
@@ -243,16 +243,18 @@ class LayeringTest {
     private val modelPorts = listOf(
         "io.github.ragnorrs.mainbrain.domain.ModelProvider",
         "io.github.ragnorrs.mainbrain.domain.EmbeddingProvider",
+        "io.github.ragnorrs.mainbrain.domain.PictureReader",
         "io.github.ragnorrs.mainbrain.data.ClaudeProvider",
         "io.github.ragnorrs.mainbrain.data.SidecarEmbeddingProvider",
+        "io.github.ragnorrs.mainbrain.data.LocalPictureReader",
     )
 
     @Test
     fun `ingestion names no model port`() {
         // The module graph permits this and the egress rule forbids it: `:ingest` depends on
-        // `:data`, where both providers are implemented, so a scheduler could import one and
+        // `:data`, where all three are implemented, so a scheduler could import one and
         // need the model credential beside the live session files. The derived-layer rule below
-        // does not cover it — these two ports sit at the domain root rather than under
+        // does not cover it — these ports sit at the domain root rather than under
         // `recognition/`, `index/` or `answer/`, so its prefixes miss them. An adapter is no
         // exception: a source is read with a source credential, never with a model's.
         Source.required("ingest").forEach { file ->

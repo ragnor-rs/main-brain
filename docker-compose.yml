@@ -1,4 +1,4 @@
-# Five containers on one machine. The count is a consequence of recognition and indexing
+# Six containers on one machine. The count is a consequence of recognition and indexing
 # running inside the backend as scheduled passes rather than as processes of their own.
 #
 # One serving service publishes a host port: the backend, for the mobile app, on the address
@@ -24,9 +24,9 @@
 # the host there is one checkout in one directory, so the derived name is stable there.
 #
 # Two volumes can sit outside that isolation, and each says so where it is declared. The
-# embedding weights cache always does: the sidecar fetches it once and then only reads it, and
-# which bytes it fetches follows from `EMBEDDING_MODEL` alone — so a copy each buys no isolation
-# and costs gigabytes of it. The Telegram session can, by setting one variable, for a different
+# model weights cache always does: the two local models fetch into it once and then only read it,
+# and which bytes they fetch follows from the model each names alone — so a copy each buys no
+# isolation and costs gigabytes of it. The Telegram session can, by setting one variable, for a different
 # reason: it is not isolation that a copy per worktree costs but *sign-in attempts*, and enough
 # of those locks the account out for most of a day.
 #
@@ -125,6 +125,52 @@ services:
       timeout: 5s
       retries: 10
 
+  # Reads the pictures messages carried. On this machine rather than at the model provider, because
+  # a request there has the people in it replaced and a picture cannot have.
+  vision:
+    # Pinned by content: another build can read the same picture another way, and nothing in the
+    # version recorded beside a description would say so.
+    image: ghcr.io/ggml-org/llama.cpp:server-b13719@sha256:39d531ef01cf30b251ab62fcab590bd8476e8a47f03f371ac6b0830859759365
+    restart: unless-stopped
+    init: true
+    logging: *logging
+    deploy:
+      resources:
+        limits:
+          memory: 4608m
+          cpus: "4"
+    command:
+      - --hf-repo
+      - Qwen/Qwen3-VL-4B-Instruct-GGUF:Q4_K_M
+      # What the server calls the model, and so what a description is recorded as read by. Change it
+      # with the line above, and every picture is read again.
+      - --alias
+      - qwen3-vl-4b-instruct-q4_k_m
+      # One picture, the instruction and the reply, and one picture at a time.
+      - --ctx-size
+      - "4096"
+      - --parallel
+      - "1"
+      # Matching the CPU limit above, for the reason the sidecar's threads match theirs.
+      - --threads
+      - "4"
+      # No two requests share a picture, so a cache of earlier ones is memory spent on nothing.
+      - --cache-ram
+      - "0"
+      - --no-ui
+    environment:
+      HF_HOME: /models
+    volumes:
+      - embeddings-models:/models
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      # A first start fetches three gigabytes before it answers. Nothing waits on this service: a
+      # picture stays owed until it does.
+      start_period: 30m
+
   backend:
     build: ./backend
     restart: unless-stopped
@@ -145,6 +191,8 @@ services:
       DATABASE_USER: ${POSTGRES_USER:-mainbrain}
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       EMBEDDINGS_URL: http://embeddings:8000
+      # Without it pictures are kept and none is described.
+      VISION_URL: http://vision:8080
       # Recognition and the answer path are the only things that call a model.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Optional, each with a default the deployment does not need to state: how long to leave

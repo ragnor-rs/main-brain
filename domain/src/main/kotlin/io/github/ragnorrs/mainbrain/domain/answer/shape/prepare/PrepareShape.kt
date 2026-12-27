@@ -606,9 +606,9 @@ private class RetrievePrepare(
                 // Messages first, for the reason `Material.gathered` gives: a commitment shares its
                 // message's identifier, and the turn should read before the inference.
                 retrieved = Material.gathered(
-                    recent.mapNotNull { message ->
+                    recent.flatMap { message ->
                         val turn = turns[message.externalId]
-                        Material.of(
+                        Material.blocksOf(
                             message,
                             turn?.author,
                             own = reader(turn?.authorIsSelf),

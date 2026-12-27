@@ -115,7 +115,11 @@ private fun Variant.blocks(): List<Block> = body
     .fold(mutableListOf<Block>()) { blocks, piece ->
         when (piece) {
             is Piece.Heading -> blocks += Block.Heading(piece.text)
-            is Piece.Cited -> blocks += Block.Assertion(piece.claim.text, WIRE_KINDS[piece.claim.kind])
+            is Piece.Cited -> blocks += Block.Assertion(
+                text = piece.claim.text,
+                kind = WIRE_KINDS[piece.claim.kind],
+                depicted = piece.claim.cites.any { it.isDepiction },
+            )
             // Appended to the part being built rather than started as a new one, so that the lines
             // of prose arrive together however many pieces the model wrote them in.
             is Piece.Prose -> when (val last = blocks.lastOrNull()) {
@@ -182,6 +186,7 @@ private fun Variant.claimed(attribution: Map<SpanId, Attribution>): List<Claimed
                 span = Citation.render(span),
                 sourceTime = it.sourceTime.toString(),
                 author = it.author,
+                depicted = span.isDepiction,
             )
         }
     }.sortedBy { it.span }

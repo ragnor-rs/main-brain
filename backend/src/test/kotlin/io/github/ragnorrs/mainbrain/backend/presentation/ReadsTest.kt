@@ -131,6 +131,7 @@ class ReadsTest {
         val photo = read.messages.single { it.id == Citation.render(SpanId(RecordKind.MESSAGE, said(3))) }
         assertEquals(null, photo.text)
         assertEquals(WireKind.PHOTO, photo.kind)
+        assertEquals("A chart.", photo.depiction)
         assertEquals(listOf(3, 1, 1, 0), listOf(read.held, read.withoutText, read.attachments, read.unrecorded))
     }
 
@@ -570,6 +571,7 @@ class ReadsTest {
             Message(externalId = said(2), sourceTime = LATER, author = OTHER_ACCOUNT, text = "a second line"),
         ) + listOfNotNull(
             Message(externalId = said(3), sourceTime = LATER, author = PERSON, kind = ContentKind.PHOTO)
+                .copy(depiction = "A chart.")
                 .takeIf { photo },
         )
         private val turns = mapOf(

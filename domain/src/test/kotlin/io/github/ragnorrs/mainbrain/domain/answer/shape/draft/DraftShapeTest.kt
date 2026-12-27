@@ -159,6 +159,17 @@ class DraftShapeTest {
         }
 
     @Test
+    fun `descriptions of pictures take no place among the examples`(): Unit = runBlocking {
+        val shown = (1..12).map { span("8$it", "a chart").let { hit -> hit.copy(id = hit.id.copy(ordinal = 1)) } }
+        val comparable = span("90", "I will have it with you by then")
+
+        val retrieved = retrieve(withHistory(), FakeIndex(hits = shown + comparable))
+
+        assertTrue(retrieved.any { it.text.contains("I will have it with you by then") })
+        assertTrue(retrieved.none { it.text.contains("a chart") })
+    }
+
+    @Test
     fun `the register lookup asks with the latest words, not with the last thread's`(): Unit = runBlocking {
         // The reads come back grouped by conversation in the order they were asked for, so position in
         // the list is relevance and not time. Sampling the tail asks the index to find a register for

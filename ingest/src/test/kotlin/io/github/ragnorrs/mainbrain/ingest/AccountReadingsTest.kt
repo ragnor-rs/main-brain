@@ -72,6 +72,7 @@ class AccountReadingsTest {
             messages = LoggingMessageRepository(log),
             persons = LoggingPersonRepository(log),
             documents = LoggingDocumentRepository(log),
+            pictures = LoggingPictureRepository(log),
         ),
         limits = TelegramLimits(betweenPages = Duration.ZERO),
         idle = 10.milliseconds,

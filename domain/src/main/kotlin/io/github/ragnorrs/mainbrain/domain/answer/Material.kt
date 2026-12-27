@@ -131,14 +131,22 @@ internal object Material {
         channel: Channel? = null,
         latest: Boolean = false,
         anotherParty: Boolean = false,
-    ): Span? = turn(message)?.let {
-        when (own) {
-            null -> authored(it, author, channel, latest, anotherParty)
-            OwnTurn.SENDER -> authoredBySelf(it, author, own, channel ?: Channel.Room(), latest)
-            // The asker's mark renders as the reader's does: both say *this turn is the
-            // person being answered*, and only the words differ.
-            OwnTurn.READER, OwnTurn.ASKER -> authoredBySelf(it, author, own, channel, latest)
-        }
+    ): Span? = turn(message)?.let { labelled(it, author, own, channel, latest, anotherParty) }
+
+    @Suppress("LongParameterList")
+    private fun labelled(
+        span: Span,
+        author: String?,
+        own: OwnTurn?,
+        channel: Channel?,
+        latest: Boolean,
+        anotherParty: Boolean,
+    ): Span = when (own) {
+        null -> authored(span, author, channel, latest, anotherParty)
+        OwnTurn.SENDER -> authoredBySelf(span, author, own, channel ?: Channel.Room(), latest)
+        // The asker's mark renders as the reader's does: both say *this turn is the
+        // person being answered*, and only the words differ.
+        OwnTurn.READER, OwnTurn.ASKER -> authoredBySelf(span, author, own, channel, latest)
     }
 
     /**
@@ -191,6 +199,7 @@ internal object Material {
         anotherParty: Boolean = false,
     ): Span {
         val room = channel as? Channel.Room
+        val said = if (span.id.isDepiction) DEPICTED + span.text else span.text
         // Built first and the bare span returned where it comes back empty, rather than asked for
         // in a condition over every clause. One list of facts decides both whether there is a
         // label and what it says, so a clause added here cannot be forgotten in a guard that
@@ -209,9 +218,32 @@ internal object Material {
             }
             if (latest) append(if (isEmpty()) IN_LATEST else IN_LATEST_ALSO)
         }
-        if (clauses.isEmpty()) return span
-        return span.copy(text = "$clauses: ${span.text}")
+        if (clauses.isEmpty()) return span.copy(text = said)
+        return span.copy(text = "$clauses: $said")
     }
+
+    /**
+     * The turn [of] renders and, after it, what a model read in the picture [message] carried.
+     *
+     * A block of its own under an identifier of its own: joined to the caption it would be one text
+     * with one number, and a claim citing it could not say which of the two it stands on. Both carry
+     * the same marks, because who sent the picture is who sent the turn.
+     */
+    @Suppress("LongParameterList")
+    fun blocksOf(
+        message: Message,
+        author: String?,
+        own: OwnTurn? = null,
+        channel: Channel? = null,
+        latest: Boolean = false,
+        anotherParty: Boolean = false,
+    ): List<Span> = listOfNotNull(
+        of(message, author, own, channel, latest, anotherParty),
+        message.depiction?.let {
+            val shown = Span(SpanId.depictionOf(message.externalId), it, message.sourceTime)
+            labelled(shown, author, own, channel, latest, anotherParty)
+        },
+    )
 
     /**
      * The same turn, marked as the archive owner's own words, in the role [own] names.
@@ -473,7 +505,8 @@ internal object Material {
     private fun carried(message: Message): String? {
         val words = message.text?.takeIf { it.isNotBlank() }
         val kind = message.kind?.takeIf { it.attachment }?.let(::kindNamed)
-        return words ?: kind?.let { "$SENT_KIND$it$NO_CAPTION" }
+        val unseen = if (message.depiction == null) NO_CAPTION else NO_CAPTION_BUT_READ
+        return words ?: kind?.let { "$SENT_KIND$it$unseen" }
     }
 
     private fun kindNamed(kind: ContentKind): String = when (kind) {
@@ -1044,10 +1077,15 @@ internal object Material {
     // corpus does not name carries neither this nor anything in its place.
     private const val SENT_BY = "Sent by "
 
-    // What a turn carried besides words, said of the message. The file itself was never read, so
-    // the wording says what was sent and nothing about what it showed.
+    // What a turn carried besides words, said of the message. Where no model has read the file, the
+    // wording says what was sent and nothing about what it showed.
     private const val SENT_KIND = "Sent "
     private const val NO_CAPTION = ", with no caption; its content is not in the record."
+    private const val NO_CAPTION_BUT_READ = ", with no caption; what it shows is in a block of its own."
+
+    // In front of every reading of a picture, whichever read reached it. The name before it is who
+    // sent the picture, so this has to say that the words after it are not theirs.
+    private const val DEPICTED = "a photo. What it shows, as a model described it and not in the sender's words: "
 
     // The same fact appended to a label that has already said something about the message, where
     // the leading form would read as a second label. Worded as a clause for that reason alone.

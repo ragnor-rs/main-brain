@@ -35,6 +35,8 @@ internal class Binder(private val statement: PreparedStatement) {
 
     fun long(value: Long) = statement.setLong(++index, value)
 
+    fun bytes(value: ByteArray) = statement.setBytes(++index, value)
+
     fun int(value: Int) = statement.setInt(++index, value)
 
     fun boolean(value: Boolean) = statement.setBoolean(++index, value)

@@ -55,6 +55,12 @@ class Lookup(
     suspend fun widened(question: String, limit: Int, around: Int): List<Span> =
         clustered(question, limit, around).flatten()
 
+    /** The same read over what people wrote alone: a picture's reading takes no place among the [limit]. */
+    suspend fun written(question: String, limit: Int, around: Int): List<Span> =
+        of(question, limit * SPARE).filterNot { it.id.isDepiction }.take(limit)
+            .flatMap { hit -> index.neighbours(hit.id, before = around, after = around).ifEmpty { listOf(hit) } }
+            .filterNot { it.id.isDepiction }
+
     /**
      * The same read, with each hit's own context still gathered around it.
      *
@@ -112,4 +118,8 @@ class Lookup(
         spans.distinct()
             .flatMap { index.neighbours(it, before = 0, after = after) }
             .distinctBy { it.id }
+
+    private companion object {
+        const val SPARE = 3
+    }
 }

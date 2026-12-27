@@ -357,6 +357,22 @@ class StatusShapeTest {
     }
 
     @Test
+    fun `what a third party's picture shows carries their mark, as their turn does`(): Unit = runBlocking {
+        val retrieval = FakeRetrieval(
+            conversations = listOf(FakeRetrieval.message("1", "x").externalId),
+            messages = listOf(FakeRetrieval.message("1", "the plan").copy(depiction = "A chart.")),
+            turns = mapOf(
+                FakeRetrieval.record("1") to FakeRetrieval.turn("Another Participant", anotherParty = true),
+            ),
+        )
+
+        val blocks = retrieve(retrieval, FakeRetrieval.aContact())
+
+        assertEquals(listOf(0, 1), blocks.map { it.id.ordinal })
+        assertTrue(blocks.all { "who is neither the subject nor the reader" in it.text }, "$blocks")
+    }
+
+    @Test
     fun `a closing turn written by another party carries the mark too`(): Unit = runBlocking {
         // **Once the recent turns carry the mark, its absence says the subject or the reader wrote
         // the turn** — so a rendering that skips it does not merely lose a fact, it asserts the
