@@ -68,7 +68,7 @@ sequenceDiagram
 
 ## Running it
 
-Needs Docker, a JDK for Java 21, Telegram API keys, a bot token and a Claude API key.
+Needs Docker with the memory [the budget](docs/architecture.md#operational-constraints) states, a JDK for Java 21, Telegram API keys, a bot token and a Claude API key.
 
 ```sh
 cp .env.example .env     # what every service needs, documented in place

@@ -18,7 +18,7 @@ goes stale the moment work starts.
 |---|---|
 | Issues | `github.com/ragnor-rs/main-brain/issues` |
 | Board | [Main Brain](https://github.com/users/ragnor-rs/projects/2) — Kanban: `Todo → In Progress → Merged → Done` |
-| Labels | Component: `ingest`, `backend`, `bot`, `embeddings`, `postgres`, `infra`, `docs` — one per container, plus the two that are not containers. Process: `needs info`, `deferred`, `priority:top` |
+| Labels | Component: `ingest`, `backend`, `bot`, `embeddings`, `postgres`, `infra`, `docs` — one per container but `vision`, whose work is filed under `backend`, plus the two that are not containers. Process: `needs info`, `deferred`, `priority:top` |
 | Types | `Task`, `Bug`, `Feature` |
 | Version | A GitHub **milestone** titled by its number alone — `0.1`, `0.2`, `1.0`, `2.0`, `3.0` — so the title states the order with no second rule. A version is not a label — **exactly one applies**, and the platform enforces the ceiling. **Every issue carries one**, work that serves the build included: a CI workflow, the module graph or this document carries the version whose process it serves — the one in flight for work on the current build, and a later one for that version's own machinery, as the remote deploy path is. The field answers two questions: which increment an issue belongs to, and — for a card that waits on a deploy — which deploy finishes it, since the sweep selects on it and a card without one is finished by no deploy at all. Because process work is counted beside increment work, the progress bar says how much of a version's own backlog is left rather than how close the increment is to being shown |
 
@@ -278,7 +278,8 @@ version untouched.
 What follows is what the configuration cannot say: how to read a deploy and what to do with the
 stack it leaves.
 
-- **What a full deploy needs before it builds.** A `.env` in the root it runs from — a tree holds
+- **What a full deploy needs before it builds.** The memory and processors the
+  [deployment budget](architecture.md#operational-constraints) states. A `.env` in the root it runs from — a tree holds
   the main checkout's as a link, made by `scripts/tree-setup.sh` when the tree is cut, beside a
   link to `e2e/.env.local`, without which the suite skips every case that drives Telegram. At least
   one account's file: a tree is cut without any, so `ACCOUNTS_HOST_PATH` in `.env` names a directory
@@ -341,7 +342,7 @@ stack it leaves.
 - **What the pictures still owed will cost is read in the backend's log.** Describing a picture costs
   this machine's time and no money. Each batch says how many it read, how many are left and what
   those would take at the pace so far; what one picture cost is in its `message_picture` row. A
-  picture sent before the build kept them arrives when its conversation is re-read from the source.
+  picture the store does not hold arrives when its conversation is re-read from the source.
 - **Ingestion connected is read in its log**, as a recent sync, not from the process being up.
   Two states read as up, quiet and reading nothing, and the log tells them apart: a deployment
   switched off by `INGEST_ENABLED`, which says so once at startup, and one waiting for a session

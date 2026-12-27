@@ -84,7 +84,8 @@ material independently.
 than two:
 
 - one mark per pass and record, carrying the version that derived it, so changing a
-  prompt, a chunker or an embedding model invalidates exactly what it affects
+  prompt, a chunker or an embedding model invalidates exactly what it affects; describing
+  pictures keeps that version beside the description instead
 - invalidation when a record's content changes
 - a pointer back at the corpus span, so citation is structural in both
 - re-derivation that spends no request against a source
@@ -425,7 +426,7 @@ record kind: a picture is stored against its message and has no identity of its 
 **`unpictured` names edited messages for which no picture came**, so that one kept earlier is not
 taken for what the message shows now.
 
-**`withdrawn` carries identifiers where the others carry records**, because that is all
+**`withdrawn` carries identifiers where records are carried elsewhere**, because that is all
 a source has left to give: a platform reporting a removal names what it removed and
 offers no content. It is not a record kind for that reason — a message shape would need
 a source time and a body the adapter cannot know without reading back what it wrote, and
@@ -444,7 +445,8 @@ photograph rather than one indistinguishable from a message that carried nothing
 caption is the text. The kind is what the source states and nothing more. **A photograph is kept with
 its message**, as the smallest copy the platform serves that its text can be read from; no other
 file is fetched. One the platform refuses is left out, its message is stored without it, and a
-re-read asks for it again. A kind recorded for the first time on a stored message is
+re-read asks for it again; where that message has been edited, a picture kept for it earlier is set
+aside until one arrives. A kind recorded for the first time on a stored message is
 not a change of its content, so a re-read that fills kinds in for an older corpus moves
 no content time and re-derives nothing; a kind that changes once recorded does.
 
@@ -698,7 +700,9 @@ wanted today.
 - **Not destructive.** Re-read records upsert onto what is there, and content time
   stays put where nothing changed. The cost is request budget, which is the
   expensive one, and, for photographs not yet held, their download, their room in the
-  store and the time the vision model takes to describe them.
+  store and the time the vision model takes to describe them. One exception stands: a
+  photograph refused for an edited message sets aside the one kept, whose description is
+  made again once it arrives.
 - **Never automatic.** A restart resumes and never re-backfills, or a crash loop
   becomes a re-backfill loop walking into the limits this system exists to stay
   under. The catch-up below is bounded by what is stored and is not this.
@@ -940,7 +944,8 @@ file holds a rate card.
 
 **A message's text is indexed one-to-one**, the reading of its picture is a second span beside
 it, and neighbours are expanded at read time using the
-conversation ordering already stored. A single "yes, agreed" is useless in isolation,
+conversation ordering already stored. The expansion counts messages, so one with a described
+picture takes one place and brings both its spans. A single "yes, agreed" is useless in isolation,
 but expanding around a hit is cheap and needs no second artifact — which also keeps
 windowing a recognition concern alone, with its stability question confined there.
 
@@ -3192,13 +3197,13 @@ refused call is. The bot does not ask for a stream.
 | Backend / bot language | Kotlin 2.2.x, JVM 21, multi-module Gradle (Kotlin DSL), Shadow fat jars | Coroutines for I/O-bound fan-out; one toolchain for both services |
 | Backend HTTP | Ktor server (Netty); Ktor client (OkHttp) for outbound | |
 | Model | Anthropic Java SDK (`com.anthropic:anthropic-java`); **`claude-opus-5`** answers a question, **`claude-sonnet-5`** does the bulk work | Adaptive thinking, 1M context, tool use on both. Which pass asks which, and why there are two, is under "Model configuration" below |
-| Telling a name from a word | Two morphological dictionaries of the LanguageTool project, Russian and English, read by `morfologik-stemming`; `petrovich4j` declines a restored name | Both tag a proper noun as one, which a plain word list does not, and both are read in the backend with no process of their own. A local language model would judge better and costs seconds of the machine's whole processor per call, which a check made on every request cannot spend. The dictionaries are LGPL and are fetched unmodified by the build |
+| Telling a name from a word | Two morphological dictionaries of the LanguageTool project, Russian and English, read by `morfologik-stemming`; `petrovich4j` declines a restored name | Both tag a proper noun as one, which a plain word list does not, and both are read in the backend with no process of their own. A local language model would judge better and costs seconds of processor time per call, which a check made on every request cannot spend. The dictionaries are LGPL and are fetched unmodified by the build |
 | MCP server | Go, a module and a process of its own, on the protocol's official Go SDK | The server sits at the edge and holds no logic of the domain's: a tool call becomes a backend read, so there is no domain code for it to share and nothing a second runtime has to keep in step but the wire types — which it mirrors from `:contract`, held there by fixtures its own tests decode |
 | Chat frontend | `dev.inmo:tgbotapi`, long polling | Bot API is sufficient for replies in the assistant chat and for receiving commands. Kotlin-first and coroutine-shaped, so the adapter satisfies a `suspend` port with no bridge between the two, and served from Maven Central — which is what keeps the number of repositories this build trusts outside Central at one. The cost is that it requires a newer Ktor client than the rest of the build pins, so the frontend aligns its own and no other module moves |
 | Ingestion | Kotlin, same modules as the backend; `tdlight-java` over TDLib for the Telegram user session | One codebase means one domain model and one set of ports. TDLib owns session persistence, gap detection and the incremental position, so none of those is ours to reimplement. The costs are a native library on the image, a second state store inside the container, an LGPL-3 wrapper, and artifacts served from the maintainer's own Maven repository rather than Maven Central |
 | Professional-network access | A requested archive, read on arrival; no automation against the account | There is no self-serve API for connections or messages — the official routes are partner-gated and approval is discretionary — and the remaining route, driving a browser, carries an account risk the source's own size makes unacceptable. So this is Principle 5's named exception rather than an adapter. The cost is freshness, recorded in [`decisions.md`](decisions.md) |
 | Embeddings | Python sidecar: FastAPI over `intfloat/multilingual-e5-base` (768-dim dense), served by a general sentence-encoder library. Each side of a comparison is embedded behind the word the family is trained with, and the result is normalised; both are named in the version the derived layer re-indexes on, because either would change every stored vector while the model's name stayed put. The weights are fetched into a mounted cache rather than baked into the image, so the image's size is a property of the code and a redeploy does not re-download them | The corpus is Georgian and Russian, against a knowledge base that is partly English when it arrives with version 2.0, and this model's backbone spans a hundred languages, Georgian among them. Dense only, because whatever runs here answers twice: once per span while indexing, and once per question on the answer path with a person waiting. A hybrid model of twice the size yields term weights from the same pass as the dense vector, and measured on a processor with no accelerator it spent about a second on one short message and six seconds on a single question, degrading as batches grew — so the lexical half is left unfilled rather than bought at that price, and several open models share this one's width, which makes trying another of them a re-index rather than a migration. Running locally keeps every span on hardware the organisation controls, where the answer path sends a third party only the spans one answer needs. Georgian retrieval is unmeasured — published multilingual benchmarks barely cover it — so no benchmark decides this |
-| Reading pictures | Qwen3-VL-4B-Instruct (Apache 2.0), four-bit, served by `llama.cpp`'s own image over its chat route | It runs without a graphics processor in 4.5 GiB, and copies Russian and English text out of a picture faithfully. Georgian it gets wrong, writing other words in place of those shown, so the instruction tells it to say that Georgian text is there and not copy it, which it does not always keep to. The price is time: a picture takes from ten seconds to over a minute of four cores, by its size and how busy the machine is, which a backlog multiplies |
+| Reading pictures | Qwen3-VL-4B-Instruct (Apache 2.0), four-bit, served by `llama.cpp`'s own image over its chat route | It runs without a graphics processor in 4.5 GiB, and copied the Russian and English text of the pictures it was tried on correctly, less a currency sign; how often it errs is unmeasured. Georgian it gets wrong, writing other words in place of those shown, so the instruction tells it to say that Georgian text is there and not copy it, which it does not always keep to. The price is time: a picture takes from ten seconds to over a minute of four cores, by its size and how busy the machine is, which a backlog multiplies |
 | Store | Postgres + `pgvector`; HikariCP, Flyway migrations, plain JDBC | No ORM. Raw SQL for `<=>` cosine search |
 | Config | `fromEnv()` factories, fail-fast on missing required values, assembled in a composition root | No DI framework |
 | Static analysis | detekt + detekt-formatting (Kotlin); ruff (Python) | |
