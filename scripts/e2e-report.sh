@@ -4,7 +4,10 @@
 #   executed <n>
 #   skipped <n> <what those cases wanted>
 #
-# usage: e2e-report.sh [--from-report FILE] [runner arguments...]
+# usage: e2e-report.sh [--from-report FILE | --only CASE...] [runner arguments...]
+#
+# With --only the cases given are the whole selection, where every other argument is added to a run
+# of the whole suite.
 #
 # With --from-report it translates a report already captured and runs nothing, which is how the
 # translation is checked without paying for a run. ⚠️ A relative path there resolves against the
@@ -46,7 +49,20 @@ if [ "${1:-}" = "--from-report" ]; then
   fi
   report=$(cat "$2") || exit 1
 else
-  report=$(MB_E2E_TARGET=dev python3 -m pytest e2e/ -v -rs "$@" 2>&1)
+  if [ "${1:-}" = "--only" ]; then
+    shift
+    if [ "$#" -eq 0 ]; then
+      printf 'usage: %s --only CASE...\n' "$(basename "$0")" >&2
+      exit 2
+    fi
+  else
+    set -- e2e/ "$@"
+  fi
+  # The client libraries are in the main checkout's virtual environment, as for the deploy.
+  python=python3
+  main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")
+  [ -x "$main/.venv/bin/python3" ] && python="$main/.venv/bin/python3"
+  report=$(MB_E2E_TARGET=dev "$python" -m pytest -v -rs "$@" 2>&1)
 fi
 
 printf '%s' "$report" | python3 "$program"
