@@ -74,7 +74,22 @@ internal fun TdApi.Message.toShape() = TelegramMessage(
     editedAt = editDate.asInstant(),
     text = content.text(),
     kind = content.kind(),
+    picture = (content as? TdApi.MessagePhoto)?.photo?.sizes?.toList()?.legible(),
 )
+
+/**
+ * The smallest copy of a photograph that text in it can still be read from.
+ *
+ * The platform keeps several. The largest costs a download and a place in the store several times
+ * this one's, for detail the model that reads it scales away.
+ */
+private fun List<TdApi.PhotoSize>.legible(): TelegramPicture? {
+    val bySize = sortedBy { maxOf(it.width, it.height) }
+    return (bySize.firstOrNull { maxOf(it.width, it.height) >= LEGIBLE_SIDE } ?: bySize.lastOrNull())
+        ?.let { TelegramPicture(it.photo.id) }
+}
+
+private const val LEGIBLE_SIDE = 1_000
 
 /**
  * The words in a message, whatever carried them.

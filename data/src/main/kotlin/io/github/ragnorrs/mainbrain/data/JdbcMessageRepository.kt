@@ -209,8 +209,12 @@ private fun Connection.readLatestMessages(conversation: ExternalId, limit: Int):
         statement.executeQuery().use { it.toMessages() }
     }
 
+/** What was read in the picture the message `m` carried. */
+internal const val DEPICTION = "(SELECT p.description FROM message_picture p WHERE p.message_id = m.id)"
+
 private val SELECT_BY_ID = """
     SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.content_kind, m.source_time,
+           $DEPICTION AS depiction,
            i.type, i.value
     FROM message m
     JOIN unnest(?::text[], ?::text[]) AS wanted (source, native_id)
@@ -221,6 +225,7 @@ private val SELECT_BY_ID = """
 
 private val SELECT = """
     SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.content_kind, m.source_time,
+           $DEPICTION AS depiction,
            i.type, i.value
     FROM message m
     JOIN conversation c ON c.id = m.conversation_id
@@ -263,6 +268,7 @@ private val SELECT_LATEST = """
         LIMIT ?
     )
     SELECT m.source, m.native_id, m.author_source, m.author_native_id, m.body, m.content_kind, m.source_time,
+           $DEPICTION AS depiction,
            i.type, i.value
     FROM message m
     JOIN latest ON latest.id = m.id
@@ -289,6 +295,7 @@ private fun ResultSet.toMessages(): List<Message> {
                 author = externalId("author_source", "author_native_id"),
                 text = getString("body")?.withSecretsWithheld(),
                 kind = contentKind(getString("content_kind")),
+                depiction = getString("depiction")?.withSecretsWithheld(),
             )
         }
         identifierOrNull()?.let { claims.getOrPut(externalId) { mutableListOf() } += it }

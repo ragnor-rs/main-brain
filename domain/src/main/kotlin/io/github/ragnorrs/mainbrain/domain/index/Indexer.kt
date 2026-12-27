@@ -54,8 +54,10 @@ class Indexer(
         if (pending.records.isEmpty()) return Indexed(spans = 0, withheld = 0)
 
         val records = messages.messages(pending.records)
-        val embeddable = records.filter { !it.text.isNullOrBlank() }
-        val vectors = embeddings.embed(EmbeddingKind.PASSAGE, embeddable.map { it.text.orEmpty() })
+        // A picture's reading is embedded again beside its message, so a changed embedding model
+        // reaches it too. The first time is the describing pass's own.
+        val embeddable = records.flatMap { it.toSpans() }
+        val vectors = embeddings.embed(EmbeddingKind.PASSAGE, embeddable.map { it.text })
         // Checked rather than zipped blind. `zip` truncates to the shorter list, so a provider
         // returning fewer vectors than texts would leave the tail unembedded while the mark
         // below still recorded every record as done — the one failure a re-run cannot heal.
@@ -66,8 +68,8 @@ class Indexer(
                 "positionally would file one span's vectors under another, and marking the " +
                 "batch would settle records that were never embedded."
         }
-        val entries = embeddable.zip(vectors) { message, embedding ->
-            IndexEntry(span = message.toSpan(), embedding = embedding)
+        val entries = embeddable.zip(vectors) { span, embedding ->
+            IndexEntry(span = span, embedding = embedding)
         }
 
         // Write the spans before the marks, never the other way round. A failure between the
@@ -103,12 +105,9 @@ class Indexer(
     suspend fun owed(): Int =
         derivations.owed(Derivation(Deriver.INDEX, embeddings.version()), RecordKind.MESSAGE, notBefore = null)
 
-    private fun Message.toSpan() = Span(
-        // Ordinal zero: a message is indexed whole. Only a document is split, and that
-        // arrives with the record kind that needs it.
-        id = SpanId(kind = RecordKind.MESSAGE, record = externalId, ordinal = 0),
-        text = text.orEmpty(),
-        sourceTime = sourceTime,
+    private fun Message.toSpans(): List<Span> = listOfNotNull(
+        text?.takeIf { it.isNotBlank() }?.let { Span(SpanId(RecordKind.MESSAGE, externalId), it, sourceTime) },
+        depiction?.takeIf { it.isNotBlank() }?.let { Span(SpanId.depictionOf(externalId), it, sourceTime) },
     )
 
     companion object {

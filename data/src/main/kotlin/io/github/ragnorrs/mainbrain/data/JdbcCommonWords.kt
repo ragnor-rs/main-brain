@@ -78,11 +78,12 @@ class JdbcCommonWords(
         val EVERY: Duration = Duration.ofDays(1)
         const val PAGE = 1000
 
+        /** What people wrote: a model's reading of a picture is nobody's use of a word. */
         val TEXTS = """
             SELECT s.body, m.conversation_id AS conversation, m.author_source || ':' || m.author_native_id AS author
             FROM span s
             JOIN message m ON m.source = s.record_source AND m.native_id = s.record_native_id
-            WHERE s.record_kind = 'message'
+            WHERE s.record_kind = 'message' AND s.ordinal = 0
         """.trimIndent()
     }
 }

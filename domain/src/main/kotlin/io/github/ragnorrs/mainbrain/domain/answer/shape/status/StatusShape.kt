@@ -956,9 +956,9 @@ private class RetrieveStatus(
         undated: List<Event>,
         held: List<Statement>,
     ): List<Span> = Material.gathered(
-        recent.mapNotNull { message ->
+        recent.flatMap { message ->
             val turn = turns[message.externalId]
-            Material.of(
+            Material.blocksOf(
                 message,
                 turn?.author,
                 // Marked only where the read settled the question and the answer was yes.

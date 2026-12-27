@@ -36,7 +36,7 @@ interface IndexRepository {
     suspend fun search(query: Embedding, limit: Int): List<Hit>
 
     /**
-     * The spans either side of [span] in its own conversation: [before] earlier, [after] later.
+     * The spans of the messages either side of [span]'s: [before] messages earlier, [after] later.
      *
      * A message is indexed one-to-one, so a hit can be a bare "yes, agreed" that means nothing
      * alone. Expanding around it at read time uses the ordering the corpus already stores,

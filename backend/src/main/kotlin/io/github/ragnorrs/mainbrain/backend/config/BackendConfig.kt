@@ -53,6 +53,8 @@ internal data class BackendConfig(
     val store: StoreConfig,
     val secret: String,
     val embeddingsUrl: String?,
+    /** Where the vision model answers. Without it pictures are kept and none is described. */
+    val visionUrl: String? = null,
     val modelCredential: String?,
     val passes: PassConfig,
     val models: ModelConfig,
@@ -130,6 +132,7 @@ internal data class BackendConfig(
             // all the same: a stack brought up without the sidecar indexes nothing and serves
             // everything else.
             embeddingsUrl = env.optional(SIDECAR),
+            visionUrl = env.optional("VISION_URL"),
             modelCredential = env.optional(CREDENTIAL),
             passes = passes(env),
             models = ModelConfig(

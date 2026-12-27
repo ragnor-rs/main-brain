@@ -37,6 +37,7 @@ class BatchWriterTest {
         messages = LoggingMessageRepository(log),
         persons = LoggingPersonRepository(log),
         documents = LoggingDocumentRepository(log),
+        pictures = LoggingPictureRepository(log),
     )
 
     private val conversation = Conversation(
@@ -132,6 +133,7 @@ class BatchWriterTest {
             messages = LoggingMessageRepository(log),
             persons = LoggingPersonRepository(log),
             documents = LoggingDocumentRepository(log),
+            pictures = LoggingPictureRepository(log),
         )
         fun batch(id: String) = Batch(
             conversations = listOf(ConversationUpdate(conversation.copy(externalId = ExternalId(Source.TELEGRAM, id)))),

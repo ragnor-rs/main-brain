@@ -145,6 +145,56 @@ class TelegramSourceTest {
         assertEquals(listOf(ExternalId(Source.TELEGRAM, "77")), batch.persons.map { it.externalId })
     }
 
+    @Test
+    fun `a photograph is handed over with its message, and a refused one leaves the message`(): Unit = runBlocking {
+        client.chats = listOf(chat(100))
+        client.archive = mapOf(100L to listOf(pictured(1, refused), pictured(2, shown)))
+        client.pictures = mapOf(shown to byteArrayOf(7))
+        client.faultOnPicture[refused] = TelegramRequestFailed("it is gone")
+
+        val batch = source().next()!!
+
+        assertEquals(listOf("100/2", "100/1"), nativeIds(batch.conversations.single()))
+        val kept = batch.pictures.single()
+        assertEquals("100/2" to listOf<Byte>(7), kept.message.nativeId to kept.bytes.toList())
+    }
+
+    @Test
+    fun `a wait stated between two photographs does not download the first again`(): Unit = runBlocking {
+        client.chats = listOf(chat(100))
+        client.archive = mapOf(100L to listOf(pictured(1, refused), pictured(2, shown)))
+        client.pictures = mapOf(shown to byteArrayOf(7), refused to byteArrayOf(8))
+        client.faultOnPicture[refused] = TelegramFloodWait(30.seconds)
+        val telegram = source()
+
+        assertNull(telegram.next())
+        clock.advance(30.seconds)
+
+        assertEquals(2, telegram.next()!!.pictures.size)
+        assertEquals(1, client.pictureAsks.count { it == shown })
+    }
+
+    @Test
+    fun `an edited message no picture came for is named, and an unedited one is not`(): Unit = runBlocking {
+        val edited = day.plusSeconds(60)
+        client.chats = listOf(chat(100))
+        client.archive = mapOf(
+            100L to listOf(pictured(1, refused).copy(editedAt = edited), pictured(2, shown).copy(editedAt = edited)),
+        )
+        client.pictures = mapOf(shown to byteArrayOf(7))
+        client.faultOnPicture[refused] = TelegramRequestFailed("it is gone")
+        assertEquals(listOf("100/1"), source().next()!!.unpictured.map { it.nativeId })
+
+        client.archive = mapOf(100L to listOf(pictured(1, refused)))
+        client.faultOnPicture[refused] = TelegramRequestFailed("it is gone")
+        assertEquals(emptyList<ExternalId>(), source().next()!!.unpictured)
+    }
+
+    private val shown = TelegramPicture(1)
+    private val refused = TelegramPicture(2)
+
+    private fun pictured(id: Long, picture: TelegramPicture) = message(100, id).copy(picture = picture)
+
     /**
      * The contract the whole adapter is shaped around.
      *

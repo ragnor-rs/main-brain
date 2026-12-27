@@ -87,6 +87,13 @@ internal interface TelegramClient : AutoCloseable {
     suspend fun people(userIds: Set<Long>): List<TelegramPerson>
 
     /**
+     * The image behind [picture], or `null` where the platform no longer serves it.
+     *
+     * A download per image, so a refusal is about that image and the message is worth storing without it.
+     */
+    suspend fun picture(picture: TelegramPicture): ByteArray?
+
+    /**
      * The account this session is signed in as — which of the people in the corpus is the one it
      * was read through.
      *
@@ -165,7 +172,11 @@ internal data class TelegramMessage(
     val editedAt: Instant? = null,
     val text: String? = null,
     val kind: ContentKind? = null,
+    val picture: TelegramPicture? = null,
 )
+
+/** A photograph a message carries, by the number this session's library knows its file by. */
+internal data class TelegramPicture(val fileId: Int)
 
 internal data class TelegramMembership(
     val people: Int,

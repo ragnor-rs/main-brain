@@ -7,7 +7,7 @@
 # than half-attempting an ssh sequence. A deploy that partly works against a live host is
 # worse than one that declines.
 #
-#   ./scripts/deploy.sh --env dev [--eval] [--all | --backend --bot --ingest --postgres --embeddings]
+#   ./scripts/deploy.sh --env dev [--eval] [--all | --backend --bot --ingest --postgres --embeddings --vision]
 #   ./scripts/deploy.sh --env dev --try
 #
 # A full dev deploy is: build the fat jars, build the images, bring the stack up, wait for the
@@ -120,7 +120,7 @@ while [[ $# -gt 0 ]]; do
     # exclusivity check below could see it, so one of the two orders still slipped through
     # as a silent full deploy — the exact order-dependence the check exists to remove.
     --all) ALL=1; shift ;;
-    --postgres|--embeddings|--ingest|--backend|--bot) SERVICES+=("${1#--}"); shift ;;
+    --postgres|--embeddings|--vision|--ingest|--backend|--bot) SERVICES+=("${1#--}"); shift ;;
     # Bounded by where the header stops rather than by a line number: print from line 2 while
     # the lines are comments, and stop at the first that is not. A hard upper bound has to be
     # re-counted every time the header grows, it truncates `--help` silently rather than
@@ -167,8 +167,8 @@ esac
 
 # The accounts a source is read through, checked here for the same reason as the libraries below:
 # the ingest process stops at startup where none is described, so a deploy that did not look would
-# bring the whole stack up and leave one container restarting — and the stack check asserts all
-# five are running, so it reads as a broken deploy rather than a missing file. What each file needs
+# bring the whole stack up and leave one container restarting — and the stack check asserts
+# every one is running, so it reads as a broken deploy rather than a missing file. What each file needs
 # is left to the process, which names the file and the variable it wanted. Only on a full deploy: a
 # selective one may legitimately not touch ingest at all.
 accounts=${ACCOUNTS_HOST_PATH:-$(sed -n "s/^ACCOUNTS_HOST_PATH=//p" .env | tail -1)}
@@ -412,14 +412,14 @@ else
   fi
 fi
 
-# The embedding weights cache is declared `external` in Compose, so that one copy serves
+# The model weights cache is declared `external` in Compose, so that one copy serves
 # every worktree on this machine and no teardown of one stack can delete it. The price of
 # `external` is that Compose will not create it: a missing one is a hard error at `up`, not
 # a volume it makes. Creating it here is what keeps a machine that has never run the stack
 # from needing a step somebody has to remember — this machine, note, not a remote host: the
 # production path will run Compose over ssh, and the volume has to be created there too.
 # Idempotent — `docker volume create` on an existing volume succeeds and changes nothing —
-# and unconditional, because a selective deploy of `--embeddings` needs it just as much as
+# and unconditional, because a selective deploy of `--embeddings` or `--vision` needs it just as much as
 # a full one. The document gate asserts both the name and that this line stays at the top
 # level, since an indented one would be a conditional create.
 #
@@ -476,7 +476,7 @@ docker compose ps
 #
 # Only after a full deploy, though. `docker compose up -d bot` starts the bot and its
 # dependency chain and nothing else, so `ingest` is legitimately absent — and the stack check
-# asserts all five services are running. Running it anyway would fail a deploy that did
+# asserts all six services are running. Running it anyway would fail a deploy that did
 # exactly what was asked.
 if [[ ${#SERVICES[@]} -gt 0 ]]; then
   say "Selective deploy of ${SERVICES[*]} — the suites did NOT run.
@@ -673,8 +673,8 @@ print(json.load(urllib.request.urlopen('http://localhost:8000/health'))['version
   done
 
   # **How much of the corpus carries no text, as a figure.** A message whose only content was an
-  # attachment has no body and yields no span, so it is never retrieved; the share says how much of
-  # the corpus that is, and how much of it is attachments the record names by kind, where otherwise
+  # attachment has no body and yields no span of its own, so it is found only where its picture
+  # was described; the share says how much of the corpus that is, and how much of it is attachments the record names by kind, where otherwise
   # it would be a subtraction nobody thinks to make. Said and not judged: no share is a failure, and
   # a store this cannot read was already stopped on above.
   text_share=$(printf '%s\n' "SELECT count(*),

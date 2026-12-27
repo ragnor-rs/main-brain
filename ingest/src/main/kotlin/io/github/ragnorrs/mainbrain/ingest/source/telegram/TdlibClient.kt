@@ -12,9 +12,13 @@ import it.tdlight.client.TDLibSettings
 import it.tdlight.client.TelegramError
 import it.tdlight.jni.TdApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.slf4j.LoggerFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -212,6 +216,27 @@ internal class TdlibClient private constructor(session: TelegramSession) : Teleg
     override suspend fun account(): Long {
         refuseIfAPersonIsNeeded()
         return request(TdApi.GetMe()).id
+    }
+
+    /**
+     * Downloaded, read and deleted again: the store keeps the image, and a second copy in the
+     * session's directory would grow without anything reading it.
+     */
+    override suspend fun picture(picture: TelegramPicture): ByteArray? {
+        refuseIfAPersonIsNeeded()
+        val file = try {
+            withTimeout(DOWNLOAD_WAIT) { request(TdApi.DownloadFile(picture.fileId, DOWNLOAD_PRIORITY, 0, 0, true)) }
+        } catch (ignored: NothingThere) {
+            null
+        } catch (slow: TimeoutCancellationException) {
+            request(TdApi.CancelDownloadFile(picture.fileId, false))
+            request(TdApi.DeleteFile(picture.fileId))
+            throw TelegramRequestFailed("a picture did not arrive within $DOWNLOAD_WAIT", slow)
+        }
+        if (file?.local?.isDownloadingCompleted != true) return null
+        val bytes = withContext(Dispatchers.IO) { Files.readAllBytes(Path.of(file.local.path)) }
+        request(TdApi.DeleteFile(picture.fileId))
+        return bytes.takeIf { it.isNotEmpty() }
     }
 
     override suspend fun members(chatId: Long, limit: Int): TelegramMembership? {
@@ -588,6 +613,10 @@ private fun loadTheLibrary() {
  */
 private fun quietenTheLibrary() = Log.setVerbosityLevel(ERRORS_ONLY)
 
+/** The protocol's middle priority, and how long one picture may take before its message goes without it. */
+private const val DOWNLOAD_PRIORITY = 16
+private val DOWNLOAD_WAIT = 60.seconds
+
 /** The protocol's own scale: 0 fatal, 1 errors, 2 warnings, 3 informational — which is default. */
 private const val ERRORS_ONLY = 1
 
@@ -597,8 +626,8 @@ private const val ERRORS_ONLY = 1
  * Three of these are decisions rather than defaults. The message database is on, because it is
  * what lets the library answer a history request it has already seen without going to the server
  * — the budget this whole build is shaped around. The chat information database is on for the
- * same reason, one level up. The file database is off: nothing here downloads a file, and a cache
- * of them in a container's volume would grow without anything reading it.
+ * same reason, one level up. The file database is off: a picture is deleted as soon as it is read, and
+ * a cache of them in a container's volume would grow without anything reading it.
  */
 private fun settingsFor(session: TelegramSession): TDLibSettings =
     TDLibSettings.create(APIToken(session.apiId, session.apiHash)).apply {

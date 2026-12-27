@@ -20,6 +20,7 @@ flowchart LR
     bot <--> backend
     backend <--> pg
     backend <--> emb["Embeddings sidecar<br/>(local model)"]
+    backend <--> vision["Vision model<br/>(local)"]
     backend <--> claude["Claude API"]
 ```
 
@@ -32,6 +33,7 @@ flowchart LR
 - **The model is sent marks in place of people**, their addresses and numbers, and [any word that
   may be a name](docs/architecture.md#the-model-provider-is-sent-marks-in-place-of-people); the real
   ones are put back in its answer. A `/research` question goes out as typed.
+- **A photograph is described by a model on the host** and is never sent to the provider.
 - **The corpus stays local**; each container reaches only [named
   endpoints](docs/architecture.md#egress), and nothing is sent on the system's own authority.
 
@@ -68,7 +70,7 @@ sequenceDiagram
 
 ## Running it
 
-Needs Docker, a JDK for Java 21, Telegram API keys, a bot token and a Claude API key.
+Needs Docker with the memory [the budget](docs/architecture.md#operational-constraints) states, a JDK for Java 21, Telegram API keys, a bot token and a Claude API key.
 
 ```sh
 cp .env.example .env     # what every service needs, documented in place
@@ -76,7 +78,7 @@ cp accounts/telegram/account.env.example accounts/telegram/main.env   # the Tele
 ./scripts/deploy.sh --env dev
 ```
 
-The deploy starts five containers, waits for indexing and recognition, and runs the end-to-end
+The deploy starts six containers, waits for indexing and recognition, and runs the end-to-end
 suite; `--eval` adds the evaluation set. Until the backfill is indexed the bot says it has
 nothing to answer from.
 

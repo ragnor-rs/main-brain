@@ -170,4 +170,7 @@ enum class Deriver {
      * them at the model's prices.
      */
     ADMISSION,
+
+    /** Reading what the pictures messages carried show. */
+    DESCRIPTION,
 }

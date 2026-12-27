@@ -7,6 +7,7 @@ import io.github.ragnorrs.mainbrain.data.JdbcDocumentRepository
 import io.github.ragnorrs.mainbrain.data.JdbcIngestStateRepository
 import io.github.ragnorrs.mainbrain.data.JdbcMessageRepository
 import io.github.ragnorrs.mainbrain.data.JdbcPersonRepository
+import io.github.ragnorrs.mainbrain.data.JdbcPictures
 import io.github.ragnorrs.mainbrain.domain.record.WorkUnitId
 import io.github.ragnorrs.mainbrain.ingest.config.IngestConfig
 import io.github.ragnorrs.mainbrain.ingest.source.telegram.TdlibClient
@@ -101,6 +102,7 @@ internal class IngestContainer internal constructor(
             messages = JdbcMessageRepository(database),
             persons = JdbcPersonRepository(database),
             documents = JdbcDocumentRepository(database),
+            pictures = JdbcPictures(database),
         ),
         limits = config.limits,
     )
