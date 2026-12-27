@@ -265,16 +265,11 @@ def before_the_sources(answer: str, opening: str) -> str:
     return answer.split(opening)[0] if opening and opening in answer else answer
 
 
-#: A web source in the form a reader can act on: the link, beside the finding it supports.
+#: An address in text.
 #:
-#: **Read off the visible text, which is the right side of the markup seam here and is not obviously
-#: so.** Formatting does not survive the platform's parse — the tags are consumed and the characters
-#: are gone — so a reader looking for markup in a delivered message looks for something correctly
-#: absent. A link is the exception, and only because of what this interface renders: its markup
-#: vocabulary is emphasis alone, and everything a model wrote is escaped, so a tag the model emitted
-#: arrives as literal text rather than as a hyperlink whose address hides in an entity. The address
-#: is therefore in the text whichever form the model chose, and a floor over this cannot red on a
-#: reply whose sources are perfectly good.
+#: **A source opened by its name is not in the visible text**: the platform keeps its address
+#: beside the message. So a case counting sources reads the text [written_out] gives, and one asking
+#: whether an address was shown raw reads the text as delivered.
 _LINK = re.compile(r"https?://\S+")
 
 #: What may stand after a link in a sentence and is no part of it.
@@ -290,16 +285,34 @@ _AFTER_LINK = ".,;:!?)]}\"'»"
 _NUMBERED = re.compile(r"\[\d+\]")
 
 
+def written_out(text: str, hidden: list[tuple[int, int, str]]) -> str:
+    raw = text.encode("utf-16-le")
+    for offset, length, address in sorted(hidden, reverse=True):
+        end = (offset + length) * 2
+        raw = raw[:end] + f" ({address})".encode("utf-16-le") + raw[end:]
+    return raw.decode("utf-16-le")
+
+
+def shown_raw(answer: str, marker: str) -> tuple[str, ...]:
+    return tuple(
+        link
+        for line in answer.splitlines()
+        if not line.strip().startswith(marker)
+        for link in links(line)
+    )
+
+
 def sources(answer: str) -> tuple[str, ...]:
     """Every web source `answer` carries, deduplicated.
 
     **Distinct sources and not occurrences, because the two answer different questions.** One
     source cited beside four findings is four occurrences and one source, and a floor meant to say
     the reply rested on more than a single authority is satisfied by the first reading while the
-    reply it was written to refuse passes. Deduplicated on the address as written: two spellings of
-    one address are a distinction no reader makes and this does not try to.
+    reply it was written to refuse passes. Deduplicated on the address without
+    the punctuation after it: two spellings of one address are a distinction no reader makes and
+    this does not try to.
     """
-    return tuple(dict.fromkeys(_LINK.findall(answer)))
+    return tuple(dict.fromkeys(links(answer)))
 
 
 def numbered_sources(answer: str) -> tuple[str, ...]:

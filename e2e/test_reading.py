@@ -556,8 +556,26 @@ def test_a_source_is_counted_once_however_often_it_is_cited():
     assert len(reading.sources("Ставка 18 процентов. Порог 100 000 лари.")) == 0, (
         "A reply carrying no source at all read as carrying one, so the floor cannot fail."
     )
+    punctuated = "Ставка (https://a.example/x), порог (https://a.example/x). Срок (https://a.example/x)"
+    assert len(reading.sources(punctuated)) == 1
+
     two = reading.sources("Ставка (https://a.example/x) и порог (https://b.example/y).")
     assert len(two) == 2, f"two distinct sources read as {len(two)}"
+
+
+def test_an_address_behind_a_name_is_read_and_one_in_the_prose_is_told_apart():
+    text = "😀 Ставка: Минфин, порог: Служба."
+    hidden = [(11, 6, "https://a.example/x"), (26, 6, "https://b.example/y")]
+
+    whole = reading.written_out(text, hidden)
+
+    assert whole == (
+        "😀 Ставка: Минфин (https://a.example/x), порог: Служба (https://b.example/y)."
+    )
+    assert len(reading.sources(whole)) == 2
+    assert not reading.shown_raw(text, ASSERTION), "a name read as an address"
+    assert reading.shown_raw("Ставка (https://a.example/x).", ASSERTION) == ("https://a.example/x",)
+    assert not reading.shown_raw(f"{ASSERTION} Прислан https://a.example/x", ASSERTION)
 
 
 def test_a_source_written_as_a_figure_is_told_from_ordinary_prose():

@@ -100,7 +100,7 @@ head AS (
 _LINK_HELD = """
 SELECT 1 AS held
 FROM message m, regexp_matches(m.body, 'https?://\\S+', 'g') AS found
-WHERE rtrim(found[1], '.,;:!?)]}"''»') = :'subj'
+WHERE rtrim(found[1], '.,;:!?)]}"''»/') = rtrim(:'subj', '/')
 LIMIT 1
 """
 
@@ -398,7 +398,7 @@ def joins() -> frozenset[tuple[str, str, str]]:
 
 
 def holds_link(link: str) -> bool:
-    """Whether some stored message carries exactly `link`, whatever punctuation follows it there."""
+    """Whether some stored message carries `link`, whatever punctuation or slash follows it."""
     return bool(_query(_LINK_HELD, link))
 
 

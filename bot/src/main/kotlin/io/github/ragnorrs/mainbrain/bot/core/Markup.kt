@@ -16,7 +16,8 @@ package io.github.ragnorrs.mainbrain.bot.core
  * same escaping before it decided anything about its own markup.
  *
  * **The interface decides the formatting, not the model.** The reply format a shape sends asks for
- * ordinary prose with no Markdown, so there is no model markup to honour here. What carries markup
+ * ordinary prose with no Markdown, so there is no model emphasis to honour here. A source written
+ * with its address is the one form read out of prose, in [linked]. What else carries markup
  * is what the wire says about an answer's shape — which parts are headings, and which assertions
  * it rests on — together with what this interface says on its own account: a draft's header, and
  * the catalogue entries whose text this build owns. What any of it looks like is decided here, and
@@ -118,7 +119,8 @@ internal const val ITALIC_OPEN = "<i>"
 internal const val ITALIC_CLOSE = "</i>"
 
 /**
- * Opener to closer, for every tag this interface may render. The vocabulary, and the only one.
+ * Opener to closer, for every emphasis this interface may render. The vocabulary, and the only one;
+ * a link is not an emphasis and is [LINK]'s.
  *
  * Read by the two things that must not disagree about the set: the splitter balances the tags it
  * names and sizes its cuts from their lengths, and [markupFaults] permits exactly these in a
@@ -228,7 +230,7 @@ private fun readTag(
         ?: text.substring(index, (text.indexOf('>', index) + 1).takeIf { it > 0 } ?: text.length)
     when {
         tag == null ->
-            faults += "'${run.take(SNIPPET)}' is not a tag this interface renders. It renders " +
+            faults += "'${run.take(SNIPPET)}' is not a tag a bundle may carry. It may carry " +
                 "${MARKUP.keys.joinToString()} and nothing else — the platform parses more than " +
                 "that, but the splitter can only close what it recognises, so a long message " +
                 "carrying this one loses a piece. A '<' meant as itself has to be '&lt;'."

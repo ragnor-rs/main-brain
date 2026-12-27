@@ -243,6 +243,14 @@ class ResearchShapeTest {
             "nothing tells the model to put a source beside the finding it supports: $system",
         )
         assertTrue(
+            system.contains("[name of the source](address)"),
+            "nothing says how to write a source so that an interface can show it as a link: $system",
+        )
+        assertTrue(
+            system.contains("write no address anywhere else"),
+            "nothing keeps a bare address out of the prose: $system",
+        )
+        assertTrue(
             system.contains("Do not number your sources"),
             "the habit of footnoting a web source is not refused, and a figure resolves to held " +
                 "material: $system",

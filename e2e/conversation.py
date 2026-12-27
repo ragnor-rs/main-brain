@@ -15,11 +15,12 @@ that — see `store.py`, which is the expectation and never the observation.
 import asyncio
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from telethon import TelegramClient
 from telethon.sessions import StringSession
-from telethon.tl.types import MessageEntityBold
+from telethon.tl.types import MessageEntityBold, MessageEntityTextUrl
 
 #: Where the bot's Russian catalogue lives, read so that a status reply can be recognised.
 #:
@@ -425,10 +426,22 @@ def ask(account, request: str, window: int = REPLY_SECONDS) -> list[str]:
     return [text for text, _ in delivered(account, request, window)]
 
 
-async def _replies(client, bot, after: int) -> list[tuple[str, list[type]]]:
+def kinds(message) -> list[type]:
+    return [type(entity) for entity in (message.entities or [])]
+
+
+def hidden_addresses(message) -> list[tuple[int, int, str]]:
+    return [
+        (entity.offset, entity.length, entity.url)
+        for entity in (message.entities or [])
+        if isinstance(entity, MessageEntityTextUrl)
+    ]
+
+
+async def _replies(client, bot, after: int, read: Callable) -> list[tuple[str, list]]:
     """What the bot has said since message `after`, oldest first, as a reader receives it.
 
-    Each message as its text and the kinds of emphasis the platform will render for it.
+    Each message as its text and what `read` takes off its formatting.
 
     **`raw_text` and not `text` for the words.** The second re-encodes the formatting the bot sent
     as markdown, so a bold heading comes back wrapped in literal asterisks. Most cases here are
@@ -448,19 +461,20 @@ async def _replies(client, bot, after: int) -> list[tuple[str, list[type]]]:
     is asking for, arriving for the wrong reason.
     """
     return [
-        (message.raw_text, [type(entity) for entity in (message.entities or [])])
+        (message.raw_text, read(message))
         for message in reversed(await client.get_messages(bot, limit=WINDOW))
         if message.id > after and not message.out and (message.raw_text or "").strip()
     ]
 
 
 def delivered(
-    account, request: str, window: int = REPLY_SECONDS
-) -> list[tuple[str, list[type]]]:
-    """Send `request` and return each message as its text and the emphasis the platform renders.
+    account, request: str, window: int = REPLY_SECONDS, read: Callable = kinds
+) -> list[tuple[str, list]]:
+    """Send `request` and return each message as its text and what the platform renders over it.
 
     What `ask` is the text of. A case that needs the formatting reads this; one that needs only
-    the words reads `ask`, and both pay for the one request.
+    the words reads `ask`, and both pay for the one request. [read] says which formatting: the
+    kinds of it, or the addresses behind a message's links.
 
     [window] is how long to wait, which is this function's because the loop is. One shape needs
     more than the default — see [RESEARCH_SECONDS].
@@ -479,10 +493,10 @@ def delivered(
             sent = await client.send_message(bot, request)
 
             deadline = time.time() + window
-            seen: list[tuple[str, list[type]]] = []
+            seen: list[tuple[str, list]] = []
             while time.time() < deadline:
                 await asyncio.sleep(POLL_SECONDS)
-                replies = await _replies(client, bot, sent.id)
+                replies = await _replies(client, bot, sent.id, read)
                 if replies and len(replies) == len(seen):
                     break
                 seen = replies

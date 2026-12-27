@@ -1,6 +1,8 @@
 package io.github.ragnorrs.mainbrain.bot.adapter
 
+import io.github.ragnorrs.mainbrain.bot.core.LINK
 import io.github.ragnorrs.mainbrain.bot.core.MARKUP
+import io.github.ragnorrs.mainbrain.bot.core.spelledOut
 
 /**
  * The platform's message-length limit, and what to do about it.
@@ -84,14 +86,15 @@ internal fun pieces(body: String, limit: Int = TELEGRAM_MESSAGE_LIMIT): List<Str
         "A limit of $limit leaves no room for a piece that carries markup and makes progress."
     }
     if (body.length <= limit) return listOf(body)
+    val whole = spelledOut(body, longest = limit - FLOOR - LONGEST_CLOSER)
 
     // Nothing to balance and nothing to reserve. Most replies are this: a body with no `<` in it
     // at all cannot open an element, so the reservation below would spend four characters of
     // every message to guarantee something that was never in question.
-    val reserve = if (body.contains('<')) LONGEST_CLOSER else 0
+    val reserve = if (whole.contains('<')) LONGEST_CLOSER else 0
 
     val pieces = mutableListOf<String>()
-    var rest = body
+    var rest = whole
     while (rest.length > limit) {
         val cut = boundary(rest, limit - reserve)
         val piece = rest.take(cut).trimEnd()
@@ -134,7 +137,12 @@ private fun boundary(text: String, window: Int): Int {
         candidates(text, window, separator).firstOrNull { !strands(text, it) }
             ?: candidates(text, window, separator).firstOrNull()
     } ?: window
-    val clear = if (insideTag(text, preferred)) outOfTag(text, preferred) else preferred
+    val link = LINK.findAll(text).map { it.range }.firstOrNull { preferred > it.first && preferred <= it.last }
+    val clear = when {
+        link != null -> if (link.first >= FLOOR) boundary(text, link.first) else link.last + 1
+        insideTag(text, preferred) -> outOfTag(text, preferred)
+        else -> preferred
+    }
     // The floor wins over the preference, because a prettier cut that does not advance is not a
     // cut at all. `window` is above the floor by the requirement in `pieces`.
     return if (clear >= FLOOR) clear else window
@@ -227,11 +235,11 @@ private fun carriesText(piece: String): Boolean =
 /**
  * The tags [piece] opened and did not close, outermost first.
  *
- * Only the tags this interface declares are recognised, which is the whole set a reply can carry —
- * though not because one place writes them. The renderer composes some and the catalogue's own
+ * Only the tags this interface declares are recognised, which is every tag a reply can carry but a
+ * link's — though not because one place writes them. The renderer composes some and the catalogue's own
  * entries carry others, and what makes the set closed is that a bundle is checked against the same
- * vocabulary before it loads. Every other `<` in a body has already been escaped into text by the
- * time it reaches this file.
+ * vocabulary before it loads. A link is never cut inside, so no piece leaves one open. Every other `<`
+ * in a body has already been escaped into text by the time it reaches this file.
  */
 private fun unclosed(piece: String): List<String> {
     val open = mutableListOf<String>()
