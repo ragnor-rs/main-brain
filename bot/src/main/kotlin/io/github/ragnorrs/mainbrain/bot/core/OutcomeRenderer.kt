@@ -213,8 +213,8 @@ internal class OutcomeRenderer(
     private fun subjects(menu: Outcome.SendMenu, options: List<MenuOption.Subject>, locale: String?): List<Reply> {
         val lines = options.mapIndexed { index, option -> option(position(index), option.subject, locale) }
         val alike = catalogue.text(BotKey.SUBJECT_OPTIONS_ALIKE, locale).takeIf { options.leaveAPersonUnnamed() }
-        val said = listOf(catalogue.text(menu.prompt, locale)) + lines + listOfNotNull(alike)
-        return listOf(Reply(said.joinToString("\n")))
+        val menuText = (listOf(catalogue.text(menu.prompt, locale)) + lines).joinToString("\n")
+        return listOf(Reply(listOfNotNull(menuText, alike).joinToString(PARAGRAPH)))
     }
 
     /**
