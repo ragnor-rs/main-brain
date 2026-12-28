@@ -51,6 +51,7 @@ host:
     - workflow: End-to-end coverage recorded
       mirrors: python3 .mjolnir/check_e2e_register.py
       triggers: pull_request -> *
+      not_locally: it compares the change with its base branch, which only a pull request event names
   # No `runner`: these jobs ask for the host kind's own default and start on it.
   landing:
     method: squash
