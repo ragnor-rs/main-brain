@@ -30,7 +30,7 @@ the whole of what this file claims: **it never runs a case and never asks
 whether one passes.**
 
 What is deliberately not held is stated once, with the rule, in
-docs/single-source-of-truth.md#the-end-to-end-register-against-the-suite-and-the-change-against-both.
+docs/single-source-of-truth/21-the-end-to-end-register-against-the-suite.md#the-end-to-end-register-against-the-suite-and-the-change-against-both.
 
 Usage:
     check_e2e_register.py                 hold the register and this change
@@ -305,17 +305,17 @@ class Subject:
 
 
 def tracked_at(root: str, commit: str) -> set[str]:
-    out = git(root, "ls-tree", "-r", "--name-only", commit)
+    out = git(root, "ls-tree", "-r", "-z", "--name-only", commit)
     if out.returncode != 0:
         raise Unreadable(f"the file list at `{commit[:12]}` could not be read: {out.stderr.strip()}")
-    return {line for line in out.stdout.splitlines() if line}
+    return {path for path in out.stdout.split("\0") if path}
 
 
 def tracked_now(root: str) -> set[str]:
-    out = git(root, "ls-files")
+    out = git(root, "ls-files", "-z")
     if out.returncode != 0:
         raise Unreadable(f"the tracked file list could not be read: {out.stderr.strip()}")
-    return {line for line in out.stdout.splitlines() if line}
+    return {path for path in out.stdout.split("\0") if path}
 
 
 def text_at(root: str, commit: str, path: str) -> str | None:
@@ -324,7 +324,8 @@ def text_at(root: str, commit: str, path: str) -> str | None:
     return out.stdout if out.returncode == 0 else None
 
 
-def read_subject(root: str, facet: Facet, base: str | None = None) -> Subject:
+def read_subject(root: str, facet: Facet, base: str | None = None,
+                 at: str | None = None) -> Subject:
     """Everything the two comparisons read, from git and the working tree.
 
     ⚠️ `base` is a parameter so the suite below can exercise this derivation
@@ -336,17 +337,21 @@ def read_subject(root: str, facet: Facet, base: str | None = None) -> Subject:
     glob = str(facet.get("cases") or "*")
 
     at_base = tracked_at(root, base)
-    now = tracked_now(root)
+    now = tracked_now(root) if at is None else tracked_at(root, at)
 
     diff = git(root, "-c", "core.quotePath=false", "diff", "--name-only",
-               "--diff-filter=ACMRD", base)
+               "--diff-filter=ACMRD", base, *([] if at is None else [at]))
     if diff.returncode != 0:
         raise Unreadable(f"the diff against `{base[:12]}` could not be read: {diff.stderr.strip()}")
 
     register = str(facet["register"])
+    register_now: str | None
     try:
-        with open(os.path.join(root, register), encoding="utf-8") as handle:
-            register_now = handle.read()
+        if at is None:
+            with open(os.path.join(root, register), encoding="utf-8") as handle:
+                register_now = handle.read()
+        else:
+            register_now = text_at(root, at, register)
     except FileNotFoundError:
         register_now = None
     except (OSError, UnicodeDecodeError) as exc:
